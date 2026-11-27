@@ -20,9 +20,22 @@ android {
         }
     }
 
+    signingConfigs {
+        create("persistentDebug") {
+            storeFile = file("mycar-signing.keystore")
+            storePassword = "***REMOVED***"
+            keyAlias = "mycarcompanion"
+            keyPassword = "***REMOVED***"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("persistentDebug")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("persistentDebug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
