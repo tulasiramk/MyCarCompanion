@@ -71,12 +71,32 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun importCsvFromUri(uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val csvText = withContext(Dispatchers.IO) {
+                    appContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        ?: error("Could not read CSV file")
+                }
+                repository.importCsv(csvText)
+            }.onSuccess { (fuelCount, expCount) ->
+                _backupStatus.value = "Imported $fuelCount fuel and $expCount expense logs from CSV."
+            }.onFailure { err ->
+                _backupStatus.value = "CSV import failed: ${err.message}"
+            }
+        }
+    }
+
     fun switchVehicle(vehicleId: Long) {
         viewModelScope.launch { repository.switchVehicle(vehicleId) }
     }
 
-    fun addVehicle(name: String) {
-        viewModelScope.launch { repository.addVehicle(name.ifBlank { "New Car" }) }
+    fun addVehicle(profile: CarProfile) {
+        viewModelScope.launch { repository.addVehicle(profile) }
+    }
+
+    fun addVehicleByName(name: String) {
+        viewModelScope.launch { repository.addVehicle(CarProfile(name = name.ifBlank { "New Car" })) }
     }
 
     fun saveCarProfile(profile: CarProfile) {

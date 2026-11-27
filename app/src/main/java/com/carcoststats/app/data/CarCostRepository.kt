@@ -7,8 +7,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 data class CarCostDataState(
-    val vehicles: List<CarProfile> = listOf(CarProfile()),
-    val activeVehicleId: Long = 1L,
+    val hasVehicles: Boolean = false,
+    val vehicles: List<CarProfile> = emptyList(),
+    val activeVehicleId: Long = 0L,
     val carProfile: CarProfile = CarProfile(),
     val fuelLogs: List<FuelLogWithEconomy> = emptyList(),
     val expenseLogs: List<ExpenseLog> = emptyList(),
@@ -21,10 +22,16 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
     private val _state = MutableStateFlow(CarCostDataState())
     val state: StateFlow<CarCostDataState> = _state.asStateFlow()
 
-    private var currentVehicleId: Long = 1L
+    private var currentVehicleId: Long = 0L
 
     suspend fun refresh(vehicleId: Long = currentVehicleId) = withContext(Dispatchers.IO) {
         val vehicles = dbHelper.getAllVehicles()
+        if (vehicles.isEmpty()) {
+            currentVehicleId = 0L
+            _state.value = CarCostDataState(hasVehicles = false)
+            return@withContext
+        }
+
         val active = vehicles.find { it.id == vehicleId } ?: vehicles.first()
         currentVehicleId = active.id
 
@@ -36,6 +43,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         val stats = computeStats(active, fuelWithEconomy, expenses)
 
         _state.value = CarCostDataState(
+            hasVehicles = true,
             vehicles = vehicles,
             activeVehicleId = active.id,
             carProfile = active,
@@ -50,8 +58,8 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         refresh(vehicleId)
     }
 
-    suspend fun addVehicle(name: String): Long {
-        val newId = withContext(Dispatchers.IO) { dbHelper.insertNewVehicle(name) }
+    suspend fun addVehicle(profile: CarProfile): Long {
+        val newId = withContext(Dispatchers.IO) { dbHelper.insertNewVehicle(profile) }
         refresh(newId)
         return newId
     }
@@ -98,13 +106,89 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
 
     suspend fun restoreBackup(payload: BackupPayload) {
         withContext(Dispatchers.IO) {
-            dbHelper.clearLogsForVehicle(currentVehicleId)
-            dbHelper.saveCarProfile(payload.carProfile.copy(id = currentVehicleId))
+            if (currentVehicleId == 0L) {
+                currentVehicleId = dbHelper.insertNewVehicle(payload.carProfile)
+            } else {
+                dbHelper.clearLogsForVehicle(currentVehicleId)
+                dbHelper.saveCarProfile(payload.carProfile.copy(id = currentVehicleId))
+            }
             payload.fuelLogs.forEach { dbHelper.insertFuelLog(it.copy(vehicleId = currentVehicleId)) }
             payload.expenseLogs.forEach { dbHelper.insertExpenseLog(it.copy(vehicleId = currentVehicleId)) }
             payload.reminders.forEach { dbHelper.insertReminder(it.copy(vehicleId = currentVehicleId)) }
         }
         refresh(currentVehicleId)
+    }
+
+    suspend fun importCsv(csvText: String): Pair<Int, Int> {
+        var addedFuel = 0
+        var addedExpenses = 0
+        withContext(Dispatchers.IO) {
+            if (currentVehicleId == 0L) {
+                currentVehicleId = dbHelper.insertNewVehicle(CarProfile(name = "Imported Car"))
+            }
+            val lines = csvText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            for (i in 1 until lines.size) {
+                val cols = parseCsvLine(lines[i])
+                if (cols.size < 7) continue
+                val type = cols[0].uppercase()
+                val date = cols[1]
+                val odo = cols[2].toIntOrNull() ?: 0
+                val vendorOrStation = cols[3]
+                val titleOrNotes = cols[4]
+                val liters = cols[5].toDoubleOrNull() ?: 0.0
+                val cost = cols[6].toDoubleOrNull() ?: 0.0
+
+                if (type == "FUEL") {
+                    dbHelper.insertFuelLog(
+                        FuelLog(
+                            vehicleId = currentVehicleId,
+                            date = date,
+                            odometerKm = odo,
+                            liters = liters,
+                            totalCost = cost,
+                            isFullTank = true,
+                            station = vendorOrStation,
+                            notes = titleOrNotes
+                        )
+                    )
+                    addedFuel++
+                } else {
+                    val cat = runCatching { ExpenseCategory.valueOf(type) }.getOrDefault(ExpenseCategory.OTHER)
+                    dbHelper.insertExpenseLog(
+                        ExpenseLog(
+                            vehicleId = currentVehicleId,
+                            date = date,
+                            odometerKm = odo,
+                            category = cat,
+                            title = titleOrNotes.ifBlank { cat.label },
+                            cost = cost,
+                            vendor = vendorOrStation
+                        )
+                    )
+                    addedExpenses++
+                }
+            }
+        }
+        refresh(currentVehicleId)
+        return addedFuel to addedExpenses
+    }
+
+    private fun parseCsvLine(line: String): List<String> {
+        val result = mutableListOf<String>()
+        val cur = StringBuilder()
+        var inQuotes = false
+        for (ch in line) {
+            when {
+                ch == '"' -> inQuotes = !inQuotes
+                ch == ',' && !inQuotes -> {
+                    result.add(cur.toString().trim())
+                    cur.clear()
+                }
+                else -> cur.append(ch)
+            }
+        }
+        result.add(cur.toString().trim())
+        return result
     }
 
     private fun computeFuelEconomy(logsDesc: List<FuelLog>): List<FuelLogWithEconomy> {
@@ -170,6 +254,9 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         val insuranceCost = expenses.filter { it.category == ExpenseCategory.INSURANCE }.sumOf { it.cost }
         val otherCost = expenses.filter { it.category == ExpenseCategory.OTHER }.sumOf { it.cost }
 
+        val emiInterestCost = profile.calculateEmiInterestPaid()
+        val remainingBalance = profile.calculateRemainingLoanBalance()
+
         val validEconomies = fuelLogs.mapNotNull { it.economyKmPerLiter }
         val latestEconomy = validEconomies.firstOrNull()
         val avgEconomy = if (validEconomies.isNotEmpty()) {
@@ -225,10 +312,12 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
             totalAccessoriesCost = accessoriesCost,
             totalInsuranceCost = insuranceCost,
             totalOtherCost = otherCost,
+            totalEmiInterestCost = emiInterestCost,
             averageFuelEconomyKmPerL = avgEconomy,
             latestFuelEconomyKmPerL = latestEconomy,
             estimatedDepreciation = depreciation,
             totalLoanPaid = profile.totalLoanPaid,
+            remainingLoanBalance = remainingBalance,
             monthlyBreakdown = monthlyBreakdown
         )
     }

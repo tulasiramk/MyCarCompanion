@@ -108,12 +108,12 @@ fun DashboardScreen(
                             textColor = MaterialTheme.colorScheme.onPrimary
                         )
                         MetricColumn(
-                            label = "Running Cost",
+                            label = "Total Expenses",
                             value = formatCurrency(stats.totalRunningCost, cur),
                             textColor = MaterialTheme.colorScheme.onPrimary
                         )
                         MetricColumn(
-                            label = "Running / km",
+                            label = "Expense / km",
                             value = formatCurrencyDecimal(stats.runningCostPerKm, cur),
                             textColor = MaterialTheme.colorScheme.onPrimary
                         )
@@ -152,14 +152,14 @@ fun DashboardScreen(
             }
         }
 
-        // Running Cost Breakdown
+        // Running Cost Breakdown (includes EMI Interest)
         item {
             ElevatedCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Running Cost Breakdown", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Total Expense Breakdown", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
 
                     val totalRun = stats.totalRunningCost.coerceAtLeast(1.0)
@@ -170,18 +170,22 @@ fun DashboardScreen(
                     CostBreakdownRow("Repairs", stats.totalRepairCost, totalRun, CoralRepair, cur)
                     CostBreakdownRow("Accessories", stats.totalAccessoriesCost, totalRun, Color(0xFF9333EA), cur)
                     CostBreakdownRow("Insurance", stats.totalInsuranceCost, totalRun, TealSecondary.copy(alpha = 0.7f), cur)
+                    CostBreakdownRow("EMI Interest Paid", stats.totalEmiInterestCost, totalRun, Color(0xFFB45309), cur)
                     CostBreakdownRow("Tax / Other", stats.totalOtherCost, totalRun, AmberAccent, cur)
                 }
             }
         }
 
-        // Loan / Depreciation & Insurance Summary
+        // Loan, Depreciation & Insurance Summary
         item {
             ElevatedCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Ownership, Loan & Insurance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     KeyValueRow("Total On-Road Purchase", formatCurrency(profile.totalPurchaseCost, cur))
-                    KeyValueRow("Loan Paid (Down + EMIs)", formatCurrency(stats.totalLoanPaid, cur))
+                    KeyValueRow("Loan Principal", formatCurrency(profile.loanPrincipal, cur))
+                    KeyValueRow("EMIs Paid (${profile.emiMonthsPaid}/${profile.emiMonthsTotal})", formatCurrency(profile.effectiveMonthlyEmi * profile.emiMonthsPaid, cur))
+                    KeyValueRow("EMI Interest Paid (in Expenses)", formatCurrency(stats.totalEmiInterestCost, cur), bold = true)
+                    KeyValueRow("Remaining Loan Balance", formatCurrency(stats.remainingLoanBalance, cur))
                     KeyValueRow("Est. Resale Value", formatCurrency(profile.estimatedResaleValue, cur))
                     KeyValueRow("Est. Depreciation", formatCurrency(stats.estimatedDepreciation, cur), bold = true)
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))

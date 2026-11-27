@@ -25,6 +25,8 @@ object BackupJsonHelper {
             put("initialOdometerKm", p.initialOdometerKm)
             put("currencySymbol", p.currencySymbol)
             put("downPayment", p.downPayment)
+            put("loanPrincipal", p.loanPrincipal)
+            put("annualInterestRate", p.annualInterestRate)
             put("monthlyEmi", p.monthlyEmi)
             put("emiMonthsTotal", p.emiMonthsTotal)
             put("emiMonthsPaid", p.emiMonthsPaid)
@@ -105,6 +107,8 @@ object BackupJsonHelper {
             initialOdometerKm = pObj.optInt("initialOdometerKm", 0),
             currencySymbol = pObj.optString("currencySymbol", "₹"),
             downPayment = pObj.optDouble("downPayment", 0.0),
+            loanPrincipal = pObj.optDouble("loanPrincipal", 0.0),
+            annualInterestRate = pObj.optDouble("annualInterestRate", 0.0),
             monthlyEmi = pObj.optDouble("monthlyEmi", 0.0),
             emiMonthsTotal = pObj.optInt("emiMonthsTotal", 0),
             emiMonthsPaid = pObj.optInt("emiMonthsPaid", 0),

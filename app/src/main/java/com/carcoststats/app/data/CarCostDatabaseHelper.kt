@@ -23,6 +23,8 @@ class CarCostDatabaseHelper(context: Context) :
                 initial_odometer_km INTEGER NOT NULL,
                 currency_symbol TEXT NOT NULL,
                 down_payment REAL NOT NULL DEFAULT 0,
+                loan_principal REAL NOT NULL DEFAULT 0,
+                annual_interest_rate REAL NOT NULL DEFAULT 0,
                 monthly_emi REAL NOT NULL DEFAULT 0,
                 emi_months_total INTEGER NOT NULL DEFAULT 0,
                 emi_months_paid INTEGER NOT NULL DEFAULT 0,
@@ -83,32 +85,50 @@ class CarCostDatabaseHelper(context: Context) :
             )
             """.trimIndent()
         )
+    }
 
-        seedDefaultCarProfile(db)
+    private fun addColumnIfMissing(db: SQLiteDatabase, table: String, column: String, definition: String) {
+        db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+            while (c.moveToNext()) {
+                if (c.getString(c.getColumnIndexOrThrow("name")) == column) return
+            }
+        }
+        db.execSQL("ALTER TABLE $table ADD COLUMN $column $definition")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_CAR")
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_FUEL")
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_EXPENSE")
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_REMINDER")
-        onCreate(db)
-    }
+        addColumnIfMissing(db, TABLE_CAR, "down_payment", "REAL NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "loan_principal", "REAL NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "annual_interest_rate", "REAL NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "monthly_emi", "REAL NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "emi_months_total", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "emi_months_paid", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "estimated_resale_value", "REAL NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "insurance_provider", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, TABLE_CAR, "insurance_cycle", "TEXT NOT NULL DEFAULT 'ANNUAL'")
+        addColumnIfMissing(db, TABLE_CAR, "insurance_last_date", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, TABLE_CAR, "insurance_next_due_date", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, TABLE_CAR, "insurance_premium", "REAL NOT NULL DEFAULT 0")
 
-    private fun seedDefaultCarProfile(db: SQLiteDatabase) {
-        val cv = ContentValues().apply {
-            put("id", 1L)
-            put("name", "My Car")
-            put("registration_number", "")
-            put("purchase_date", "2025-01-15")
-            put("ex_showroom_price", 0.0)
-            put("registration_and_tax", 0.0)
-            put("initial_insurance", 0.0)
-            put("accessories_cost", 0.0)
-            put("initial_odometer_km", 0)
-            put("currency_symbol", "₹")
-        }
-        db.insert(TABLE_CAR, null, cv)
+        addColumnIfMissing(db, TABLE_FUEL, "vehicle_id", "INTEGER NOT NULL DEFAULT 1")
+        addColumnIfMissing(db, TABLE_FUEL, "receipt_uri", "TEXT NOT NULL DEFAULT ''")
+
+        addColumnIfMissing(db, TABLE_EXPENSE, "vehicle_id", "INTEGER NOT NULL DEFAULT 1")
+        addColumnIfMissing(db, TABLE_EXPENSE, "receipt_uri", "TEXT NOT NULL DEFAULT ''")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_REMINDER (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                vehicle_id INTEGER NOT NULL DEFAULT 1,
+                title TEXT NOT NULL,
+                type TEXT NOT NULL,
+                due_date TEXT NOT NULL,
+                due_odometer_km INTEGER NOT NULL DEFAULT 0,
+                notes TEXT NOT NULL DEFAULT ''
+            )
+            """.trimIndent()
+        )
     }
 
     fun getAllVehicles(): List<CarProfile> {
@@ -130,6 +150,8 @@ class CarCostDatabaseHelper(context: Context) :
                         initialOdometerKm = c.getInt(c.getColumnIndexOrThrow("initial_odometer_km")),
                         currencySymbol = c.getString(c.getColumnIndexOrThrow("currency_symbol")),
                         downPayment = c.getDouble(c.getColumnIndexOrThrow("down_payment")),
+                        loanPrincipal = c.getDouble(c.getColumnIndexOrThrow("loan_principal")),
+                        annualInterestRate = c.getDouble(c.getColumnIndexOrThrow("annual_interest_rate")),
                         monthlyEmi = c.getDouble(c.getColumnIndexOrThrow("monthly_emi")),
                         emiMonthsTotal = c.getInt(c.getColumnIndexOrThrow("emi_months_total")),
                         emiMonthsPaid = c.getInt(c.getColumnIndexOrThrow("emi_months_paid")),
@@ -143,7 +165,6 @@ class CarCostDatabaseHelper(context: Context) :
                 )
             }
         }
-        if (list.isEmpty()) return listOf(CarProfile())
         return list
     }
 
@@ -160,6 +181,8 @@ class CarCostDatabaseHelper(context: Context) :
             put("initial_odometer_km", profile.initialOdometerKm)
             put("currency_symbol", profile.currencySymbol)
             put("down_payment", profile.downPayment)
+            put("loan_principal", profile.loanPrincipal)
+            put("annual_interest_rate", profile.annualInterestRate)
             put("monthly_emi", profile.monthlyEmi)
             put("emi_months_total", profile.emiMonthsTotal)
             put("emi_months_paid", profile.emiMonthsPaid)
@@ -173,19 +196,8 @@ class CarCostDatabaseHelper(context: Context) :
         return writableDatabase.insertWithOnConflict(TABLE_CAR, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    fun insertNewVehicle(name: String): Long {
-        val cv = ContentValues().apply {
-            put("name", name)
-            put("registration_number", "")
-            put("purchase_date", java.time.LocalDate.now().toString())
-            put("ex_showroom_price", 0.0)
-            put("registration_and_tax", 0.0)
-            put("initial_insurance", 0.0)
-            put("accessories_cost", 0.0)
-            put("initial_odometer_km", 0)
-            put("currency_symbol", "₹")
-        }
-        return writableDatabase.insert(TABLE_CAR, null, cv)
+    fun insertNewVehicle(profile: CarProfile): Long {
+        return saveCarProfile(profile.copy(id = 0L))
     }
 
     fun getFuelLogsForVehicle(vehicleId: Long): List<FuelLog> {
@@ -329,7 +341,7 @@ class CarCostDatabaseHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "car_cost_stats.db"
-        private const val DATABASE_VERSION = 2
+        private const val DATABASE_VERSION = 3
         private const val TABLE_CAR = "car_profile"
         private const val TABLE_FUEL = "fuel_logs"
         private const val TABLE_EXPENSE = "expense_logs"

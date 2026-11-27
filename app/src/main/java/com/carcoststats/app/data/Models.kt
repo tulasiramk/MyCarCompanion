@@ -1,6 +1,7 @@
 package com.carcoststats.app.data
 
 import java.time.LocalDate
+import kotlin.math.pow
 
 enum class ExpenseCategory(val label: String) {
     SERVICE("Service"),
@@ -26,7 +27,7 @@ enum class ReminderType(val label: String) {
 }
 
 data class CarProfile(
-    val id: Long = 1L,
+    val id: Long = 0L,
     val name: String = "My Car",
     val registrationNumber: String = "",
     val purchaseDate: String = LocalDate.now().toString(),
@@ -36,8 +37,10 @@ data class CarProfile(
     val accessoriesCost: Double = 0.0,
     val initialOdometerKm: Int = 0,
     val currencySymbol: String = "₹",
-    // Loan / EMI & Depreciation
+    // Reworked Loan / EMI & Depreciation
     val downPayment: Double = 0.0,
+    val loanPrincipal: Double = 0.0,
+    val annualInterestRate: Double = 0.0,
     val monthlyEmi: Double = 0.0,
     val emiMonthsTotal: Int = 0,
     val emiMonthsPaid: Int = 0,
@@ -52,8 +55,59 @@ data class CarProfile(
     val totalPurchaseCost: Double
         get() = exShowroomPrice + registrationAndTax + initialInsurance + accessoriesCost
 
+    val effectiveMonthlyEmi: Double
+        get() {
+            if (monthlyEmi > 0) return monthlyEmi
+            if (loanPrincipal <= 0 || emiMonthsTotal <= 0) return 0.0
+            val r = (annualInterestRate / 100.0) / 12.0
+            if (r <= 0.0) return loanPrincipal / emiMonthsTotal
+            val factor = (1.0 + r).pow(emiMonthsTotal)
+            return loanPrincipal * r * factor / (factor - 1.0)
+        }
+
+    fun calculateEmiInterestPaid(): Double {
+        val emi = effectiveMonthlyEmi
+        if (emiMonthsPaid <= 0 || emi <= 0.0 || loanPrincipal <= 0.0) return 0.0
+        val months = emiMonthsPaid.coerceAtMost(if (emiMonthsTotal > 0) emiMonthsTotal else emiMonthsPaid)
+        val r = (annualInterestRate / 100.0) / 12.0
+        if (r > 0.0) {
+            var balance = loanPrincipal
+            var interestPaid = 0.0
+            for (m in 1..months) {
+                if (balance <= 0.0) break
+                val interest = balance * r
+                val principalPart = (emi - interest).coerceAtLeast(0.0)
+                interestPaid += interest
+                balance = (balance - principalPart).coerceAtLeast(0.0)
+            }
+            return interestPaid
+        }
+        val totalPayable = emi * (if (emiMonthsTotal > 0) emiMonthsTotal else months)
+        val totalInterest = (totalPayable - loanPrincipal).coerceAtLeast(0.0)
+        return if (emiMonthsTotal > 0) (totalInterest / emiMonthsTotal) * months else 0.0
+    }
+
+    fun calculateRemainingLoanBalance(): Double {
+        val emi = effectiveMonthlyEmi
+        if (loanPrincipal <= 0.0) return 0.0
+        if (emiMonthsPaid <= 0 || emi <= 0.0) return loanPrincipal
+        val months = emiMonthsPaid.coerceAtMost(if (emiMonthsTotal > 0) emiMonthsTotal else emiMonthsPaid)
+        val r = (annualInterestRate / 100.0) / 12.0
+        if (r > 0.0) {
+            var balance = loanPrincipal
+            for (m in 1..months) {
+                if (balance <= 0.0) break
+                val interest = balance * r
+                val principalPart = (emi - interest).coerceAtLeast(0.0)
+                balance = (balance - principalPart).coerceAtLeast(0.0)
+            }
+            return balance
+        }
+        return (loanPrincipal - (emi * months)).coerceAtLeast(0.0)
+    }
+
     val totalLoanPaid: Double
-        get() = downPayment + (monthlyEmi * emiMonthsPaid)
+        get() = downPayment + (effectiveMonthlyEmi * emiMonthsPaid)
 }
 
 data class FuelLog(
@@ -123,14 +177,17 @@ data class DashboardStats(
     val totalAccessoriesCost: Double = 0.0,
     val totalInsuranceCost: Double = 0.0,
     val totalOtherCost: Double = 0.0,
+    val totalEmiInterestCost: Double = 0.0,
     val averageFuelEconomyKmPerL: Double = 0.0,
     val latestFuelEconomyKmPerL: Double? = null,
     val estimatedDepreciation: Double = 0.0,
     val totalLoanPaid: Double = 0.0,
+    val remainingLoanBalance: Double = 0.0,
     val monthlyBreakdown: List<MonthlyCostSummary> = emptyList()
 ) {
     val totalRunningCost: Double
-        get() = totalFuelCost + totalServiceCost + totalMaintenanceCost + totalSparesCost + totalRepairCost + totalAccessoriesCost + totalInsuranceCost + totalOtherCost
+        get() = totalFuelCost + totalServiceCost + totalMaintenanceCost + totalSparesCost +
+            totalRepairCost + totalAccessoriesCost + totalInsuranceCost + totalOtherCost + totalEmiInterestCost
 
     val totalOwnershipCost: Double
         get() = totalPurchaseCost + totalRunningCost

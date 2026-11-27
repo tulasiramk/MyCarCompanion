@@ -19,6 +19,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.carcoststats.app.ui.CarCostViewModel
 import com.carcoststats.app.ui.screens.DashboardScreen
 import com.carcoststats.app.ui.screens.ExpensesScreen
+import com.carcoststats.app.ui.screens.FirstVehicleOnboardingScreen
 import com.carcoststats.app.ui.screens.FuelScreen
 import com.carcoststats.app.ui.screens.RemindersScreen
 import com.carcoststats.app.ui.screens.VehicleScreen
@@ -44,62 +45,76 @@ class MainActivity : ComponentActivity() {
                 val backupStatus by vm.backupStatus.collectAsState()
                 var currentTab by remember { mutableStateOf(AppTab.DASHBOARD) }
 
-                Scaffold(
-                    topBar = {
-                        TopAppBar(
-                            title = { Text("My Car Companion") }
+                if (!state.hasVehicles) {
+                    Scaffold(
+                        topBar = { TopAppBar(title = { Text("My Car Companion") }) }
+                    ) { innerPadding ->
+                        FirstVehicleOnboardingScreen(
+                            backupStatus = backupStatus,
+                            onCreateVehicle = vm::addVehicle,
+                            onRestoreBackupUri = vm::restoreBackupFromUri,
+                            modifier = Modifier.padding(innerPadding)
                         )
-                    },
-                    bottomBar = {
-                        NavigationBar {
-                            AppTab.entries.forEach { tab ->
-                                NavigationBarItem(
-                                    selected = currentTab == tab,
-                                    onClick = { currentTab = tab },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label, maxLines = 1) }
-                                )
+                    }
+                } else {
+                    Scaffold(
+                        topBar = {
+                            TopAppBar(
+                                title = { Text("My Car Companion") }
+                            )
+                        },
+                        bottomBar = {
+                            NavigationBar {
+                                AppTab.entries.forEach { tab ->
+                                    NavigationBarItem(
+                                        selected = currentTab == tab,
+                                        onClick = { currentTab = tab },
+                                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                        label = { Text(tab.label, maxLines = 1) }
+                                    )
+                                }
                             }
                         }
-                    }
-                ) { innerPadding ->
-                    when (currentTab) {
-                        AppTab.DASHBOARD -> DashboardScreen(
-                            state = state,
-                            modifier = Modifier.padding(innerPadding)
-                        )
-                        AppTab.FUEL -> FuelScreen(
-                            state = state,
-                            onAddFuel = vm::addFuelLog,
-                            onDeleteFuel = vm::deleteFuelLog,
-                            modifier = Modifier.padding(innerPadding)
-                        )
-                        AppTab.EXPENSES -> ExpensesScreen(
-                            state = state,
-                            onAddExpense = vm::addExpenseLog,
-                            onDeleteExpense = vm::deleteExpenseLog,
-                            modifier = Modifier.padding(innerPadding)
-                        )
-                        AppTab.REMINDERS -> RemindersScreen(
-                            state = state,
-                            onAddReminder = vm::addReminder,
-                            onDeleteReminder = vm::deleteReminder,
-                            modifier = Modifier.padding(innerPadding)
-                        )
-                        AppTab.VEHICLE -> VehicleScreen(
-                            vehicles = state.vehicles,
-                            activeVehicleId = state.activeVehicleId,
-                            profile = state.carProfile,
-                            backupStatus = backupStatus,
-                            onSwitchVehicle = vm::switchVehicle,
-                            onAddVehicle = vm::addVehicle,
-                            onSaveProfile = vm::saveCarProfile,
-                            onExportBackupUri = vm::exportBackupToUri,
-                            onRestoreBackupUri = vm::restoreBackupFromUri,
-                            onClearAllLogs = vm::clearAllLogs,
-                            onGetCsvExport = vm::getCsvExportText,
-                            modifier = Modifier.padding(innerPadding)
-                        )
+                    ) { innerPadding ->
+                        when (currentTab) {
+                            AppTab.DASHBOARD -> DashboardScreen(
+                                state = state,
+                                modifier = Modifier.padding(innerPadding)
+                            )
+                            AppTab.FUEL -> FuelScreen(
+                                state = state,
+                                onAddFuel = vm::addFuelLog,
+                                onDeleteFuel = vm::deleteFuelLog,
+                                modifier = Modifier.padding(innerPadding)
+                            )
+                            AppTab.EXPENSES -> ExpensesScreen(
+                                state = state,
+                                onAddExpense = vm::addExpenseLog,
+                                onDeleteExpense = vm::deleteExpenseLog,
+                                modifier = Modifier.padding(innerPadding)
+                            )
+                            AppTab.REMINDERS -> RemindersScreen(
+                                state = state,
+                                onAddReminder = vm::addReminder,
+                                onDeleteReminder = vm::deleteReminder,
+                                modifier = Modifier.padding(innerPadding)
+                            )
+                            AppTab.VEHICLE -> VehicleScreen(
+                                vehicles = state.vehicles,
+                                activeVehicleId = state.activeVehicleId,
+                                profile = state.carProfile,
+                                backupStatus = backupStatus,
+                                onSwitchVehicle = vm::switchVehicle,
+                                onAddVehicle = vm::addVehicleByName,
+                                onSaveProfile = vm::saveCarProfile,
+                                onExportBackupUri = vm::exportBackupToUri,
+                                onRestoreBackupUri = vm::restoreBackupFromUri,
+                                onImportCsvUri = vm::importCsvFromUri,
+                                onClearAllLogs = vm::clearAllLogs,
+                                onGetCsvExport = vm::getCsvExportText,
+                                modifier = Modifier.padding(innerPadding)
+                            )
+                        }
                     }
                 }
             }

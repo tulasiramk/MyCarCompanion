@@ -37,57 +37,67 @@ class CarCompanionAutoScreen(carContext: CarContext) : Screen(carContext) {
         val repo = CarCostRepository(CarCostDatabaseHelper(carContext))
         runBlocking { repo.refresh() }
         val state = repo.state.value
-        val profile = state.carProfile
-        val stats = state.stats
-        val cur = profile.currencySymbol
 
         val listBuilder = ItemList.Builder()
 
-        listBuilder.addItem(
-            Row.Builder()
-                .setTitle("${profile.name} • Odo: ${formatKm(stats.currentOdometerKm)}")
-                .addText("Driven: ${formatKm(stats.totalDistanceKm)}")
-                .build()
-        )
-
-        listBuilder.addItem(
-            Row.Builder()
-                .setTitle("Total Cost: ${formatCurrency(stats.totalOwnershipCost, cur)}")
-                .addText("Running: ${formatCurrency(stats.totalRunningCost, cur)} (${formatCurrencyDecimal(stats.runningCostPerKm, cur)}/km)")
-                .build()
-        )
-
-        val avgEcon = if (stats.averageFuelEconomyKmPerL > 0) String.format("%.2f km/L", stats.averageFuelEconomyKmPerL) else "--"
-        val avgPpl = if (stats.avgPricePerLiter > 0) "${formatCurrencyDecimal(stats.avgPricePerLiter, cur)}/L" else "--"
-        listBuilder.addItem(
-            Row.Builder()
-                .setTitle("Fuel Economy: $avgEcon")
-                .addText("Avg Price: $avgPpl • Fuel/km: ${formatCurrencyDecimal(stats.fuelCostPerKm, cur)}")
-                .build()
-        )
-
-        val insDue = profile.insuranceNextDueDate.ifBlank { "Not set" }
-        listBuilder.addItem(
-            Row.Builder()
-                .setTitle("Insurance (${profile.insuranceCycle.label})")
-                .addText("Next Due: $insDue")
-                .build()
-        )
-
-        state.reminders.take(2).forEach { rem ->
-            val dueInfo = buildString {
-                if (rem.dueDate.isNotBlank()) append("Due: ${rem.dueDate}")
-                if (rem.dueOdometerKm > 0) {
-                    if (isNotEmpty()) append(" • ")
-                    append("Odo: ${formatKm(rem.dueOdometerKm)}")
-                }
-            }.ifBlank { rem.type.label }
+        if (!state.hasVehicles) {
             listBuilder.addItem(
                 Row.Builder()
-                    .setTitle("Reminder: ${rem.title}")
-                    .addText(dueInfo)
+                    .setTitle("No vehicle added yet")
+                    .addText("Open My Car Companion on your phone to add your first vehicle.")
                     .build()
             )
+        } else {
+            val profile = state.carProfile
+            val stats = state.stats
+            val cur = profile.currencySymbol
+
+            listBuilder.addItem(
+                Row.Builder()
+                    .setTitle("${profile.name} • Odo: ${formatKm(stats.currentOdometerKm)}")
+                    .addText("Driven: ${formatKm(stats.totalDistanceKm)}")
+                    .build()
+            )
+
+            listBuilder.addItem(
+                Row.Builder()
+                    .setTitle("Total Cost: ${formatCurrency(stats.totalOwnershipCost, cur)}")
+                    .addText("Running (incl. EMI Int.): ${formatCurrency(stats.totalRunningCost, cur)} (${formatCurrencyDecimal(stats.runningCostPerKm, cur)}/km)")
+                    .build()
+            )
+
+            val avgEcon = if (stats.averageFuelEconomyKmPerL > 0) String.format("%.2f km/L", stats.averageFuelEconomyKmPerL) else "--"
+            val avgPpl = if (stats.avgPricePerLiter > 0) "${formatCurrencyDecimal(stats.avgPricePerLiter, cur)}/L" else "--"
+            listBuilder.addItem(
+                Row.Builder()
+                    .setTitle("Fuel Economy: $avgEcon")
+                    .addText("Avg Price: $avgPpl • Fuel/km: ${formatCurrencyDecimal(stats.fuelCostPerKm, cur)}")
+                    .build()
+            )
+
+            val insDue = profile.insuranceNextDueDate.ifBlank { "Not set" }
+            listBuilder.addItem(
+                Row.Builder()
+                    .setTitle("Insurance (${profile.insuranceCycle.label})")
+                    .addText("Next Due: $insDue")
+                    .build()
+            )
+
+            state.reminders.take(2).forEach { rem ->
+                val dueInfo = buildString {
+                    if (rem.dueDate.isNotBlank()) append("Due: ${rem.dueDate}")
+                    if (rem.dueOdometerKm > 0) {
+                        if (isNotEmpty()) append(" • ")
+                        append("Odo: ${formatKm(rem.dueOdometerKm)}")
+                    }
+                }.ifBlank { rem.type.label }
+                listBuilder.addItem(
+                    Row.Builder()
+                        .setTitle("Reminder: ${rem.title}")
+                        .addText(dueInfo)
+                        .build()
+                )
+            }
         }
 
         val actionStrip = ActionStrip.Builder()
