@@ -74,6 +74,11 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         refresh(currentVehicleId)
     }
 
+    suspend fun updateFuelLog(log: FuelLog) {
+        withContext(Dispatchers.IO) { dbHelper.updateFuelLog(log.copy(vehicleId = currentVehicleId)) }
+        refresh(currentVehicleId)
+    }
+
     suspend fun deleteFuelLog(id: Long) {
         withContext(Dispatchers.IO) { dbHelper.deleteFuelLog(id) }
         refresh(currentVehicleId)
@@ -81,6 +86,11 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
 
     suspend fun addExpenseLog(log: ExpenseLog) {
         withContext(Dispatchers.IO) { dbHelper.insertExpenseLog(log.copy(vehicleId = currentVehicleId)) }
+        refresh(currentVehicleId)
+    }
+
+    suspend fun updateExpenseLog(log: ExpenseLog) {
+        withContext(Dispatchers.IO) { dbHelper.updateExpenseLog(log.copy(vehicleId = currentVehicleId)) }
         refresh(currentVehicleId)
     }
 

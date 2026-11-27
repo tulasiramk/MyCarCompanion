@@ -129,6 +129,10 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun updateFuelLog(log: FuelLog) {
+        viewModelScope.launch { repository.updateFuelLog(log) }
+    }
+
     fun deleteFuelLog(id: Long) {
         viewModelScope.launch { repository.deleteFuelLog(id) }
     }
@@ -157,6 +161,10 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                 )
             )
         }
+    }
+
+    fun updateExpenseLog(log: ExpenseLog) {
+        viewModelScope.launch { repository.updateExpenseLog(log) }
     }
 
     fun deleteExpenseLog(id: Long) {

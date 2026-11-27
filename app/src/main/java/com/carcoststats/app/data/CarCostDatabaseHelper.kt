@@ -241,6 +241,20 @@ class CarCostDatabaseHelper(context: Context) :
         return writableDatabase.insert(TABLE_FUEL, null, cv)
     }
 
+    fun updateFuelLog(log: FuelLog) {
+        val cv = ContentValues().apply {
+            put("date", log.date)
+            put("odometer_km", log.odometerKm)
+            put("liters", log.liters)
+            put("total_cost", log.totalCost)
+            put("is_full_tank", if (log.isFullTank) 1 else 0)
+            put("station", log.station)
+            put("notes", log.notes)
+            put("receipt_uri", log.receiptUri)
+        }
+        writableDatabase.update(TABLE_FUEL, cv, "id = ?", arrayOf(log.id.toString()))
+    }
+
     fun deleteFuelLog(id: Long) {
         writableDatabase.delete(TABLE_FUEL, "id = ?", arrayOf(id.toString()))
     }
@@ -286,6 +300,20 @@ class CarCostDatabaseHelper(context: Context) :
             put("receipt_uri", log.receiptUri)
         }
         return writableDatabase.insert(TABLE_EXPENSE, null, cv)
+    }
+
+    fun updateExpenseLog(log: ExpenseLog) {
+        val cv = ContentValues().apply {
+            put("date", log.date)
+            put("odometer_km", log.odometerKm)
+            put("category", log.category.name)
+            put("title", log.title)
+            put("cost", log.cost)
+            put("vendor", log.vendor)
+            put("notes", log.notes)
+            put("receipt_uri", log.receiptUri)
+        }
+        writableDatabase.update(TABLE_EXPENSE, cv, "id = ?", arrayOf(log.id.toString()))
     }
 
     fun deleteExpenseLog(id: Long) {

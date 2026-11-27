@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.data.CarCostDataState
+import com.carcoststats.app.data.FuelLog
 import com.carcoststats.app.data.FuelLogWithEconomy
 import com.carcoststats.app.ui.theme.TealSecondary
 import java.time.LocalDate
@@ -24,10 +26,12 @@ import java.time.LocalDate
 fun FuelScreen(
     state: CarCostDataState,
     onAddFuel: (date: String, odometerKm: Int, liters: Double, totalCost: Double, isFullTank: Boolean, station: String, notes: String, receiptUri: String) -> Unit,
+    onUpdateFuel: (FuelLog) -> Unit,
     onDeleteFuel: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingLog by remember { mutableStateOf<FuelLog?>(null) }
     val cur = state.carProfile.currencySymbol
 
     Scaffold(
@@ -91,7 +95,12 @@ fun FuelScreen(
                     contentPadding = PaddingValues(bottom = 84.dp)
                 ) {
                     items(state.fuelLogs, key = { it.log.id }) { item ->
-                        FuelLogCard(item = item, cur = cur, onDelete = { onDeleteFuel(item.log.id) })
+                        FuelLogCard(
+                            item = item,
+                            cur = cur,
+                            onEdit = { editingLog = item.log },
+                            onDelete = { onDeleteFuel(item.log.id) }
+                        )
                     }
                 }
             }
@@ -99,12 +108,36 @@ fun FuelScreen(
     }
 
     if (showAddDialog) {
-        AddFuelDialog(
-            suggestedOdometer = state.stats.currentOdometerKm,
+        AddEditFuelDialog(
+            existing = null,
+            lastOdometer = state.stats.currentOdometerKm,
             onDismiss = { showAddDialog = false },
             onSave = { date, odo, liters, cost, fullTank, station, notes, receipt ->
                 onAddFuel(date, odo, liters, cost, fullTank, station, notes, receipt)
                 showAddDialog = false
+            }
+        )
+    }
+
+    editingLog?.let { logToEdit ->
+        AddEditFuelDialog(
+            existing = logToEdit,
+            lastOdometer = state.stats.currentOdometerKm,
+            onDismiss = { editingLog = null },
+            onSave = { date, odo, liters, cost, fullTank, station, notes, receipt ->
+                onUpdateFuel(
+                    logToEdit.copy(
+                        date = date,
+                        odometerKm = odo,
+                        liters = liters,
+                        totalCost = cost,
+                        isFullTank = fullTank,
+                        station = station,
+                        notes = notes,
+                        receiptUri = receipt
+                    )
+                )
+                editingLog = null
             }
         )
     }
@@ -114,6 +147,7 @@ fun FuelScreen(
 private fun FuelLogCard(
     item: FuelLogWithEconomy,
     cur: String,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val log = item.log
@@ -124,7 +158,7 @@ private fun FuelLogCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(log.date, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(
                         buildString {
@@ -151,7 +185,10 @@ private fun FuelLogCard(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -191,24 +228,25 @@ private fun FuelLogCard(
 }
 
 @Composable
-private fun AddFuelDialog(
-    suggestedOdometer: Int,
+private fun AddEditFuelDialog(
+    existing: FuelLog?,
+    lastOdometer: Int,
     onDismiss: () -> Unit,
     onSave: (String, Int, Double, Double, Boolean, String, String, String) -> Unit
 ) {
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
-    var odoText by remember { mutableStateOf(if (suggestedOdometer > 0) suggestedOdometer.toString() else "") }
-    var litersText by remember { mutableStateOf("") }
-    var pricePerLText by remember { mutableStateOf("") }
-    var costText by remember { mutableStateOf("") }
-    var station by remember { mutableStateOf("") }
-    var receiptUri by remember { mutableStateOf("") }
-    var isFullTank by remember { mutableStateOf(true) }
+    var date by remember { mutableStateOf(existing?.date ?: LocalDate.now().toString()) }
+    var odoText by remember { mutableStateOf(existing?.odometerKm?.toString() ?: "") }
+    var litersText by remember { mutableStateOf(existing?.liters?.let { String.format("%.2f", it) } ?: "") }
+    var pricePerLText by remember { mutableStateOf(existing?.let { if (it.liters > 0) String.format("%.2f", it.pricePerLiter) else "" } ?: "") }
+    var costText by remember { mutableStateOf(existing?.totalCost?.let { String.format("%.2f", it) } ?: "") }
+    var station by remember { mutableStateOf(existing?.station ?: "") }
+    var receiptUri by remember { mutableStateOf(existing?.receiptUri ?: "") }
+    var isFullTank by remember { mutableStateOf(existing?.isFullTank ?: true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Log Fuel Fill-up") },
+        title = { Text(if (existing == null) "Log Fuel Fill-up" else "Edit Fuel Fill-up") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -223,6 +261,7 @@ private fun AddFuelDialog(
                         value = odoText,
                         onValueChange = { odoText = it },
                         label = { Text("Odo (km)") },
+                        placeholder = { if (existing == null && lastOdometer > 0) Text("Last: $lastOdometer") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -306,9 +345,9 @@ private fun AddFuelDialog(
                 if (odo == null || liters == null || liters <= 0 || cost == null || cost <= 0) {
                     errorMsg = "Enter valid odometer, liters, and cost."
                 } else {
-                    onSave(date.trim(), odo, liters, cost, isFullTank, station.trim(), "", receiptUri.trim())
+                    onSave(date.trim(), odo, liters, cost, isFullTank, station.trim(), existing?.notes ?: "", receiptUri.trim())
                 }
-            }) { Text("Save") }
+            }) { Text(if (existing == null) "Save" else "Update") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

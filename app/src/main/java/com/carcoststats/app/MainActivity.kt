@@ -1,7 +1,9 @@
 package com.carcoststats.app
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.padding
@@ -37,7 +39,9 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
         setContent {
             CarCostStatsTheme {
                 val vm: CarCostViewModel = viewModel()
@@ -45,9 +49,19 @@ class MainActivity : ComponentActivity() {
                 val backupStatus by vm.backupStatus.collectAsState()
                 var currentTab by remember { mutableStateOf(AppTab.DASHBOARD) }
 
+                val topBarColors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary
+                )
+
                 if (!state.hasVehicles) {
                     Scaffold(
-                        topBar = { TopAppBar(title = { Text("My Car Companion") }) }
+                        topBar = {
+                            TopAppBar(
+                                title = { Text("My Car Companion") },
+                                colors = topBarColors
+                            )
+                        }
                     ) { innerPadding ->
                         FirstVehicleOnboardingScreen(
                             backupStatus = backupStatus,
@@ -60,7 +74,8 @@ class MainActivity : ComponentActivity() {
                     Scaffold(
                         topBar = {
                             TopAppBar(
-                                title = { Text("My Car Companion") }
+                                title = { Text("My Car Companion") },
+                                colors = topBarColors
                             )
                         },
                         bottomBar = {
@@ -84,12 +99,14 @@ class MainActivity : ComponentActivity() {
                             AppTab.FUEL -> FuelScreen(
                                 state = state,
                                 onAddFuel = vm::addFuelLog,
+                                onUpdateFuel = vm::updateFuelLog,
                                 onDeleteFuel = vm::deleteFuelLog,
                                 modifier = Modifier.padding(innerPadding)
                             )
                             AppTab.EXPENSES -> ExpensesScreen(
                                 state = state,
                                 onAddExpense = vm::addExpenseLog,
+                                onUpdateExpense = vm::updateExpenseLog,
                                 onDeleteExpense = vm::deleteExpenseLog,
                                 modifier = Modifier.padding(innerPadding)
                             )

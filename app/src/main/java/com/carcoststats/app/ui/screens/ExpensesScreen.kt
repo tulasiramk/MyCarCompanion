@@ -10,6 +10,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,11 +32,13 @@ import java.time.LocalDate
 fun ExpensesScreen(
     state: CarCostDataState,
     onAddExpense: (date: String, odometerKm: Int, category: ExpenseCategory, title: String, cost: Double, vendor: String, notes: String, receiptUri: String) -> Unit,
+    onUpdateExpense: (ExpenseLog) -> Unit,
     onDeleteExpense: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedCategory by remember { mutableStateOf<ExpenseCategory?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingExpense by remember { mutableStateOf<ExpenseLog?>(null) }
     val cur = state.carProfile.currencySymbol
 
     val filtered = remember(state.expenseLogs, selectedCategory) {
@@ -117,7 +120,12 @@ fun ExpensesScreen(
                     contentPadding = PaddingValues(bottom = 84.dp)
                 ) {
                     items(filtered, key = { it.id }) { item ->
-                        ExpenseLogCard(log = item, cur = cur, onDelete = { onDeleteExpense(item.id) })
+                        ExpenseLogCard(
+                            log = item,
+                            cur = cur,
+                            onEdit = { editingExpense = item },
+                            onDelete = { onDeleteExpense(item.id) }
+                        )
                     }
                 }
             }
@@ -125,8 +133,9 @@ fun ExpensesScreen(
     }
 
     if (showAddDialog) {
-        AddExpenseDialog(
-            suggestedOdometer = state.stats.currentOdometerKm,
+        AddEditExpenseDialog(
+            existing = null,
+            lastOdometer = state.stats.currentOdometerKm,
             initialCategory = selectedCategory ?: ExpenseCategory.SERVICE,
             onDismiss = { showAddDialog = false },
             onSave = { date, odo, cat, title, cost, vendor, notes, receipt ->
@@ -135,10 +144,39 @@ fun ExpensesScreen(
             }
         )
     }
+
+    editingExpense?.let { expToEdit ->
+        AddEditExpenseDialog(
+            existing = expToEdit,
+            lastOdometer = state.stats.currentOdometerKm,
+            initialCategory = expToEdit.category,
+            onDismiss = { editingExpense = null },
+            onSave = { date, odo, cat, title, cost, vendor, notes, receipt ->
+                onUpdateExpense(
+                    expToEdit.copy(
+                        date = date,
+                        odometerKm = odo,
+                        category = cat,
+                        title = title,
+                        cost = cost,
+                        vendor = vendor,
+                        notes = notes,
+                        receiptUri = receipt
+                    )
+                )
+                editingExpense = null
+            }
+        )
+    }
 }
 
 @Composable
-private fun ExpenseLogCard(log: ExpenseLog, cur: String, onDelete: () -> Unit) {
+private fun ExpenseLogCard(
+    log: ExpenseLog,
+    cur: String,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
     val badgeColor: Color = when (log.category) {
         ExpenseCategory.SERVICE -> MaterialTheme.colorScheme.primary
         ExpenseCategory.MAINTENANCE -> Color(0xFF0284C7)
@@ -169,6 +207,9 @@ private fun ExpenseLogCard(log: ExpenseLog, cur: String, onDelete: () -> Unit) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(formatCurrency(log.cost, cur), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary)
+                    }
                     IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
                         Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -192,25 +233,26 @@ private fun ExpenseLogCard(log: ExpenseLog, cur: String, onDelete: () -> Unit) {
 }
 
 @Composable
-private fun AddExpenseDialog(
-    suggestedOdometer: Int,
+private fun AddEditExpenseDialog(
+    existing: ExpenseLog?,
+    lastOdometer: Int,
     initialCategory: ExpenseCategory,
     onDismiss: () -> Unit,
     onSave: (String, Int, ExpenseCategory, String, Double, String, String, String) -> Unit
 ) {
-    var category by remember { mutableStateOf(initialCategory) }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
-    var odoText by remember { mutableStateOf(if (suggestedOdometer > 0) suggestedOdometer.toString() else "") }
-    var title by remember { mutableStateOf("") }
-    var costText by remember { mutableStateOf("") }
-    var vendor by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
-    var receiptUri by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf(existing?.category ?: initialCategory) }
+    var date by remember { mutableStateOf(existing?.date ?: LocalDate.now().toString()) }
+    var odoText by remember { mutableStateOf(existing?.odometerKm?.let { if (it > 0) it.toString() else "" } ?: "") }
+    var title by remember { mutableStateOf(existing?.title ?: "") }
+    var costText by remember { mutableStateOf(existing?.cost?.let { String.format("%.2f", it) } ?: "") }
+    var vendor by remember { mutableStateOf(existing?.vendor ?: "") }
+    var notes by remember { mutableStateOf(existing?.notes ?: "") }
+    var receiptUri by remember { mutableStateOf(existing?.receiptUri ?: "") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Log Service / Spares / Repair") },
+        title = { Text(if (existing == null) "Log Service / Spares / Repair" else "Edit Expense") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -244,6 +286,7 @@ private fun AddExpenseDialog(
                         value = odoText,
                         onValueChange = { odoText = it },
                         label = { Text("Odo (km)") },
+                        placeholder = { if (existing == null && lastOdometer > 0) Text("Last: $lastOdometer") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -287,7 +330,7 @@ private fun AddExpenseDialog(
                 } else {
                     onSave(date.trim(), odo, category, title.trim(), cost, vendor.trim(), notes.trim(), receiptUri.trim())
                 }
-            }) { Text("Save") }
+            }) { Text(if (existing == null) "Save" else "Update") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
