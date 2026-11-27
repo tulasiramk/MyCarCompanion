@@ -1,0 +1,294 @@
+package com.carcoststats.app.ui.screens
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.carcoststats.app.data.CarCostDataState
+import com.carcoststats.app.data.ExpenseCategory
+import com.carcoststats.app.data.ExpenseLog
+import com.carcoststats.app.ui.theme.AmberAccent
+import com.carcoststats.app.ui.theme.CoralRepair
+import com.carcoststats.app.ui.theme.IndigoSpares
+import com.carcoststats.app.ui.theme.TealSecondary
+import java.time.LocalDate
+
+@Composable
+fun ExpensesScreen(
+    state: CarCostDataState,
+    onAddExpense: (date: String, odometerKm: Int, category: ExpenseCategory, title: String, cost: Double, vendor: String, notes: String, receiptUri: String) -> Unit,
+    onDeleteExpense: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var selectedCategory by remember { mutableStateOf<ExpenseCategory?>(null) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    val cur = state.carProfile.currencySymbol
+
+    val filtered = remember(state.expenseLogs, selectedCategory) {
+        if (selectedCategory == null) state.expenseLogs
+        else state.expenseLogs.filter { it.category == selectedCategory }
+    }
+    val filteredTotal = filtered.sumOf { it.cost }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        floatingActionButton = {
+            FloatingActionButton(onClick = { showAddDialog = true }) {
+                Icon(Icons.Default.Add, contentDescription = "Add Expense")
+            }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 16.dp)
+        ) {
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = selectedCategory == null,
+                    onClick = { selectedCategory = null },
+                    label = { Text("All") }
+                )
+                ExpenseCategory.entries.forEach { cat ->
+                    FilterChip(
+                        selected = selectedCategory == cat,
+                        onClick = { selectedCategory = cat },
+                        label = { Text(cat.label) }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "${selectedCategory?.label ?: "All Maintenance"} (${filtered.size})",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        formatCurrency(filteredTotal, cur),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (filtered.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("No entries yet. Tap + to log service, spares, insurance, or repairs.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 84.dp)
+                ) {
+                    items(filtered, key = { it.id }) { item ->
+                        ExpenseLogCard(log = item, cur = cur, onDelete = { onDeleteExpense(item.id) })
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        AddExpenseDialog(
+            suggestedOdometer = state.stats.currentOdometerKm,
+            initialCategory = selectedCategory ?: ExpenseCategory.SERVICE,
+            onDismiss = { showAddDialog = false },
+            onSave = { date, odo, cat, title, cost, vendor, notes, receipt ->
+                onAddExpense(date, odo, cat, title, cost, vendor, notes, receipt)
+                showAddDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun ExpenseLogCard(log: ExpenseLog, cur: String, onDelete: () -> Unit) {
+    val badgeColor: Color = when (log.category) {
+        ExpenseCategory.SERVICE -> MaterialTheme.colorScheme.primary
+        ExpenseCategory.MAINTENANCE -> Color(0xFF0284C7)
+        ExpenseCategory.SPARES -> IndigoSpares
+        ExpenseCategory.REPAIR -> CoralRepair
+        ExpenseCategory.ACCESSORIES -> Color(0xFF9333EA)
+        ExpenseCategory.INSURANCE -> TealSecondary
+        ExpenseCategory.OTHER -> AmberAccent
+    }
+    ElevatedCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = badgeColor.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        log.category.label,
+                        color = badgeColor,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(formatCurrency(log.cost, cur), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Text(log.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                buildString {
+                    append("${log.date} • Odo: ${formatKm(log.odometerKm)}")
+                    if (log.vendor.isNotBlank()) append(" • ${log.vendor}")
+                    if (log.receiptUri.isNotBlank()) append(" • Receipt attached")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (log.notes.isNotBlank()) {
+                Text(log.notes, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddExpenseDialog(
+    suggestedOdometer: Int,
+    initialCategory: ExpenseCategory,
+    onDismiss: () -> Unit,
+    onSave: (String, Int, ExpenseCategory, String, Double, String, String, String) -> Unit
+) {
+    var category by remember { mutableStateOf(initialCategory) }
+    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var odoText by remember { mutableStateOf(if (suggestedOdometer > 0) suggestedOdometer.toString() else "") }
+    var title by remember { mutableStateOf("") }
+    var costText by remember { mutableStateOf("") }
+    var vendor by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+    var receiptUri by remember { mutableStateOf("") }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Log Service / Spares / Repair") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ExpenseCategory.entries.forEach { cat ->
+                        FilterChip(
+                            selected = category == cat,
+                            onClick = { category = cat },
+                            label = { Text(cat.label) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Description (e.g., Oil Change, Insurance)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = date,
+                        onValueChange = { date = it },
+                        label = { Text("Date") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = odoText,
+                        onValueChange = { odoText = it },
+                        label = { Text("Odo (km)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = costText,
+                        onValueChange = { costText = it },
+                        label = { Text("Cost") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = vendor,
+                        onValueChange = { vendor = it },
+                        label = { Text("Workshop / Insurer") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedTextField(
+                    value = receiptUri,
+                    onValueChange = { receiptUri = it },
+                    label = { Text("Receipt URL / Bill No. (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                errorMsg?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val odo = odoText.trim().toIntOrNull() ?: 0
+                val cost = costText.trim().toDoubleOrNull()
+                if (title.isBlank() || cost == null || cost <= 0) {
+                    errorMsg = "Enter a description and valid cost."
+                } else {
+                    onSave(date.trim(), odo, category, title.trim(), cost, vendor.trim(), notes.trim(), receiptUri.trim())
+                }
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
