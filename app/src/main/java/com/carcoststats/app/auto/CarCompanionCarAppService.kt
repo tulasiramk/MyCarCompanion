@@ -73,12 +73,12 @@ class CarCompanionAutoScreen(carContext: CarContext) : Screen(carContext) {
                     .setTitle("Fuel Economy: $avgEcon")
                     .addText("Avg Price: $avgPpl • Fuel/km: ${formatCurrencyDecimal(stats.fuelCostPerKm, cur)}")
                     .build()
-            )
+        )
 
             val insDue = profile.insuranceNextDueDate.ifBlank { "Not set" }
             listBuilder.addItem(
                 Row.Builder()
-                    .setTitle("Insurance (${profile.insuranceCycle.label})")
+                    .setTitle("Insurance (${profile.insuranceTermLabel})")
                     .addText("Next Due: $insDue")
                     .build()
             )

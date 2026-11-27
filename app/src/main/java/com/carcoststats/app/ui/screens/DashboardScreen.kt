@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.data.CarCostDataState
+import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.ui.theme.AmberAccent
 import com.carcoststats.app.ui.theme.CoralRepair
 import com.carcoststats.app.ui.theme.IndigoSpares
@@ -25,6 +26,7 @@ import com.carcoststats.app.ui.theme.TealSecondary
 @Composable
 fun DashboardScreen(
     state: CarCostDataState,
+    dateFormat: DateFormatOption,
     modifier: Modifier = Modifier
 ) {
     val stats = state.stats
@@ -36,7 +38,6 @@ fun DashboardScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Vehicle & Odometer Header
         item {
             ElevatedCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -81,7 +82,6 @@ fun DashboardScreen(
             }
         }
 
-        // Total Ownership Cost Hero Card
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
@@ -122,7 +122,6 @@ fun DashboardScreen(
             }
         }
 
-        // Fuel Economy & Fuel Price/L
         item {
             ElevatedCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -152,7 +151,6 @@ fun DashboardScreen(
             }
         }
 
-        // Running Cost Breakdown (includes EMI Interest)
         item {
             ElevatedCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -176,7 +174,6 @@ fun DashboardScreen(
             }
         }
 
-        // Loan, Depreciation & Insurance Summary
         item {
             ElevatedCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -189,14 +186,13 @@ fun DashboardScreen(
                     KeyValueRow("Est. Resale Value", formatCurrency(profile.estimatedResaleValue, cur))
                     KeyValueRow("Est. Depreciation", formatCurrency(stats.estimatedDepreciation, cur), bold = true)
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    KeyValueRow("Insurance Cycle", profile.insuranceCycle.label)
-                    KeyValueRow("Next Insurance Due", profile.insuranceNextDueDate.ifBlank { "Not set" }, bold = true)
+                    KeyValueRow("Insurance Term", profile.insuranceTermLabel)
+                    KeyValueRow("Next Insurance Due", formatDate(profile.insuranceNextDueDate, dateFormat), bold = true)
                     KeyValueRow("Total TCO / km (incl. Purchase)", formatCurrencyDecimal(stats.totalCostPerKm, cur), bold = true)
                 }
             }
         }
 
-        // Monthly Cost Summary
         if (stats.monthlyBreakdown.isNotEmpty()) {
             item {
                 ElevatedCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {

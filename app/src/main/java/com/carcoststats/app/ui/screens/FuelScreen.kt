@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.data.CarCostDataState
+import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.FuelLog
 import com.carcoststats.app.data.FuelLogWithEconomy
 import com.carcoststats.app.ui.theme.TealSecondary
@@ -25,6 +26,7 @@ import java.time.LocalDate
 @Composable
 fun FuelScreen(
     state: CarCostDataState,
+    dateFormat: DateFormatOption,
     onAddFuel: (date: String, odometerKm: Int, liters: Double, totalCost: Double, isFullTank: Boolean, station: String, notes: String, receiptUri: String) -> Unit,
     onUpdateFuel: (FuelLog) -> Unit,
     onDeleteFuel: (Long) -> Unit,
@@ -32,6 +34,7 @@ fun FuelScreen(
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var editingLog by remember { mutableStateOf<FuelLog?>(null) }
+    var pendingDeleteLog by remember { mutableStateOf<FuelLog?>(null) }
     val cur = state.carProfile.currencySymbol
 
     Scaffold(
@@ -98,8 +101,9 @@ fun FuelScreen(
                         FuelLogCard(
                             item = item,
                             cur = cur,
+                            dateFormat = dateFormat,
                             onEdit = { editingLog = item.log },
-                            onDelete = { onDeleteFuel(item.log.id) }
+                            onRequestDelete = { pendingDeleteLog = item.log }
                         )
                     }
                 }
@@ -141,25 +145,48 @@ fun FuelScreen(
             }
         )
     }
+
+    pendingDeleteLog?.let { logToDelete ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteLog = null },
+            title = { Text("Delete Fuel Entry?") },
+            text = {
+                Text("Delete ${formatCurrency(logToDelete.totalCost, cur)} on ${formatDate(logToDelete.date, dateFormat)}?")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteFuel(logToDelete.id)
+                        pendingDeleteLog = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteLog = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @Composable
 private fun FuelLogCard(
     item: FuelLogWithEconomy,
     cur: String,
+    dateFormat: DateFormatOption,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onRequestDelete: () -> Unit
 ) {
     val log = item.log
     ElevatedCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(log.date, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(formatDate(log.date, dateFormat), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(
                         buildString {
                             append("Odo: ${formatKm(log.odometerKm)}")
@@ -170,9 +197,21 @@ private fun FuelLogCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Text(
+                        "${String.format("%.2f", log.liters)} L @ ${formatCurrencyDecimal(log.pricePerLiter, cur)}/L",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        formatCurrency(log.totalCost, cur),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     item.economyKmPerLiter?.let { econ ->
+                        Spacer(modifier = Modifier.height(4.dp))
                         Surface(
                             color = TealSecondary.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(8.dp)
@@ -185,27 +224,10 @@ private fun FuelLogCard(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.width(4.dp))
-                    }
-                    IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary)
-                    }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    "${String.format("%.2f", log.liters)} L @ ${formatCurrencyDecimal(log.pricePerLiter, cur)}/L",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text(
-                    formatCurrency(log.totalCost, cur),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+
             if (log.station.isNotBlank() || !log.isFullTank || log.receiptUri.isNotBlank()) {
                 Text(
                     buildString {
@@ -222,6 +244,29 @@ private fun FuelLogCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+
+            // Separated Edit (left) and Delete (right) to prevent accidental deletes
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onEdit) {
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Edit")
+                }
+                TextButton(
+                    onClick = onRequestDelete,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Delete")
+                }
             }
         }
     }
@@ -253,7 +298,7 @@ private fun AddEditFuelDialog(
                     OutlinedTextField(
                         value = date,
                         onValueChange = { date = it },
-                        label = { Text("Date") },
+                        label = { Text("Date (YYYY-MM-DD)") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )

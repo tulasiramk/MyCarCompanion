@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
@@ -18,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.carcoststats.app.data.AppThemeMode
 import com.carcoststats.app.ui.CarCostViewModel
 import com.carcoststats.app.ui.screens.DashboardScreen
 import com.carcoststats.app.ui.screens.ExpensesScreen
@@ -43,10 +45,21 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         setContent {
-            CarCostStatsTheme {
-                val vm: CarCostViewModel = viewModel()
-                val state by vm.uiState.collectAsState()
-                val backupStatus by vm.backupStatus.collectAsState()
+            val vm: CarCostViewModel = viewModel()
+            val state by vm.uiState.collectAsState()
+            val themeMode by vm.themeMode.collectAsState()
+            val dateFormat by vm.dateFormat.collectAsState()
+            val autoBackupEnabled by vm.autoBackupEnabled.collectAsState()
+            val autoBackupUri by vm.autoBackupUri.collectAsState()
+            val backupStatus by vm.backupStatus.collectAsState()
+
+            val useDarkTheme = when (themeMode) {
+                AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.DARK -> true
+            }
+
+            CarCostStatsTheme(darkTheme = useDarkTheme) {
                 var currentTab by remember { mutableStateOf(AppTab.DASHBOARD) }
 
                 val topBarColors = TopAppBarDefaults.topAppBarColors(
@@ -94,10 +107,12 @@ class MainActivity : ComponentActivity() {
                         when (currentTab) {
                             AppTab.DASHBOARD -> DashboardScreen(
                                 state = state,
+                                dateFormat = dateFormat,
                                 modifier = Modifier.padding(innerPadding)
                             )
                             AppTab.FUEL -> FuelScreen(
                                 state = state,
+                                dateFormat = dateFormat,
                                 onAddFuel = vm::addFuelLog,
                                 onUpdateFuel = vm::updateFuelLog,
                                 onDeleteFuel = vm::deleteFuelLog,
@@ -105,6 +120,7 @@ class MainActivity : ComponentActivity() {
                             )
                             AppTab.EXPENSES -> ExpensesScreen(
                                 state = state,
+                                dateFormat = dateFormat,
                                 onAddExpense = vm::addExpenseLog,
                                 onUpdateExpense = vm::updateExpenseLog,
                                 onDeleteExpense = vm::deleteExpenseLog,
@@ -112,6 +128,7 @@ class MainActivity : ComponentActivity() {
                             )
                             AppTab.REMINDERS -> RemindersScreen(
                                 state = state,
+                                dateFormat = dateFormat,
                                 onAddReminder = vm::addReminder,
                                 onDeleteReminder = vm::deleteReminder,
                                 modifier = Modifier.padding(innerPadding)
@@ -120,9 +137,17 @@ class MainActivity : ComponentActivity() {
                                 vehicles = state.vehicles,
                                 activeVehicleId = state.activeVehicleId,
                                 profile = state.carProfile,
+                                themeMode = themeMode,
+                                dateFormat = dateFormat,
+                                autoBackupEnabled = autoBackupEnabled,
+                                autoBackupUri = autoBackupUri,
                                 backupStatus = backupStatus,
                                 onSwitchVehicle = vm::switchVehicle,
                                 onAddVehicle = vm::addVehicleByName,
+                                onSetThemeMode = vm::setThemeMode,
+                                onSetDateFormat = vm::setDateFormat,
+                                onSetAutoBackupEnabled = vm::setAutoBackupEnabled,
+                                onRegisterAutoBackupUri = vm::registerAutoBackupUri,
                                 onSaveProfile = vm::saveCarProfile,
                                 onExportBackupUri = vm::exportBackupToUri,
                                 onRestoreBackupUri = vm::restoreBackupFromUri,

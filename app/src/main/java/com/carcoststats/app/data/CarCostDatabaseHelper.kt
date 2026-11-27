@@ -30,7 +30,8 @@ class CarCostDatabaseHelper(context: Context) :
                 emi_months_paid INTEGER NOT NULL DEFAULT 0,
                 estimated_resale_value REAL NOT NULL DEFAULT 0,
                 insurance_provider TEXT NOT NULL DEFAULT '',
-                insurance_cycle TEXT NOT NULL DEFAULT 'ANNUAL',
+                insurance_term_value INTEGER NOT NULL DEFAULT 1,
+                insurance_term_unit TEXT NOT NULL DEFAULT 'YEARS',
                 insurance_last_date TEXT NOT NULL DEFAULT '',
                 insurance_next_due_date TEXT NOT NULL DEFAULT '',
                 insurance_premium REAL NOT NULL DEFAULT 0
@@ -105,7 +106,8 @@ class CarCostDatabaseHelper(context: Context) :
         addColumnIfMissing(db, TABLE_CAR, "emi_months_paid", "INTEGER NOT NULL DEFAULT 0")
         addColumnIfMissing(db, TABLE_CAR, "estimated_resale_value", "REAL NOT NULL DEFAULT 0")
         addColumnIfMissing(db, TABLE_CAR, "insurance_provider", "TEXT NOT NULL DEFAULT ''")
-        addColumnIfMissing(db, TABLE_CAR, "insurance_cycle", "TEXT NOT NULL DEFAULT 'ANNUAL'")
+        addColumnIfMissing(db, TABLE_CAR, "insurance_term_value", "INTEGER NOT NULL DEFAULT 1")
+        addColumnIfMissing(db, TABLE_CAR, "insurance_term_unit", "TEXT NOT NULL DEFAULT 'YEARS'")
         addColumnIfMissing(db, TABLE_CAR, "insurance_last_date", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, TABLE_CAR, "insurance_next_due_date", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, TABLE_CAR, "insurance_premium", "REAL NOT NULL DEFAULT 0")
@@ -135,8 +137,8 @@ class CarCostDatabaseHelper(context: Context) :
         val list = mutableListOf<CarProfile>()
         readableDatabase.rawQuery("SELECT * FROM $TABLE_CAR ORDER BY id ASC", null).use { c ->
             while (c.moveToNext()) {
-                val cycleStr = c.getString(c.getColumnIndexOrThrow("insurance_cycle"))
-                val cycle = runCatching { InsuranceCycle.valueOf(cycleStr) }.getOrDefault(InsuranceCycle.ANNUAL)
+                val unitStr = c.getString(c.getColumnIndexOrThrow("insurance_term_unit"))
+                val unit = runCatching { InsuranceTermUnit.valueOf(unitStr) }.getOrDefault(InsuranceTermUnit.YEARS)
                 list.add(
                     CarProfile(
                         id = c.getLong(c.getColumnIndexOrThrow("id")),
@@ -157,7 +159,8 @@ class CarCostDatabaseHelper(context: Context) :
                         emiMonthsPaid = c.getInt(c.getColumnIndexOrThrow("emi_months_paid")),
                         estimatedResaleValue = c.getDouble(c.getColumnIndexOrThrow("estimated_resale_value")),
                         insuranceProvider = c.getString(c.getColumnIndexOrThrow("insurance_provider")),
-                        insuranceCycle = cycle,
+                        insuranceTermValue = c.getInt(c.getColumnIndexOrThrow("insurance_term_value")).coerceAtLeast(1),
+                        insuranceTermUnit = unit,
                         insuranceLastDate = c.getString(c.getColumnIndexOrThrow("insurance_last_date")),
                         insuranceNextDueDate = c.getString(c.getColumnIndexOrThrow("insurance_next_due_date")),
                         insurancePremium = c.getDouble(c.getColumnIndexOrThrow("insurance_premium"))
@@ -188,7 +191,8 @@ class CarCostDatabaseHelper(context: Context) :
             put("emi_months_paid", profile.emiMonthsPaid)
             put("estimated_resale_value", profile.estimatedResaleValue)
             put("insurance_provider", profile.insuranceProvider)
-            put("insurance_cycle", profile.insuranceCycle.name)
+            put("insurance_term_value", profile.insuranceTermValue)
+            put("insurance_term_unit", profile.insuranceTermUnit.name)
             put("insurance_last_date", profile.insuranceLastDate)
             put("insurance_next_due_date", profile.insuranceNextDueDate)
             put("insurance_premium", profile.insurancePremium)
@@ -369,7 +373,7 @@ class CarCostDatabaseHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "car_cost_stats.db"
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 4
         private const val TABLE_CAR = "car_profile"
         private const val TABLE_FUEL = "fuel_logs"
         private const val TABLE_EXPENSE = "expense_logs"

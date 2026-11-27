@@ -13,9 +13,22 @@ enum class ExpenseCategory(val label: String) {
     OTHER("Tax / Other")
 }
 
-enum class InsuranceCycle(val label: String, val months: Long) {
-    ANNUAL("Annual (12 mo)", 12L),
-    BIANNUAL("Biannual (6 mo)", 6L)
+enum class InsuranceTermUnit(val label: String) {
+    MONTHS("Months"),
+    YEARS("Years")
+}
+
+enum class DateFormatOption(val label: String, val pattern: String) {
+    ISO_YYYY_MM_DD("YYYY-MM-DD", "yyyy-MM-dd"),
+    DMY_SLASH("DD/MM/YYYY", "dd/MM/yyyy"),
+    MDY_SLASH("MM/DD/YYYY", "MM/dd/yyyy"),
+    DMY_DASH("DD-MM-YYYY", "dd-MM-yyyy")
+}
+
+enum class AppThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark")
 }
 
 enum class ReminderType(val label: String) {
@@ -45,15 +58,19 @@ data class CarProfile(
     val emiMonthsTotal: Int = 0,
     val emiMonthsPaid: Int = 0,
     val estimatedResaleValue: Double = 0.0,
-    // Insurance Renewal (Annual or Biannual)
+    // Flexible Insurance Renewal (Months / Years)
     val insuranceProvider: String = "",
-    val insuranceCycle: InsuranceCycle = InsuranceCycle.ANNUAL,
+    val insuranceTermValue: Int = 1,
+    val insuranceTermUnit: InsuranceTermUnit = InsuranceTermUnit.YEARS,
     val insuranceLastDate: String = "",
     val insuranceNextDueDate: String = "",
     val insurancePremium: Double = 0.0
 ) {
     val totalPurchaseCost: Double
         get() = exShowroomPrice + registrationAndTax + initialInsurance + accessoriesCost
+
+    val insuranceTermLabel: String
+        get() = "$insuranceTermValue ${insuranceTermUnit.label.lowercase()}"
 
     val effectiveMonthlyEmi: Double
         get() {

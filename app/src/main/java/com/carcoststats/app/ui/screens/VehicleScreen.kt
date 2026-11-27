@@ -23,18 +23,30 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.data.AppThemeMode
 import com.carcoststats.app.data.CarProfile
-import com.carcoststats.app.data.InsuranceCycle
+import com.carcoststats.app.data.DateFormatOption
+import com.carcoststats.app.data.InsuranceTermUnit
 import java.time.LocalDate
+
+private val CURRENCY_OPTIONS = listOf("₹", "$", "€", "£", "¥", "A$", "C$", "AED", "S$")
 
 @Composable
 fun VehicleScreen(
     vehicles: List<CarProfile>,
     activeVehicleId: Long,
     profile: CarProfile,
+    themeMode: AppThemeMode,
+    dateFormat: DateFormatOption,
+    autoBackupEnabled: Boolean,
+    autoBackupUri: String?,
     backupStatus: String?,
     onSwitchVehicle: (Long) -> Unit,
     onAddVehicle: (String) -> Unit,
+    onSetThemeMode: (AppThemeMode) -> Unit,
+    onSetDateFormat: (DateFormatOption) -> Unit,
+    onSetAutoBackupEnabled: (Boolean) -> Unit,
+    onRegisterAutoBackupUri: (Uri) -> Unit,
     onSaveProfile: (CarProfile) -> Unit,
     onExportBackupUri: (Uri) -> Unit,
     onRestoreBackupUri: (Uri) -> Unit,
@@ -50,6 +62,10 @@ fun VehicleScreen(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> uri?.let(onExportBackupUri) }
 
+    val selectAutoBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> uri?.let(onRegisterAutoBackupUri) }
+
     val openBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let(onRestoreBackupUri) }
@@ -63,6 +79,7 @@ fun VehicleScreen(
     var expandPurchaseFolder by remember { mutableStateOf(false) }
     var expandEmiFolder by remember { mutableStateOf(false) }
     var expandInsuranceFolder by remember { mutableStateOf(false) }
+    var expandAppearanceFolder by remember { mutableStateOf(false) }
     var expandBackupFolder by remember { mutableStateOf(true) }
 
     // Vehicle Details state
@@ -87,14 +104,25 @@ fun VehicleScreen(
     var emiMonthsPaid by remember(profile) { mutableStateOf(if (profile.emiMonthsPaid > 0) profile.emiMonthsPaid.toString() else "") }
     var resaleValue by remember(profile) { mutableStateOf(if (profile.estimatedResaleValue > 0) profile.estimatedResaleValue.toLong().toString() else "") }
 
-    // Insurance Renewal state
+    // Flexible Insurance Renewal state (Months / Years)
     var insProvider by remember(profile) { mutableStateOf(profile.insuranceProvider) }
-    var insCycle by remember(profile) { mutableStateOf(profile.insuranceCycle) }
+    var insTermValue by remember(profile) { mutableStateOf(profile.insuranceTermValue.toString()) }
+    var insTermUnit by remember(profile) { mutableStateOf(profile.insuranceTermUnit) }
     var insLastDate by remember(profile) { mutableStateOf(profile.insuranceLastDate) }
     var insNextDate by remember(profile) { mutableStateOf(profile.insuranceNextDueDate) }
     var insPremium by remember(profile) { mutableStateOf(if (profile.insurancePremium > 0) profile.insurancePremium.toLong().toString() else "") }
 
     var savedBanner by remember { mutableStateOf(false) }
+
+    fun recomputeNextInsDue(last: String, termValStr: String, unit: InsuranceTermUnit) {
+        val termVal = termValStr.toLongOrNull() ?: return
+        if (termVal <= 0 || last.length != 10) return
+        runCatching {
+            val d = LocalDate.parse(last)
+            insNextDate = if (unit == InsuranceTermUnit.YEARS) d.plusYears(termVal).toString()
+            else d.plusMonths(termVal).toString()
+        }
+    }
 
     fun buildCurrentProfile(): CarProfile = CarProfile(
         id = activeVehicleId,
@@ -115,7 +143,8 @@ fun VehicleScreen(
         emiMonthsPaid = emiMonthsPaid.toIntOrNull() ?: 0,
         estimatedResaleValue = resaleValue.toDoubleOrNull() ?: 0.0,
         insuranceProvider = insProvider.trim(),
-        insuranceCycle = insCycle,
+        insuranceTermValue = (insTermValue.toIntOrNull() ?: 1).coerceAtLeast(1),
+        insuranceTermUnit = insTermUnit,
         insuranceLastDate = insLastDate.trim(),
         insuranceNextDueDate = insNextDate.trim(),
         insurancePremium = insPremium.toDoubleOrNull() ?: 0.0
@@ -157,11 +186,11 @@ fun VehicleScreen(
             }
         }
 
-        // Folder 1: Vehicle Details
+        // Folder 1: Vehicle Details + Multiple Currency Options
         item {
             FolderCard(
                 title = "Vehicle Details",
-                subtitle = "${liveProfile.name} • Odo: ${formatKm(liveProfile.initialOdometerKm)}",
+                subtitle = "${liveProfile.name} • $cur • Odo: ${formatKm(liveProfile.initialOdometerKm)}",
                 expanded = expandVehicleFolder,
                 onToggle = { expandVehicleFolder = !expandVehicleFolder }
             ) {
@@ -172,27 +201,18 @@ fun VehicleScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = regNo,
-                        onValueChange = { regNo = it; savedBanner = false },
-                        label = { Text("Registration No.") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = currency,
-                        onValueChange = { currency = it.ifBlank { "₹" }; savedBanner = false },
-                        label = { Text("Currency") },
-                        singleLine = true,
-                        modifier = Modifier.width(96.dp)
-                    )
-                }
+                OutlinedTextField(
+                    value = regNo,
+                    onValueChange = { regNo = it; savedBanner = false },
+                    label = { Text("Registration No.") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = purchaseDate,
                         onValueChange = { purchaseDate = it; savedBanner = false },
-                        label = { Text("Purchase Date") },
+                        label = { Text("Purchase Date (YYYY-MM-DD)") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -204,6 +224,19 @@ fun VehicleScreen(
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
+                }
+                Text("Currency", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CURRENCY_OPTIONS.forEach { sym ->
+                        FilterChip(
+                            selected = currency == sym,
+                            onClick = { currency = sym; savedBanner = false },
+                            label = { Text(sym) }
+                        )
+                    }
                 }
                 Button(
                     onClick = { onSaveProfile(buildCurrentProfile()); savedBanner = true },
@@ -276,7 +309,7 @@ fun VehicleScreen(
             }
         }
 
-        // Folder 3: Reworked Loan & EMI Panel
+        // Folder 3: Loan & EMI
         item {
             val interestPaid = liveProfile.calculateEmiInterestPaid()
             val remBalance = liveProfile.calculateRemainingLoanBalance()
@@ -375,28 +408,36 @@ fun VehicleScreen(
             }
         }
 
-        // Folder 4: Insurance Renewal
+        // Folder 4: Insurance Renewal (Flexible Months / Years + Auto Due Date)
         item {
             FolderCard(
                 title = "Insurance Renewal",
-                subtitle = "${insCycle.label} • Due: ${insNextDate.ifBlank { "Not set" }}",
+                subtitle = "${liveProfile.insuranceTermLabel} • Due: ${formatDate(insNextDate, dateFormat)}",
                 expanded = expandInsuranceFolder,
                 onToggle = { expandInsuranceFolder = !expandInsuranceFolder }
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    InsuranceCycle.entries.forEach { c ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = insTermValue,
+                        onValueChange = { v ->
+                            insTermValue = v
+                            recomputeNextInsDue(insLastDate, v, insTermUnit)
+                            savedBanner = false
+                        },
+                        label = { Text("Term") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.width(90.dp)
+                    )
+                    InsuranceTermUnit.entries.forEach { u ->
                         FilterChip(
-                            selected = insCycle == c,
+                            selected = insTermUnit == u,
                             onClick = {
-                                insCycle = c
-                                runCatching {
-                                    if (insLastDate.isNotBlank()) {
-                                        insNextDate = LocalDate.parse(insLastDate).plusMonths(c.months).toString()
-                                    }
-                                }
+                                insTermUnit = u
+                                recomputeNextInsDue(insLastDate, insTermValue, u)
                                 savedBanner = false
                             },
-                            label = { Text(c.label) }
+                            label = { Text(u.label) }
                         )
                     }
                 }
@@ -422,19 +463,17 @@ fun VehicleScreen(
                         value = insLastDate,
                         onValueChange = { v ->
                             insLastDate = v
-                            runCatching {
-                                if (v.length == 10) insNextDate = LocalDate.parse(v).plusMonths(insCycle.months).toString()
-                            }
+                            recomputeNextInsDue(v, insTermValue, insTermUnit)
                             savedBanner = false
                         },
-                        label = { Text("Last Renewal") },
+                        label = { Text("Last Date (YYYY-MM-DD)") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = insNextDate,
                         onValueChange = { insNextDate = it; savedBanner = false },
-                        label = { Text("Next Due Date") },
+                        label = { Text("Auto Next Due") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -446,20 +485,83 @@ fun VehicleScreen(
             }
         }
 
+        // Folder 5: App Appearance & Date Format
+        item {
+            FolderCard(
+                title = "App Appearance & Date Format",
+                subtitle = "${themeMode.label} Theme • ${dateFormat.label}",
+                expanded = expandAppearanceFolder,
+                onToggle = { expandAppearanceFolder = !expandAppearanceFolder }
+            ) {
+                Text("App Theme", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppThemeMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = themeMode == mode,
+                            onClick = { onSetThemeMode(mode) },
+                            label = { Text(mode.label) }
+                        )
+                    }
+                }
+                Text("Date Format", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DateFormatOption.entries.forEach { opt ->
+                        FilterChip(
+                            selected = dateFormat == opt,
+                            onClick = { onSetDateFormat(opt) },
+                            label = { Text(opt.label) }
+                        )
+                    }
+                }
+            }
+        }
+
         if (savedBanner) {
             item {
                 Text("Saved!", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
             }
         }
 
-        // Folder 5: Backup, CSV Import & Data
+        // Folder 6: Auto-Backup, CSV Import & Data
         item {
             FolderCard(
-                title = "Backup, CSV Import & Data",
-                subtitle = "Android OS Backup + JSON & CSV Import/Export",
+                title = "Auto-Backup, CSV Import & Data",
+                subtitle = if (autoBackupEnabled && autoBackupUri != null) "Auto-backup ON" else "Android OS Backup + JSON/CSV",
                 expanded = expandBackupFolder,
                 onToggle = { expandBackupFolder = !expandBackupFolder }
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Auto-backup on every change", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (autoBackupUri != null) "Linked to backup file" else "Pick a file to enable auto-overwrite",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = autoBackupEnabled,
+                        onCheckedChange = { enabled ->
+                            if (enabled && autoBackupUri == null) {
+                                selectAutoBackupLauncher.launch("my_car_companion_autobackup.json")
+                            } else {
+                                onSetAutoBackupEnabled(enabled)
+                            }
+                        }
+                    )
+                }
+                OutlinedButton(
+                    onClick = { selectAutoBackupLauncher.launch("my_car_companion_autobackup.json") },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (autoBackupUri == null) "Choose Auto-Backup File (Drive / Local)" else "Change Auto-Backup File") }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
                         onClick = { createBackupLauncher.launch("my_car_companion_backup.json") },

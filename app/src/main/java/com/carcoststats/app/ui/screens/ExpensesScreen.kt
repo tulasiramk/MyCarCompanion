@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.data.CarCostDataState
+import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.ExpenseCategory
 import com.carcoststats.app.data.ExpenseLog
 import com.carcoststats.app.ui.theme.AmberAccent
@@ -31,6 +32,7 @@ import java.time.LocalDate
 @Composable
 fun ExpensesScreen(
     state: CarCostDataState,
+    dateFormat: DateFormatOption,
     onAddExpense: (date: String, odometerKm: Int, category: ExpenseCategory, title: String, cost: Double, vendor: String, notes: String, receiptUri: String) -> Unit,
     onUpdateExpense: (ExpenseLog) -> Unit,
     onDeleteExpense: (Long) -> Unit,
@@ -39,6 +41,7 @@ fun ExpensesScreen(
     var selectedCategory by remember { mutableStateOf<ExpenseCategory?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var editingExpense by remember { mutableStateOf<ExpenseLog?>(null) }
+    var pendingDeleteExpense by remember { mutableStateOf<ExpenseLog?>(null) }
     val cur = state.carProfile.currencySymbol
 
     val filtered = remember(state.expenseLogs, selectedCategory) {
@@ -123,8 +126,9 @@ fun ExpensesScreen(
                         ExpenseLogCard(
                             log = item,
                             cur = cur,
+                            dateFormat = dateFormat,
                             onEdit = { editingExpense = item },
-                            onDelete = { onDeleteExpense(item.id) }
+                            onRequestDelete = { pendingDeleteExpense = item }
                         )
                     }
                 }
@@ -168,14 +172,37 @@ fun ExpensesScreen(
             }
         )
     }
+
+    pendingDeleteExpense?.let { expToDelete ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteExpense = null },
+            title = { Text("Delete Expense Entry?") },
+            text = {
+                Text("Delete '${expToDelete.title}' (${formatCurrency(expToDelete.cost, cur)})?")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteExpense(expToDelete.id)
+                        pendingDeleteExpense = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteExpense = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @Composable
 private fun ExpenseLogCard(
     log: ExpenseLog,
     cur: String,
+    dateFormat: DateFormatOption,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onRequestDelete: () -> Unit
 ) {
     val badgeColor: Color = when (log.category) {
         ExpenseCategory.SERVICE -> MaterialTheme.colorScheme.primary
@@ -187,46 +214,70 @@ private fun ExpenseLogCard(
         ExpenseCategory.OTHER -> AmberAccent
     }
     ElevatedCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Surface(
+                        color = badgeColor.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            log.category.label,
+                            color = badgeColor,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    Text(log.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        buildString {
+                            append("${formatDate(log.date, dateFormat)} • Odo: ${formatKm(log.odometerKm)}")
+                            if (log.vendor.isNotBlank()) append(" • ${log.vendor}")
+                            if (log.receiptUri.isNotBlank()) append(" • Receipt")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    formatCurrency(log.cost, cur),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            if (log.notes.isNotBlank()) {
+                Text(log.notes, style = MaterialTheme.typography.bodySmall)
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+
+            // Separated Edit (left) and Delete (right) to prevent accidental deletes
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    color = badgeColor.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(8.dp)
+                TextButton(onClick = onEdit) {
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Edit")
+                }
+                TextButton(
+                    onClick = onRequestDelete,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text(
-                        log.category.label,
-                        color = badgeColor,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Delete")
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(formatCurrency(log.cost, cur), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MaterialTheme.colorScheme.primary)
-                    }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-            Text(log.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(
-                buildString {
-                    append("${log.date} • Odo: ${formatKm(log.odometerKm)}")
-                    if (log.vendor.isNotBlank()) append(" • ${log.vendor}")
-                    if (log.receiptUri.isNotBlank()) append(" • Receipt attached")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (log.notes.isNotBlank()) {
-                Text(log.notes, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -278,7 +329,7 @@ private fun AddEditExpenseDialog(
                     OutlinedTextField(
                         value = date,
                         onValueChange = { date = it },
-                        label = { Text("Date") },
+                        label = { Text("Date (YYYY-MM-DD)") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )

@@ -32,7 +32,8 @@ object BackupJsonHelper {
             put("emiMonthsPaid", p.emiMonthsPaid)
             put("estimatedResaleValue", p.estimatedResaleValue)
             put("insuranceProvider", p.insuranceProvider)
-            put("insuranceCycle", p.insuranceCycle.name)
+            put("insuranceTermValue", p.insuranceTermValue)
+            put("insuranceTermUnit", p.insuranceTermUnit.name)
             put("insuranceLastDate", p.insuranceLastDate)
             put("insuranceNextDueDate", p.insuranceNextDueDate)
             put("insurancePremium", p.insurancePremium)
@@ -93,8 +94,8 @@ object BackupJsonHelper {
     fun jsonStringToBackupPayload(jsonText: String): BackupPayload {
         val obj = JSONObject(jsonText)
         val pObj = obj.getJSONObject("carProfile")
-        val cycle = runCatching { InsuranceCycle.valueOf(pObj.optString("insuranceCycle", "ANNUAL")) }
-            .getOrDefault(InsuranceCycle.ANNUAL)
+        val termUnit = runCatching { InsuranceTermUnit.valueOf(pObj.optString("insuranceTermUnit", "YEARS")) }
+            .getOrDefault(InsuranceTermUnit.YEARS)
         val profile = CarProfile(
             id = 1L,
             name = pObj.optString("name", "My Car"),
@@ -114,7 +115,8 @@ object BackupJsonHelper {
             emiMonthsPaid = pObj.optInt("emiMonthsPaid", 0),
             estimatedResaleValue = pObj.optDouble("estimatedResaleValue", 0.0),
             insuranceProvider = pObj.optString("insuranceProvider", ""),
-            insuranceCycle = cycle,
+            insuranceTermValue = pObj.optInt("insuranceTermValue", 1).coerceAtLeast(1),
+            insuranceTermUnit = termUnit,
             insuranceLastDate = pObj.optString("insuranceLastDate", ""),
             insuranceNextDueDate = pObj.optString("insuranceNextDueDate", ""),
             insurancePremium = pObj.optDouble("insurancePremium", 0.0)

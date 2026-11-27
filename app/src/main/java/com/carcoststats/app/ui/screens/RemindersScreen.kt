@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.data.CarCostDataState
+import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.ReminderItem
 import com.carcoststats.app.data.ReminderType
 import com.carcoststats.app.ui.theme.AmberAccent
@@ -32,6 +33,7 @@ import java.time.temporal.ChronoUnit
 @Composable
 fun RemindersScreen(
     state: CarCostDataState,
+    dateFormat: DateFormatOption,
     onAddReminder: (title: String, type: ReminderType, dueDate: String, dueOdometerKm: Int, notes: String) -> Unit,
     onDeleteReminder: (Long) -> Unit,
     modifier: Modifier = Modifier
@@ -56,7 +58,6 @@ fun RemindersScreen(
             contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Insurance Renewal Status Card
             item {
                 ElevatedCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -73,18 +74,18 @@ fun RemindersScreen(
                             StatusPill(dueDate = profile.insuranceNextDueDate, dueOdo = 0, currentOdo = currentOdo)
                         }
                         Text(
-                            "Cycle: ${profile.insuranceCycle.label}" +
+                            "Term: ${profile.insuranceTermLabel}" +
                                 if (profile.insuranceProvider.isNotBlank()) " • ${profile.insuranceProvider}" else "",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
-                                "Last: ${profile.insuranceLastDate.ifBlank { "--" }}",
+                                "Last: ${formatDate(profile.insuranceLastDate, dateFormat)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                "Next Due: ${profile.insuranceNextDueDate.ifBlank { "Set in Car & Sync" }}",
+                                "Next Due: ${formatDate(profile.insuranceNextDueDate, dateFormat)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -123,7 +124,7 @@ fun RemindersScreen(
                 }
             } else {
                 items(state.reminders, key = { it.id }) { item ->
-                    ReminderCard(item = item, currentOdo = currentOdo, onDelete = { onDeleteReminder(item.id) })
+                    ReminderCard(item = item, currentOdo = currentOdo, dateFormat = dateFormat, onDelete = { onDeleteReminder(item.id) })
                 }
             }
         }
@@ -142,7 +143,7 @@ fun RemindersScreen(
 }
 
 @Composable
-private fun ReminderCard(item: ReminderItem, currentOdo: Int, onDelete: () -> Unit) {
+private fun ReminderCard(item: ReminderItem, currentOdo: Int, dateFormat: DateFormatOption, onDelete: () -> Unit) {
     ElevatedCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -160,7 +161,7 @@ private fun ReminderCard(item: ReminderItem, currentOdo: Int, onDelete: () -> Un
             }
             Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             val details = buildString {
-                if (item.dueDate.isNotBlank()) append("Due Date: ${item.dueDate}")
+                if (item.dueDate.isNotBlank()) append("Due Date: ${formatDate(item.dueDate, dateFormat)}")
                 if (item.dueOdometerKm > 0) {
                     if (isNotEmpty()) append(" • ")
                     append("Due Odo: ${formatKm(item.dueOdometerKm)}")
@@ -215,7 +216,7 @@ private fun AddReminderDialog(
     var type by remember { mutableStateOf(ReminderType.SERVICE) }
     var title by remember { mutableStateOf("") }
     var dueDate by remember { mutableStateOf(LocalDate.now().plusMonths(6).toString()) }
-    var dueOdoText by remember { mutableStateOf(if (currentOdo > 0) (currentOdo + 5000).toString() else "") }
+    var dueOdoText by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
@@ -243,7 +244,7 @@ private fun AddReminderDialog(
                     OutlinedTextField(
                         value = dueDate,
                         onValueChange = { dueDate = it },
-                        label = { Text("Due Date") },
+                        label = { Text("Due Date (YYYY-MM-DD)") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -251,6 +252,7 @@ private fun AddReminderDialog(
                         value = dueOdoText,
                         onValueChange = { dueOdoText = it },
                         label = { Text("Due Odo (km)") },
+                        placeholder = { if (currentOdo > 0) Text("Now: $currentOdo") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
