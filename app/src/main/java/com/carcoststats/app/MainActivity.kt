@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Dashboard
@@ -148,6 +149,42 @@ class MainActivity : FragmentActivity() {
                         }
                         pendingAction = null
                     }
+                }
+
+                var crashText by remember {
+                    mutableStateOf(
+                        runCatching {
+                            java.io.File(filesDir, CarApp.CRASH_FILE).takeIf { it.exists() }?.readText()
+                        }.getOrNull()
+                    )
+                }
+                val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                crashText?.let { text ->
+                    AlertDialog(
+                        onDismissRequest = {
+                            java.io.File(filesDir, CarApp.CRASH_FILE).delete()
+                            crashText = null
+                        },
+                        title = { Text("The app crashed last time") },
+                        text = {
+                            Text(
+                                text.take(2500),
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
+                            )
+                        },
+                        confirmButton = {
+                            Button(onClick = {
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+                            }) { Text("Copy error") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                java.io.File(filesDir, CarApp.CRASH_FILE).delete()
+                                crashText = null
+                            }) { Text("Dismiss") }
+                        }
+                    )
                 }
 
                 val topBarColors = TopAppBarDefaults.topAppBarColors(
