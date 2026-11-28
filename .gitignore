@@ -10,3 +10,15 @@
 .cxx
 *.apk
 *.aab
+# My Car Companion - signing security
+*.keystore
+*.jks
+keystore.properties
+key.properties
+secrets.properties
+local.properties
+
+# Environment secrets
+.env
+.env.*
+!.env.example
