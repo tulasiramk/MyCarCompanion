@@ -1,25 +1,44 @@
 package com.carcoststats.app
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import android.os.SystemClock
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.carcoststats.app.data.AppThemeMode
+import com.carcoststats.app.security.AppLock
 import com.carcoststats.app.ui.CarCostViewModel
 import com.carcoststats.app.ui.screens.DashboardScreen
 import com.carcoststats.app.ui.screens.ExpensesScreen
@@ -37,13 +56,22 @@ enum class AppTab(val label: String, val icon: ImageVector) {
     VEHICLE("Car & Backup", Icons.Default.DirectionsCar)
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+
+    private var locked by mutableStateOf(false)
+    private var pendingAction by mutableStateOf<String?>(null)
+    private var lastStopElapsed = 0L
+    private var promptShowing = false
+
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
+        locked = AppLock.isEnabled(this) && AppLock.canAuthenticate(this)
+        pendingAction = intent?.getStringExtra(EXTRA_QUICK_ACTION)
+
         setContent {
             val vm: CarCostViewModel = viewModel()
             val state by vm.uiState.collectAsState()
@@ -52,6 +80,9 @@ class MainActivity : ComponentActivity() {
             val autoBackupEnabled by vm.autoBackupEnabled.collectAsState()
             val autoBackupUri by vm.autoBackupUri.collectAsState()
             val backupStatus by vm.backupStatus.collectAsState()
+            val lastBackupMs by vm.lastBackupMs.collectAsState()
+            val lastBackupError by vm.lastBackupError.collectAsState()
+            val appLockEnabled by vm.appLockEnabled.collectAsState()
 
             val useDarkTheme = when (themeMode) {
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -59,15 +90,87 @@ class MainActivity : ComponentActivity() {
                 AppThemeMode.DARK -> true
             }
 
+            val snackbarHostState = remember { SnackbarHostState() }
+            val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { }
+
+            // Undo for deletes
+            LaunchedEffect(Unit) {
+                vm.undoEvents.collect { event ->
+                    val result = snackbarHostState.showSnackbar(
+                        message = event.message,
+                        actionLabel = "Undo",
+                        duration = SnackbarDuration.Long
+                    )
+                    if (result == SnackbarResult.ActionPerformed) event.undo()
+                }
+            }
+
+            // Ask for notification permission once there is something to remind about
+            LaunchedEffect(state.hasVehicles, locked) {
+                if (state.hasVehicles && !locked && Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS)
+                    != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+
+            val backupWarning: String? = when {
+                !autoBackupEnabled || autoBackupUri == null ->
+                    "Auto-backup is off. Turn it on in Car & Backup so your data is saved to Google Drive after every change."
+                lastBackupError != null ->
+                    "Auto-backup is failing: $lastBackupError. It keeps retrying; make sure Google Drive is available."
+                lastBackupMs > 0L && System.currentTimeMillis() - lastBackupMs > 30L * 24 * 60 * 60 * 1000 ->
+                    "Your last backup was over 30 days ago. Open the app on Wi-Fi so it can sync."
+                else -> null
+            }
+
             CarCostStatsTheme(darkTheme = useDarkTheme) {
                 var currentTab by remember { mutableStateOf(AppTab.DASHBOARD) }
+                var autoOpenFuel by remember { mutableStateOf(false) }
+                var autoOpenExpense by remember { mutableStateOf(false) }
+
+                val action = pendingAction
+                LaunchedEffect(action, state.hasVehicles, locked) {
+                    if (action != null && state.hasVehicles && !locked) {
+                        when (action) {
+                            ACTION_ADD_FUEL -> {
+                                currentTab = AppTab.FUEL
+                                autoOpenFuel = true
+                            }
+                            ACTION_ADD_EXPENSE -> {
+                                currentTab = AppTab.EXPENSES
+                                autoOpenExpense = true
+                            }
+                            ACTION_OPEN_REMINDERS -> currentTab = AppTab.REMINDERS
+                        }
+                        pendingAction = null
+                    }
+                }
 
                 val topBarColors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     titleContentColor = MaterialTheme.colorScheme.onPrimary
                 )
 
-                if (!state.hasVehicles) {
+                if (locked) {
+                    LaunchedEffect(Unit) { promptUnlock() }
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text("My Car Companion is locked", style = MaterialTheme.typography.titleMedium)
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(onClick = { promptUnlock() }) { Text("Unlock") }
+                        }
+                    }
+                } else if (!state.hasVehicles) {
                     Scaffold(
                         topBar = {
                             TopAppBar(
@@ -91,6 +194,7 @@ class MainActivity : ComponentActivity() {
                                 colors = topBarColors
                             )
                         },
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
                         bottomBar = {
                             NavigationBar {
                                 AppTab.entries.forEach { tab ->
@@ -108,6 +212,7 @@ class MainActivity : ComponentActivity() {
                             AppTab.DASHBOARD -> DashboardScreen(
                                 state = state,
                                 dateFormat = dateFormat,
+                                backupWarning = backupWarning,
                                 modifier = Modifier.padding(innerPadding)
                             )
                             AppTab.FUEL -> FuelScreen(
@@ -116,6 +221,8 @@ class MainActivity : ComponentActivity() {
                                 onAddFuel = vm::addFuelLog,
                                 onUpdateFuel = vm::updateFuelLog,
                                 onDeleteFuel = vm::deleteFuelLog,
+                                autoOpenAdd = autoOpenFuel,
+                                onAutoOpenHandled = { autoOpenFuel = false },
                                 modifier = Modifier.padding(innerPadding)
                             )
                             AppTab.EXPENSES -> ExpensesScreen(
@@ -124,12 +231,16 @@ class MainActivity : ComponentActivity() {
                                 onAddExpense = vm::addExpenseLog,
                                 onUpdateExpense = vm::updateExpenseLog,
                                 onDeleteExpense = vm::deleteExpenseLog,
+                                autoOpenAdd = autoOpenExpense,
+                                onAutoOpenHandled = { autoOpenExpense = false },
                                 modifier = Modifier.padding(innerPadding)
                             )
                             AppTab.REMINDERS -> RemindersScreen(
                                 state = state,
                                 dateFormat = dateFormat,
                                 onAddReminder = vm::addReminder,
+                                onUpdateReminder = vm::updateReminder,
+                                onCompleteReminder = vm::completeReminder,
                                 onDeleteReminder = vm::deleteReminder,
                                 modifier = Modifier.padding(innerPadding)
                             )
@@ -142,6 +253,11 @@ class MainActivity : ComponentActivity() {
                                 autoBackupEnabled = autoBackupEnabled,
                                 autoBackupUri = autoBackupUri,
                                 backupStatus = backupStatus,
+                                lastBackupMs = lastBackupMs,
+                                lastBackupError = lastBackupError,
+                                appLockEnabled = appLockEnabled,
+                                onSetAppLockEnabled = vm::setAppLockEnabled,
+                                onExportPdf = vm::exportPdfReport,
                                 onSwitchVehicle = vm::switchVehicle,
                                 onAddVehicle = vm::addVehicleByName,
                                 onSetThemeMode = vm::setThemeMode,
@@ -161,5 +277,61 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingAction = intent.getStringExtra(EXTRA_QUICK_ACTION)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        lastStopElapsed = SystemClock.elapsedRealtime()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Re-lock after the app has been in the background for a while (the grace period keeps
+        // system pickers such as the backup file chooser from triggering a lock).
+        if (lastStopElapsed > 0L &&
+            SystemClock.elapsedRealtime() - lastStopElapsed > LOCK_GRACE_MS &&
+            AppLock.isEnabled(this) && AppLock.canAuthenticate(this)
+        ) {
+            locked = true
+        }
+    }
+
+    private fun promptUnlock() {
+        if (promptShowing) return
+        promptShowing = true
+        val prompt = BiometricPrompt(
+            this,
+            ContextCompat.getMainExecutor(this),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    promptShowing = false
+                    locked = false
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    promptShowing = false
+                }
+            }
+        )
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Unlock My Car Companion")
+            .setAllowedAuthenticators(AppLock.authenticators())
+            .apply { if (Build.VERSION.SDK_INT < 30) setNegativeButtonText("Cancel") }
+            .build()
+        prompt.authenticate(info)
+    }
+
+    companion object {
+        const val EXTRA_QUICK_ACTION = "quick_action"
+        const val ACTION_ADD_FUEL = "add_fuel"
+        const val ACTION_ADD_EXPENSE = "add_expense"
+        const val ACTION_OPEN_REMINDERS = "open_reminders"
+        private const val LOCK_GRACE_MS = 30_000L
     }
 }

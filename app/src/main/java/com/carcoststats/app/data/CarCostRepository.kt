@@ -104,6 +104,11 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         refresh(currentVehicleId)
     }
 
+    suspend fun updateReminder(item: ReminderItem) {
+        withContext(Dispatchers.IO) { dbHelper.updateReminder(item.copy(vehicleId = currentVehicleId)) }
+        refresh(currentVehicleId)
+    }
+
     suspend fun deleteReminder(id: Long) {
         withContext(Dispatchers.IO) { dbHelper.deleteReminder(id) }
         refresh(currentVehicleId)
@@ -116,17 +121,37 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
 
     suspend fun restoreBackup(payload: BackupPayload) {
         withContext(Dispatchers.IO) {
-            if (currentVehicleId == 0L) {
-                currentVehicleId = dbHelper.insertNewVehicle(payload.carProfile)
-            } else {
-                dbHelper.clearLogsForVehicle(currentVehicleId)
-                dbHelper.saveCarProfile(payload.carProfile.copy(id = currentVehicleId))
+            dbHelper.runInTransaction {
+                if (payload.isLegacySingle) {
+                    // Old single-car file: restore into the active car (or create it)
+                    val v = payload.vehicles.first()
+                    if (currentVehicleId == 0L) {
+                        currentVehicleId = dbHelper.insertNewVehicle(v.carProfile)
+                    } else {
+                        dbHelper.clearLogsForVehicle(currentVehicleId)
+                        dbHelper.saveCarProfile(v.carProfile.copy(id = currentVehicleId))
+                    }
+                    insertVehicleLogs(v, currentVehicleId)
+                } else {
+                    // Full backup: replaces everything with the vehicles in the file
+                    dbHelper.wipeAll()
+                    var firstId = 0L
+                    payload.vehicles.forEachIndexed { index, v ->
+                        val newId = dbHelper.insertNewVehicle(v.carProfile)
+                        if (index == 0) firstId = newId
+                        insertVehicleLogs(v, newId)
+                    }
+                    currentVehicleId = firstId
+                }
             }
-            payload.fuelLogs.forEach { dbHelper.insertFuelLog(it.copy(vehicleId = currentVehicleId)) }
-            payload.expenseLogs.forEach { dbHelper.insertExpenseLog(it.copy(vehicleId = currentVehicleId)) }
-            payload.reminders.forEach { dbHelper.insertReminder(it.copy(vehicleId = currentVehicleId)) }
         }
         refresh(currentVehicleId)
+    }
+
+    private fun insertVehicleLogs(v: VehicleBackup, vehicleId: Long) {
+        v.fuelLogs.forEach { dbHelper.insertFuelLog(it.copy(vehicleId = vehicleId)) }
+        v.expenseLogs.forEach { dbHelper.insertExpenseLog(it.copy(vehicleId = vehicleId)) }
+        v.reminders.forEach { dbHelper.insertReminder(it.copy(vehicleId = vehicleId)) }
     }
 
     suspend fun importCsv(csvText: String): Pair<Int, Int> {
@@ -201,46 +226,6 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         return result
     }
 
-    private fun computeFuelEconomy(logsDesc: List<FuelLog>): List<FuelLogWithEconomy> {
-        if (logsDesc.isEmpty()) return emptyList()
-        val asc = logsDesc.sortedWith(compareBy<FuelLog> { it.odometerKm }.thenBy { it.date }.thenBy { it.id })
-        val resultAsc = mutableListOf<FuelLogWithEconomy>()
-
-        var lastFullTankOdo: Int? = null
-        var accumulatedLiters = 0.0
-
-        for (i in asc.indices) {
-            val current = asc[i]
-            val prevOdo = if (i > 0) asc[i - 1].odometerKm else null
-            val deltaSincePrev = prevOdo?.let { (current.odometerKm - it).coerceAtLeast(0) }
-
-            var economy: Double? = null
-            if (lastFullTankOdo == null) {
-                if (current.isFullTank) {
-                    lastFullTankOdo = current.odometerKm
-                    accumulatedLiters = 0.0
-                }
-            } else {
-                accumulatedLiters += current.liters
-                if (current.isFullTank && accumulatedLiters > 0.0 && current.odometerKm > lastFullTankOdo) {
-                    val dist = current.odometerKm - lastFullTankOdo
-                    economy = dist / accumulatedLiters
-                    lastFullTankOdo = current.odometerKm
-                    accumulatedLiters = 0.0
-                }
-            }
-
-            resultAsc.add(
-                FuelLogWithEconomy(
-                    log = current,
-                    distanceSincePreviousKm = deltaSincePrev,
-                    economyKmPerLiter = economy
-                )
-            )
-        }
-        return resultAsc.reversed()
-    }
-
     private fun computeStats(
         profile: CarProfile,
         fuelLogs: List<FuelLogWithEconomy>,
@@ -263,6 +248,9 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         val accessoriesCost = expenses.filter { it.category == ExpenseCategory.ACCESSORIES }.sumOf { it.cost }
         val insuranceCost = expenses.filter { it.category == ExpenseCategory.INSURANCE }.sumOf { it.cost }
         val otherCost = expenses.filter { it.category == ExpenseCategory.OTHER }.sumOf { it.cost }
+        val tollCost = expenses.filter { it.category == ExpenseCategory.TOLL }.sumOf { it.cost }
+        val parkingCost = expenses.filter { it.category == ExpenseCategory.PARKING }.sumOf { it.cost }
+        val finesCost = expenses.filter { it.category == ExpenseCategory.FINES }.sumOf { it.cost }
 
         val emiInterestCost = profile.calculateEmiInterestPaid()
         val remainingBalance = profile.calculateRemainingLoanBalance()
@@ -307,6 +295,25 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
                 )
             }
 
+        val yearlyMap = sortedMapOf<String, Pair<Double, Double>>()
+        fuelLogs.forEach { item ->
+            val yk = item.log.date.take(4)
+            if (yk.length == 4) {
+                val cur = yearlyMap[yk] ?: (0.0 to 0.0)
+                yearlyMap[yk] = (cur.first + item.log.totalCost) to cur.second
+            }
+        }
+        expenses.forEach { e ->
+            val yk = e.date.take(4)
+            if (yk.length == 4) {
+                val cur = yearlyMap[yk] ?: (0.0 to 0.0)
+                yearlyMap[yk] = cur.first to (cur.second + e.cost)
+            }
+        }
+        val yearlyBreakdown = yearlyMap.entries.reversed().map { (yk, pair) ->
+            YearlyCostSummary(year = yk, fuelCost = pair.first, otherCost = pair.second)
+        }
+
         return DashboardStats(
             currentOdometerKm = currentOdo,
             totalDistanceKm = totalDistance,
@@ -322,13 +329,17 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
             totalAccessoriesCost = accessoriesCost,
             totalInsuranceCost = insuranceCost,
             totalOtherCost = otherCost,
+            totalTollCost = tollCost,
+            totalParkingCost = parkingCost,
+            totalFinesCost = finesCost,
             totalEmiInterestCost = emiInterestCost,
             averageFuelEconomyKmPerL = avgEconomy,
             latestFuelEconomyKmPerL = latestEconomy,
             estimatedDepreciation = depreciation,
             totalLoanPaid = profile.totalLoanPaid,
             remainingLoanBalance = remainingBalance,
-            monthlyBreakdown = monthlyBreakdown
+            monthlyBreakdown = monthlyBreakdown,
+            yearlyBreakdown = yearlyBreakdown
         )
     }
 

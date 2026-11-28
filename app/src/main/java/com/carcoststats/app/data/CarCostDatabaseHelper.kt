@@ -82,7 +82,9 @@ class CarCostDatabaseHelper(context: Context) :
                 type TEXT NOT NULL,
                 due_date TEXT NOT NULL,
                 due_odometer_km INTEGER NOT NULL DEFAULT 0,
-                notes TEXT NOT NULL DEFAULT ''
+                notes TEXT NOT NULL DEFAULT '',
+                repeat_every_km INTEGER NOT NULL DEFAULT 0,
+                repeat_every_months INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -127,10 +129,33 @@ class CarCostDatabaseHelper(context: Context) :
                 type TEXT NOT NULL,
                 due_date TEXT NOT NULL,
                 due_odometer_km INTEGER NOT NULL DEFAULT 0,
-                notes TEXT NOT NULL DEFAULT ''
+                notes TEXT NOT NULL DEFAULT '',
+                repeat_every_km INTEGER NOT NULL DEFAULT 0,
+                repeat_every_months INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
+        addColumnIfMissing(db, TABLE_REMINDER, "repeat_every_km", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_REMINDER, "repeat_every_months", "INTEGER NOT NULL DEFAULT 0")
+    }
+
+    fun runInTransaction(block: () -> Unit) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            block()
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun wipeAll() {
+        val db = writableDatabase
+        db.delete(TABLE_FUEL, null, null)
+        db.delete(TABLE_EXPENSE, null, null)
+        db.delete(TABLE_REMINDER, null, null)
+        db.delete(TABLE_CAR, null, null)
     }
 
     fun getAllVehicles(): List<CarProfile> {
@@ -341,7 +366,9 @@ class CarCostDatabaseHelper(context: Context) :
                         type = rType,
                         dueDate = c.getString(c.getColumnIndexOrThrow("due_date")),
                         dueOdometerKm = c.getInt(c.getColumnIndexOrThrow("due_odometer_km")),
-                        notes = c.getString(c.getColumnIndexOrThrow("notes"))
+                        notes = c.getString(c.getColumnIndexOrThrow("notes")),
+                        repeatEveryKm = c.getInt(c.getColumnIndexOrThrow("repeat_every_km")),
+                        repeatEveryMonths = c.getInt(c.getColumnIndexOrThrow("repeat_every_months"))
                     )
                 )
             }
@@ -357,8 +384,23 @@ class CarCostDatabaseHelper(context: Context) :
             put("due_date", item.dueDate)
             put("due_odometer_km", item.dueOdometerKm)
             put("notes", item.notes)
+            put("repeat_every_km", item.repeatEveryKm)
+            put("repeat_every_months", item.repeatEveryMonths)
         }
         return writableDatabase.insert(TABLE_REMINDER, null, cv)
+    }
+
+    fun updateReminder(item: ReminderItem) {
+        val cv = ContentValues().apply {
+            put("title", item.title)
+            put("type", item.type.name)
+            put("due_date", item.dueDate)
+            put("due_odometer_km", item.dueOdometerKm)
+            put("notes", item.notes)
+            put("repeat_every_km", item.repeatEveryKm)
+            put("repeat_every_months", item.repeatEveryMonths)
+        }
+        writableDatabase.update(TABLE_REMINDER, cv, "id = ?", arrayOf(item.id.toString()))
     }
 
     fun deleteReminder(id: Long) {
@@ -373,7 +415,7 @@ class CarCostDatabaseHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "car_cost_stats.db"
-        private const val DATABASE_VERSION = 4
+        private const val DATABASE_VERSION = 5
         private const val TABLE_CAR = "car_profile"
         private const val TABLE_FUEL = "fuel_logs"
         private const val TABLE_EXPENSE = "expense_logs"

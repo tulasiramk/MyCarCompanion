@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.screens
 
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,6 +28,7 @@ import com.carcoststats.app.ui.theme.TealSecondary
 fun DashboardScreen(
     state: CarCostDataState,
     dateFormat: DateFormatOption,
+    backupWarning: String? = null,
     modifier: Modifier = Modifier
 ) {
     val stats = state.stats
@@ -38,6 +40,7 @@ fun DashboardScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        backupWarningItem(backupWarning)
         item {
             ElevatedCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -209,6 +212,7 @@ fun DashboardScreen(
                 }
             }
         }
+        insightsSection(state)
     }
 }
 

@@ -10,6 +10,9 @@ enum class ExpenseCategory(val label: String) {
     REPAIR("Repair"),
     ACCESSORIES("Accessories"),
     INSURANCE("Insurance"),
+    TOLL("Toll"),
+    PARKING("Parking"),
+    FINES("Fines / Challan"),
     OTHER("Tax / Other")
 }
 
@@ -146,7 +149,9 @@ data class FuelLog(
 data class FuelLogWithEconomy(
     val log: FuelLog,
     val distanceSincePreviousKm: Int?,
-    val economyKmPerLiter: Double?
+    val economyKmPerLiter: Double?,
+    /** Number of fill-ups combined into [economyKmPerLiter] (more than 1 when partial fills were involved). */
+    val fillsInSpan: Int = 1
 )
 
 data class ExpenseLog(
@@ -169,7 +174,10 @@ data class ReminderItem(
     val type: ReminderType = ReminderType.SERVICE,
     val dueDate: String = "",
     val dueOdometerKm: Int = 0,
-    val notes: String = ""
+    val notes: String = "",
+    // Optional repeat: when marked done, the next due date / odometer is scheduled automatically
+    val repeatEveryKm: Int = 0,
+    val repeatEveryMonths: Int = 0
 )
 
 data class MonthlyCostSummary(
@@ -178,6 +186,14 @@ data class MonthlyCostSummary(
     val maintenanceCost: Double,
     val totalCost: Double
 )
+
+data class YearlyCostSummary(
+    val year: String,
+    val fuelCost: Double,
+    val otherCost: Double
+) {
+    val totalCost: Double get() = fuelCost + otherCost
+}
 
 data class DashboardStats(
     val currentOdometerKm: Int = 0,
@@ -194,17 +210,22 @@ data class DashboardStats(
     val totalAccessoriesCost: Double = 0.0,
     val totalInsuranceCost: Double = 0.0,
     val totalOtherCost: Double = 0.0,
+    val totalTollCost: Double = 0.0,
+    val totalParkingCost: Double = 0.0,
+    val totalFinesCost: Double = 0.0,
     val totalEmiInterestCost: Double = 0.0,
     val averageFuelEconomyKmPerL: Double = 0.0,
     val latestFuelEconomyKmPerL: Double? = null,
     val estimatedDepreciation: Double = 0.0,
     val totalLoanPaid: Double = 0.0,
     val remainingLoanBalance: Double = 0.0,
-    val monthlyBreakdown: List<MonthlyCostSummary> = emptyList()
+    val monthlyBreakdown: List<MonthlyCostSummary> = emptyList(),
+    val yearlyBreakdown: List<YearlyCostSummary> = emptyList()
 ) {
     val totalRunningCost: Double
         get() = totalFuelCost + totalServiceCost + totalMaintenanceCost + totalSparesCost +
-            totalRepairCost + totalAccessoriesCost + totalInsuranceCost + totalOtherCost + totalEmiInterestCost
+            totalRepairCost + totalAccessoriesCost + totalInsuranceCost + totalOtherCost +
+            totalTollCost + totalParkingCost + totalFinesCost + totalEmiInterestCost
 
     val totalOwnershipCost: Double
         get() = totalPurchaseCost + totalRunningCost
@@ -217,4 +238,8 @@ data class DashboardStats(
 
     val totalCostPerKm: Double
         get() = if (totalDistanceKm > 0) totalOwnershipCost / totalDistanceKm else 0.0
+
+    /** Running cost plus depreciation (purchase price minus resale value) per km driven. */
+    val costPerKmAfterDepreciation: Double
+        get() = if (totalDistanceKm > 0) (totalRunningCost + estimatedDepreciation) / totalDistanceKm else 0.0
 }

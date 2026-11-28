@@ -4,6 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Empty values (unset GitHub secrets arrive as "") fall back to the default.
+fun envOr(name: String, default: String): String =
+    System.getenv(name)?.takeIf { it.isNotBlank() } ?: default
+
 android {
     namespace = "com.carcoststats.app"
     compileSdk = 35
@@ -12,8 +16,8 @@ android {
         applicationId = "com.carcoststats.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.3.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -22,10 +26,12 @@ android {
 
     signingConfigs {
         create("persistentDebug") {
-            storeFile = file("mycar-signing.keystore")
-            storePassword = "***REMOVED***"
-            keyAlias = "mycarcompanion"
-            keyPassword = "***REMOVED***"
+            // Secrets can be supplied via environment variables (e.g. GitHub Actions secrets);
+            // the defaults keep existing installs updating with the same signing key.
+            storeFile = file(envOr("KEYSTORE_FILE", "mycar-signing.keystore"))
+            storePassword = envOr("KEYSTORE_PASSWORD", "***REMOVED***")
+            keyAlias = envOr("KEY_ALIAS", "mycarcompanion")
+            keyPassword = envOr("KEY_PASSWORD", "***REMOVED***")
         }
     }
 
@@ -73,6 +79,10 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
 
     implementation("androidx.car.app:app:1.4.0")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation("androidx.biometric:biometric:1.1.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    testImplementation("junit:junit:4.13.2")
 }

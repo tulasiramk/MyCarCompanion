@@ -3,11 +3,12 @@ package com.carcoststats.app.ui
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.carcoststats.app.data.AppThemeMode
-import com.carcoststats.app.data.BackupJsonHelper
+import com.carcoststats.app.data.BackupManager
 import com.carcoststats.app.data.CarCostDataState
 import com.carcoststats.app.data.CarCostDatabaseHelper
 import com.carcoststats.app.data.CarCostRepository
@@ -18,17 +19,28 @@ import com.carcoststats.app.data.ExpenseLog
 import com.carcoststats.app.data.FuelLog
 import com.carcoststats.app.data.ReminderItem
 import com.carcoststats.app.data.ReminderType
+import com.carcoststats.app.data.expenseCategoryFor
+import com.carcoststats.app.data.nextDueAfterDone
+import com.carcoststats.app.report.PdfExporter
+import com.carcoststats.app.security.AppLock
+import com.carcoststats.app.work.Scheduler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Shown as a snackbar after a delete; [undo] puts the entry back. */
+data class UndoEvent(val message: String, val undo: suspend () -> Unit)
+
 class CarCostViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appContext = application.applicationContext
-    private val prefs = application.getSharedPreferences("app_settings_prefs", Context.MODE_PRIVATE)
+    private val prefs = application.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
     private val repository = CarCostRepository(CarCostDatabaseHelper(application))
     val uiState: StateFlow<CarCostDataState> = repository.state
 
@@ -38,19 +50,44 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
     private val _dateFormat = MutableStateFlow(loadDateFormat())
     val dateFormat: StateFlow<DateFormatOption> = _dateFormat.asStateFlow()
 
-    private val _autoBackupEnabled = MutableStateFlow(prefs.getBoolean("auto_backup_enabled", false))
+    private val _autoBackupEnabled = MutableStateFlow(prefs.getBoolean(BackupManager.KEY_ENABLED, false))
     val autoBackupEnabled: StateFlow<Boolean> = _autoBackupEnabled.asStateFlow()
 
-    private val _autoBackupUri = MutableStateFlow(prefs.getString("auto_backup_uri", null))
+    private val _autoBackupUri = MutableStateFlow(prefs.getString(BackupManager.KEY_URI, null))
     val autoBackupUri: StateFlow<String?> = _autoBackupUri.asStateFlow()
+
+    private val _lastBackupMs = MutableStateFlow(prefs.getLong(BackupManager.KEY_LAST_SUCCESS, 0L))
+    val lastBackupMs: StateFlow<Long> = _lastBackupMs.asStateFlow()
+
+    private val _lastBackupError = MutableStateFlow(prefs.getString(BackupManager.KEY_LAST_ERROR, null))
+    val lastBackupError: StateFlow<String?> = _lastBackupError.asStateFlow()
+
+    private val _appLockEnabled = MutableStateFlow(prefs.getBoolean(AppLock.KEY_ENABLED, false))
+    val appLockEnabled: StateFlow<Boolean> = _appLockEnabled.asStateFlow()
 
     private val _backupStatus = MutableStateFlow<String?>(null)
     val backupStatus: StateFlow<String?> = _backupStatus.asStateFlow()
 
-    init {
-        viewModelScope.launch {
-            repository.refresh()
+    private val _undoEvents = MutableSharedFlow<UndoEvent>(extraBufferCapacity = 1)
+    val undoEvents: SharedFlow<UndoEvent> = _undoEvents.asSharedFlow()
+
+    // The background backup worker writes these keys; mirror them into the UI as they change.
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+        when (key) {
+            BackupManager.KEY_LAST_SUCCESS -> _lastBackupMs.value = p.getLong(BackupManager.KEY_LAST_SUCCESS, 0L)
+            BackupManager.KEY_LAST_ERROR -> _lastBackupError.value = p.getString(BackupManager.KEY_LAST_ERROR, null)
         }
+    }
+
+    init {
+        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        viewModelScope.launch { repository.refresh() }
+        Scheduler.ensureScheduled(appContext)
+    }
+
+    override fun onCleared() {
+        prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        super.onCleared()
     }
 
     private fun loadThemeMode(): AppThemeMode {
@@ -63,6 +100,12 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         return runCatching { DateFormatOption.valueOf(raw) }.getOrDefault(DateFormatOption.ISO_YYYY_MM_DD)
     }
 
+    /** Every data change: queue a background Drive backup and re-check reminder notifications. */
+    private fun afterChange() {
+        BackupManager.onDataChanged(appContext)
+        Scheduler.checkRemindersSoon(appContext)
+    }
+
     fun setThemeMode(mode: AppThemeMode) {
         prefs.edit().putString("theme_mode", mode.name).apply()
         _themeMode.value = mode
@@ -73,12 +116,20 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         _dateFormat.value = option
     }
 
-    fun setAutoBackupEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean("auto_backup_enabled", enabled).apply()
-        _autoBackupEnabled.value = enabled
-        if (enabled && _autoBackupUri.value != null) {
-            viewModelScope.launch { maybeAutoBackup() }
+    fun setAppLockEnabled(enabled: Boolean) {
+        if (enabled && !AppLock.canAuthenticate(appContext)) {
+            _backupStatus.value = "Set up a screen lock or fingerprint in your phone's settings first."
+            return
         }
+        prefs.edit().putBoolean(AppLock.KEY_ENABLED, enabled).apply()
+        _appLockEnabled.value = enabled
+    }
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(BackupManager.KEY_ENABLED, enabled).apply()
+        _autoBackupEnabled.value = enabled
+        Scheduler.refreshBackupPeriodic(appContext)
+        if (enabled) BackupManager.onDataChanged(appContext)
     }
 
     fun registerAutoBackupUri(uri: Uri) {
@@ -89,45 +140,24 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         prefs.edit()
-            .putString("auto_backup_uri", uri.toString())
-            .putBoolean("auto_backup_enabled", true)
+            .putString(BackupManager.KEY_URI, uri.toString())
+            .putBoolean(BackupManager.KEY_ENABLED, true)
+            .remove(BackupManager.KEY_LAST_ERROR)
             .apply()
         _autoBackupUri.value = uri.toString()
         _autoBackupEnabled.value = true
-        exportBackupToUri(uri)
-    }
-
-    private suspend fun maybeAutoBackup() {
-        val uriStr = _autoBackupUri.value ?: return
-        if (!_autoBackupEnabled.value || !uiState.value.hasVehicles) return
-        val uri = runCatching { Uri.parse(uriStr) }.getOrNull() ?: return
-        runCatching {
-            val json = BackupJsonHelper.stateToJsonString(uiState.value)
-            withContext(Dispatchers.IO) {
-                appContext.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                    out.write(json.toByteArray(Charsets.UTF_8))
-                } ?: appContext.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(json.toByteArray(Charsets.UTF_8))
-                }
-            }
-        }.onSuccess {
-            _backupStatus.value = "Auto-backup updated for '${uiState.value.carProfile.name}'."
-        }
+        _lastBackupError.value = null
+        Scheduler.refreshBackupPeriodic(appContext)
+        BackupManager.onDataChanged(appContext)
+        _backupStatus.value = "Auto-backup is on. Changes are saved to that file in the background."
     }
 
     fun exportBackupToUri(uri: Uri) {
         viewModelScope.launch {
             runCatching {
-                val json = BackupJsonHelper.stateToJsonString(uiState.value)
-                withContext(Dispatchers.IO) {
-                    appContext.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                        out.write(json.toByteArray(Charsets.UTF_8))
-                    } ?: appContext.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(json.toByteArray(Charsets.UTF_8))
-                    } ?: error("Could not open file for writing")
-                }
+                withContext(Dispatchers.IO) { BackupManager.writeToUri(appContext, uri) }
             }.onSuccess {
-                _backupStatus.value = "Backup saved for '${uiState.value.carProfile.name}'."
+                _backupStatus.value = "Backup saved (all vehicles and receipts)."
             }.onFailure { err ->
                 _backupStatus.value = "Backup failed: ${err.message}"
             }
@@ -137,15 +167,14 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
     fun restoreBackupFromUri(uri: Uri) {
         viewModelScope.launch {
             runCatching {
-                val jsonText = withContext(Dispatchers.IO) {
-                    appContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                        ?: error("Could not read backup file")
-                }
-                val payload = BackupJsonHelper.jsonStringToBackupPayload(jsonText)
+                val payload = withContext(Dispatchers.IO) { BackupManager.readPayload(appContext, uri) }
                 repository.restoreBackup(payload)
                 payload
             }.onSuccess { payload ->
-                _backupStatus.value = "Restored '${payload.carProfile.name}' (${payload.fuelLogs.size} fuel, ${payload.expenseLogs.size} expenses)."
+                val fuel = payload.vehicles.sumOf { it.fuelLogs.size }
+                val exp = payload.vehicles.sumOf { it.expenseLogs.size }
+                _backupStatus.value = "Restored ${payload.vehicles.size} vehicle(s): $fuel fuel and $exp expense entries."
+                afterChange()
             }.onFailure { err ->
                 _backupStatus.value = "Restore failed: ${err.message}"
             }
@@ -162,10 +191,19 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                 repository.importCsv(csvText)
             }.onSuccess { (fuelCount, expCount) ->
                 _backupStatus.value = "Imported $fuelCount fuel and $expCount expense logs from CSV."
-                maybeAutoBackup()
+                afterChange()
             }.onFailure { err ->
                 _backupStatus.value = "CSV import failed: ${err.message}"
             }
+        }
+    }
+
+    fun exportPdfReport(onDone: (Uri?) -> Unit) {
+        viewModelScope.launch {
+            val uri = withContext(Dispatchers.IO) {
+                runCatching { PdfExporter.export(appContext, uiState.value) }.getOrNull()
+            }
+            onDone(uri)
         }
     }
 
@@ -176,21 +214,21 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
     fun addVehicle(profile: CarProfile) {
         viewModelScope.launch {
             repository.addVehicle(profile)
-            maybeAutoBackup()
+            afterChange()
         }
     }
 
     fun addVehicleByName(name: String) {
         viewModelScope.launch {
             repository.addVehicle(CarProfile(name = name.ifBlank { "New Car" }))
-            maybeAutoBackup()
+            afterChange()
         }
     }
 
     fun saveCarProfile(profile: CarProfile) {
         viewModelScope.launch {
             repository.saveCarProfile(profile)
-            maybeAutoBackup()
+            afterChange()
         }
     }
 
@@ -217,21 +255,30 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     receiptUri = receiptUri
                 )
             )
-            maybeAutoBackup()
+            afterChange()
         }
     }
 
     fun updateFuelLog(log: FuelLog) {
         viewModelScope.launch {
             repository.updateFuelLog(log)
-            maybeAutoBackup()
+            afterChange()
         }
     }
 
     fun deleteFuelLog(id: Long) {
+        val removed = uiState.value.fuelLogs.firstOrNull { it.log.id == id }?.log
         viewModelScope.launch {
             repository.deleteFuelLog(id)
-            maybeAutoBackup()
+            afterChange()
+            if (removed != null) {
+                _undoEvents.tryEmit(
+                    UndoEvent("Fuel entry deleted") {
+                        repository.addFuelLog(removed)
+                        afterChange()
+                    }
+                )
+            }
         }
     }
 
@@ -258,21 +305,30 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     receiptUri = receiptUri
                 )
             )
-            maybeAutoBackup()
+            afterChange()
         }
     }
 
     fun updateExpenseLog(log: ExpenseLog) {
         viewModelScope.launch {
             repository.updateExpenseLog(log)
-            maybeAutoBackup()
+            afterChange()
         }
     }
 
     fun deleteExpenseLog(id: Long) {
+        val removed = uiState.value.expenseLogs.firstOrNull { it.id == id }
         viewModelScope.launch {
             repository.deleteExpenseLog(id)
-            maybeAutoBackup()
+            afterChange()
+            if (removed != null) {
+                _undoEvents.tryEmit(
+                    UndoEvent("Expense deleted") {
+                        repository.addExpenseLog(removed)
+                        afterChange()
+                    }
+                )
+            }
         }
     }
 
@@ -281,7 +337,9 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         type: ReminderType,
         dueDate: String,
         dueOdometerKm: Int,
-        notes: String
+        notes: String,
+        repeatEveryKm: Int = 0,
+        repeatEveryMonths: Int = 0
     ) {
         viewModelScope.launch {
             repository.addReminder(
@@ -290,24 +348,69 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     type = type,
                     dueDate = dueDate,
                     dueOdometerKm = dueOdometerKm,
-                    notes = notes
+                    notes = notes,
+                    repeatEveryKm = repeatEveryKm,
+                    repeatEveryMonths = repeatEveryMonths
                 )
             )
-            maybeAutoBackup()
+            afterChange()
+        }
+    }
+
+    fun updateReminder(item: ReminderItem) {
+        viewModelScope.launch {
+            repository.updateReminder(item)
+            afterChange()
+        }
+    }
+
+    /**
+     * Marks a reminder done: optionally logs the cost as an expense, then either schedules the next
+     * due date/odometer (when the reminder repeats) or removes it.
+     */
+    fun completeReminder(item: ReminderItem, doneDate: String, doneOdometerKm: Int, cost: Double) {
+        viewModelScope.launch {
+            if (cost > 0.0) {
+                repository.addExpenseLog(
+                    ExpenseLog(
+                        date = doneDate,
+                        odometerKm = doneOdometerKm,
+                        category = expenseCategoryFor(item.type),
+                        title = item.title,
+                        cost = cost
+                    )
+                )
+            }
+            val next = nextDueAfterDone(item, doneDate, doneOdometerKm)
+            if (next != null) {
+                repository.updateReminder(item.copy(dueDate = next.first, dueOdometerKm = next.second))
+            } else {
+                repository.deleteReminder(item.id)
+            }
+            afterChange()
         }
     }
 
     fun deleteReminder(id: Long) {
+        val removed = uiState.value.reminders.firstOrNull { it.id == id }
         viewModelScope.launch {
             repository.deleteReminder(id)
-            maybeAutoBackup()
+            afterChange()
+            if (removed != null) {
+                _undoEvents.tryEmit(
+                    UndoEvent("Reminder deleted") {
+                        repository.addReminder(removed)
+                        afterChange()
+                    }
+                )
+            }
         }
     }
 
     fun clearAllLogs() {
         viewModelScope.launch {
             repository.clearAllLogs()
-            maybeAutoBackup()
+            afterChange()
         }
     }
 

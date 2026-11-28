@@ -3,17 +3,36 @@ package com.carcoststats.app.data
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class BackupPayload(
+data class VehicleBackup(
     val carProfile: CarProfile,
     val fuelLogs: List<FuelLog>,
     val expenseLogs: List<ExpenseLog>,
-    val reminders: List<ReminderItem> = emptyList()
+    val reminders: List<ReminderItem>
+)
+
+/**
+ * [isLegacySingle] is true for backups written by older versions (one car, no "vehicles" array).
+ */
+data class BackupPayload(
+    val vehicles: List<VehicleBackup>,
+    val isLegacySingle: Boolean = false
 )
 
 object BackupJsonHelper {
 
-    fun stateToJsonString(state: CarCostDataState): String {
-        val p = state.carProfile
+    const val FORMAT_VERSION = 2
+
+    fun vehiclesToJsonString(vehicles: List<VehicleBackup>): String {
+        val arr = JSONArray()
+        vehicles.forEach { arr.put(vehicleToJson(it)) }
+        return JSONObject().apply {
+            put("version", FORMAT_VERSION)
+            put("vehicles", arr)
+        }.toString(2)
+    }
+
+    private fun vehicleToJson(v: VehicleBackup): JSONObject {
+        val p = v.carProfile
         val profileJson = JSONObject().apply {
             put("name", p.name)
             put("registrationNumber", p.registrationNumber)
@@ -40,8 +59,7 @@ object BackupJsonHelper {
         }
 
         val fuelArr = JSONArray()
-        state.fuelLogs.forEach { item ->
-            val l = item.log
+        v.fuelLogs.forEach { l ->
             fuelArr.put(JSONObject().apply {
                 put("id", l.id)
                 put("date", l.date)
@@ -57,7 +75,7 @@ object BackupJsonHelper {
         }
 
         val expArr = JSONArray()
-        state.expenseLogs.forEach { e ->
+        v.expenseLogs.forEach { e ->
             expArr.put(JSONObject().apply {
                 put("id", e.id)
                 put("date", e.date)
@@ -72,7 +90,7 @@ object BackupJsonHelper {
         }
 
         val remArr = JSONArray()
-        state.reminders.forEach { r ->
+        v.reminders.forEach { r ->
             remArr.put(JSONObject().apply {
                 put("id", r.id)
                 put("title", r.title)
@@ -80,6 +98,8 @@ object BackupJsonHelper {
                 put("dueDate", r.dueDate)
                 put("dueOdometerKm", r.dueOdometerKm)
                 put("notes", r.notes)
+                put("repeatEveryKm", r.repeatEveryKm)
+                put("repeatEveryMonths", r.repeatEveryMonths)
             })
         }
 
@@ -88,11 +108,22 @@ object BackupJsonHelper {
             put("fuelLogs", fuelArr)
             put("expenseLogs", expArr)
             put("reminders", remArr)
-        }.toString(2)
+        }
     }
 
     fun jsonStringToBackupPayload(jsonText: String): BackupPayload {
         val obj = JSONObject(jsonText)
+        val vehiclesArr = obj.optJSONArray("vehicles")
+        if (vehiclesArr != null && vehiclesArr.length() > 0) {
+            val list = mutableListOf<VehicleBackup>()
+            for (i in 0 until vehiclesArr.length()) list.add(parseVehicle(vehiclesArr.getJSONObject(i)))
+            return BackupPayload(list, isLegacySingle = false)
+        }
+        // Older single-car format: carProfile / fuelLogs / expenseLogs / reminders at the top level
+        return BackupPayload(listOf(parseVehicle(obj)), isLegacySingle = true)
+    }
+
+    private fun parseVehicle(obj: JSONObject): VehicleBackup {
         val pObj = obj.getJSONObject("carProfile")
         val termUnit = runCatching { InsuranceTermUnit.valueOf(pObj.optString("insuranceTermUnit", "YEARS")) }
             .getOrDefault(InsuranceTermUnit.YEARS)
@@ -172,11 +203,12 @@ object BackupJsonHelper {
                     type = rType,
                     dueDate = r.optString("dueDate", ""),
                     dueOdometerKm = r.optInt("dueOdometerKm", 0),
-                    notes = r.optString("notes", "")
+                    notes = r.optString("notes", ""),
+                    repeatEveryKm = r.optInt("repeatEveryKm", 0),
+                    repeatEveryMonths = r.optInt("repeatEveryMonths", 0)
                 )
             )
         }
-
-        return BackupPayload(profile, fuels, expenses, reminders)
+        return VehicleBackup(profile, fuels, expenses, reminders)
     }
 }

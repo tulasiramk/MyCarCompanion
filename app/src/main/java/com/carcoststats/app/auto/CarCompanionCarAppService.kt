@@ -17,7 +17,11 @@ import com.carcoststats.app.data.CarCostRepository
 import com.carcoststats.app.ui.screens.formatCurrency
 import com.carcoststats.app.ui.screens.formatCurrencyDecimal
 import com.carcoststats.app.ui.screens.formatKm
-import kotlinx.coroutines.runBlocking
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import com.carcoststats.app.data.CarCostDataState
+import kotlinx.coroutines.launch
 
 class CarCompanionCarAppService : CarAppService() {
     override fun createHostValidator(): HostValidator = HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
@@ -33,10 +37,39 @@ class CarCompanionCarAppService : CarAppService() {
 
 class CarCompanionAutoScreen(carContext: CarContext) : Screen(carContext) {
 
+    private val repo by lazy { CarCostRepository(CarCostDatabaseHelper(carContext)) }
+    private var loadedState: CarCostDataState? = null
+
+    init {
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                reload()
+            }
+        })
+    }
+
+    /** Loads data off the main thread, then asks the car host for a fresh template. */
+    private fun reload() {
+        lifecycleScope.launch {
+            repo.refresh()
+            loadedState = repo.state.value
+            invalidate()
+        }
+    }
+
+    private fun loadingTemplate(): Template {
+        val list = ItemList.Builder()
+            .addItem(Row.Builder().setTitle("Loading...").build())
+            .build()
+        return ListTemplate.Builder()
+            .setTitle("My Car Companion")
+            .setHeaderAction(Action.APP_ICON)
+            .setSingleList(list)
+            .build()
+    }
+
     override fun onGetTemplate(): Template {
-        val repo = CarCostRepository(CarCostDatabaseHelper(carContext))
-        runBlocking { repo.refresh() }
-        val state = repo.state.value
+        val state = loadedState ?: return loadingTemplate()
 
         val listBuilder = ItemList.Builder()
 
@@ -104,7 +137,7 @@ class CarCompanionAutoScreen(carContext: CarContext) : Screen(carContext) {
             .addAction(
                 Action.Builder()
                     .setTitle("Refresh")
-                    .setOnClickListener { invalidate() }
+                    .setOnClickListener { reload() }
                     .build()
             )
             .build()

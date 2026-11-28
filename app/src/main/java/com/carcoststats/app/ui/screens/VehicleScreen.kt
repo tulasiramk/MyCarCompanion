@@ -41,6 +41,11 @@ fun VehicleScreen(
     autoBackupEnabled: Boolean,
     autoBackupUri: String?,
     backupStatus: String?,
+    lastBackupMs: Long,
+    lastBackupError: String?,
+    appLockEnabled: Boolean,
+    onSetAppLockEnabled: (Boolean) -> Unit,
+    onExportPdf: ((Uri?) -> Unit) -> Unit,
     onSwitchVehicle: (Long) -> Unit,
     onAddVehicle: (String) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
@@ -57,18 +62,19 @@ fun VehicleScreen(
 ) {
     val context = LocalContext.current
     var showAddVehicleDialog by remember { mutableStateOf(false) }
+    var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
 
     val createBackupLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
+        ActivityResultContracts.CreateDocument("application/zip")
     ) { uri -> uri?.let(onExportBackupUri) }
 
     val selectAutoBackupLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
+        ActivityResultContracts.CreateDocument("application/zip")
     ) { uri -> uri?.let(onRegisterAutoBackupUri) }
 
     val openBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
-    ) { uri -> uri?.let(onRestoreBackupUri) }
+    ) { uri -> if (uri != null) pendingRestoreUri = uri }
 
     val openCsvLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -550,7 +556,7 @@ fun VehicleScreen(
                         checked = autoBackupEnabled,
                         onCheckedChange = { enabled ->
                             if (enabled && autoBackupUri == null) {
-                                selectAutoBackupLauncher.launch("my_car_companion_autobackup.json")
+                                selectAutoBackupLauncher.launch("my_car_companion_autobackup.zip")
                             } else {
                                 onSetAutoBackupEnabled(enabled)
                             }
@@ -558,19 +564,19 @@ fun VehicleScreen(
                     )
                 }
                 OutlinedButton(
-                    onClick = { selectAutoBackupLauncher.launch("my_car_companion_autobackup.json") },
+                    onClick = { selectAutoBackupLauncher.launch("my_car_companion_autobackup.zip") },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (autoBackupUri == null) "Choose Auto-Backup File (Drive / Local)" else "Change Auto-Backup File") }
+                ) { Text(if (autoBackupUri == null) "Choose Backup File (pick Google Drive)" else "Change Backup File") }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
-                        onClick = { createBackupLauncher.launch("my_car_companion_backup.json") },
+                        onClick = { createBackupLauncher.launch("my_car_companion_backup.zip") },
                         modifier = Modifier.weight(1f)
                     ) { Text("Save Backup") }
                     OutlinedButton(
                         onClick = { openBackupLauncher.launch(arrayOf("application/json", "*/*")) },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Restore JSON") }
+                    ) { Text("Restore Backup") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
@@ -590,14 +596,79 @@ fun VehicleScreen(
                         modifier = Modifier.weight(1f)
                     ) { Text("Export CSV") }
                 }
+                Text(
+                    "Tip: in the file picker choose Drive > My Drive. Every change is then uploaded in the background (waits for internet if offline). Backups include all vehicles and receipts.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (autoBackupEnabled && autoBackupUri != null) {
+                    val lastText = if (lastBackupMs > 0L) {
+                        "Last auto-backup: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastBackupMs))
+                    } else "No auto-backup completed yet."
+                    Text(lastText, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    lastBackupError?.let {
+                        Text(
+                            "Last attempt failed: $it (will retry automatically)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
                 backupStatus?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                OutlinedButton(
+                    onClick = {
+                        onExportPdf { uri ->
+                            if (uri == null) {
+                                android.widget.Toast.makeText(context, "Could not create the PDF", android.widget.Toast.LENGTH_SHORT).show()
+                            } else {
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/pdf"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(send, "Share cost report"))
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Export PDF Report") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("App lock", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Ask for fingerprint / screen lock when opening the app",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = appLockEnabled, onCheckedChange = onSetAppLockEnabled)
                 }
                 OutlinedButton(onClick = onClearAllLogs, modifier = Modifier.fillMaxWidth()) {
                     Text("Clear All Logs")
                 }
             }
         }
+    }
+
+    pendingRestoreUri?.let { restoreUri ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreUri = null },
+            title = { Text("Restore backup?") },
+            text = { Text("This replaces the vehicles and logs currently in the app with the contents of the backup file.") },
+            confirmButton = {
+                Button(onClick = {
+                    onRestoreBackupUri(restoreUri)
+                    pendingRestoreUri = null
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRestoreUri = null }) { Text("Cancel") } }
+        )
     }
 
     if (showAddVehicleDialog) {

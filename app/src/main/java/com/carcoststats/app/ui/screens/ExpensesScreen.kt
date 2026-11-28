@@ -1,5 +1,11 @@
 package com.carcoststats.app.ui.screens
 
+import androidx.compose.foundation.verticalScroll
+import com.carcoststats.app.data.DateRange
+import com.carcoststats.app.data.inDateRange
+import com.carcoststats.app.data.isValidIsoDate
+import com.carcoststats.app.data.matchesQuery
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +42,8 @@ fun ExpensesScreen(
     onAddExpense: (date: String, odometerKm: Int, category: ExpenseCategory, title: String, cost: Double, vendor: String, notes: String, receiptUri: String) -> Unit,
     onUpdateExpense: (ExpenseLog) -> Unit,
     onDeleteExpense: (Long) -> Unit,
+    autoOpenAdd: Boolean = false,
+    onAutoOpenHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedCategory by remember { mutableStateOf<ExpenseCategory?>(null) }
@@ -43,10 +51,21 @@ fun ExpensesScreen(
     var editingExpense by remember { mutableStateOf<ExpenseLog?>(null) }
     var pendingDeleteExpense by remember { mutableStateOf<ExpenseLog?>(null) }
     val cur = state.carProfile.currencySymbol
+    var query by remember { mutableStateOf("") }
+    var range by remember { mutableStateOf(DateRange.ALL) }
+    LaunchedEffect(autoOpenAdd) {
+        if (autoOpenAdd) {
+            showAddDialog = true
+            onAutoOpenHandled()
+        }
+    }
 
-    val filtered = remember(state.expenseLogs, selectedCategory) {
-        if (selectedCategory == null) state.expenseLogs
-        else state.expenseLogs.filter { it.category == selectedCategory }
+    val filtered = remember(state.expenseLogs, selectedCategory, query, range) {
+        state.expenseLogs.filter {
+            (selectedCategory == null || it.category == selectedCategory) &&
+                matchesQuery(query, it.title, it.vendor, it.notes, it.date) &&
+                inDateRange(it.date, range)
+        }
     }
     val filteredTotal = filtered.sumOf { it.cost }
 
@@ -86,6 +105,14 @@ fun ExpensesScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(6.dp))
+            LogFilterBar(
+                query = query,
+                onQueryChange = { query = it },
+                range = range,
+                onRangeChange = { range = it },
+                placeholder = "Search title, vendor, notes or date"
+            )
             Spacer(modifier = Modifier.height(8.dp))
 
             Card(
@@ -115,7 +142,10 @@ fun ExpensesScreen(
 
             if (filtered.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No entries yet. Tap + to log service, spares, insurance, or repairs.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        if (state.expenseLogs.isEmpty()) "No entries yet. Tap + to log service, spares, insurance, tolls or repairs." else "No entries match your filters.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             } else {
                 LazyColumn(
@@ -211,6 +241,9 @@ private fun ExpenseLogCard(
         ExpenseCategory.REPAIR -> CoralRepair
         ExpenseCategory.ACCESSORIES -> Color(0xFF9333EA)
         ExpenseCategory.INSURANCE -> TealSecondary
+        ExpenseCategory.TOLL -> Color(0xFFCA8A04)
+        ExpenseCategory.PARKING -> Color(0xFF65A30D)
+        ExpenseCategory.FINES -> Color(0xFFBE123C)
         ExpenseCategory.OTHER -> AmberAccent
     }
     ElevatedCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
@@ -305,7 +338,10 @@ private fun AddEditExpenseDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (existing == null) "Log Service / Spares / Repair" else "Edit Expense") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -360,13 +396,7 @@ private fun AddEditExpenseDialog(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                OutlinedTextField(
-                    value = receiptUri,
-                    onValueChange = { receiptUri = it },
-                    label = { Text("Receipt URL / Bill No. (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                ReceiptField(value = receiptUri, onValueChange = { receiptUri = it })
                 errorMsg?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
@@ -376,7 +406,9 @@ private fun AddEditExpenseDialog(
             Button(onClick = {
                 val odo = odoText.trim().toIntOrNull() ?: 0
                 val cost = costText.trim().toDoubleOrNull()
-                if (title.isBlank() || cost == null || cost <= 0) {
+                if (!isValidIsoDate(date.trim())) {
+                    errorMsg = "Date must be in YYYY-MM-DD format."
+                } else if (title.isBlank() || cost == null || cost <= 0) {
                     errorMsg = "Enter a description and valid cost."
                 } else {
                     onSave(date.trim(), odo, category, title.trim(), cost, vendor.trim(), notes.trim(), receiptUri.trim())

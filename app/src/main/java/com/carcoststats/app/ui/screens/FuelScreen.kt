@@ -1,5 +1,14 @@
 package com.carcoststats.app.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.carcoststats.app.data.DateRange
+import com.carcoststats.app.data.fuelEntryWarnings
+import com.carcoststats.app.data.inDateRange
+import com.carcoststats.app.data.isValidIsoDate
+import com.carcoststats.app.data.matchesQuery
+import com.carcoststats.app.ui.theme.AmberAccent
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,12 +39,27 @@ fun FuelScreen(
     onAddFuel: (date: String, odometerKm: Int, liters: Double, totalCost: Double, isFullTank: Boolean, station: String, notes: String, receiptUri: String) -> Unit,
     onUpdateFuel: (FuelLog) -> Unit,
     onDeleteFuel: (Long) -> Unit,
+    autoOpenAdd: Boolean = false,
+    onAutoOpenHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var editingLog by remember { mutableStateOf<FuelLog?>(null) }
     var pendingDeleteLog by remember { mutableStateOf<FuelLog?>(null) }
     val cur = state.carProfile.currencySymbol
+    var query by remember { mutableStateOf("") }
+    var range by remember { mutableStateOf(DateRange.ALL) }
+    LaunchedEffect(autoOpenAdd) {
+        if (autoOpenAdd) {
+            showAddDialog = true
+            onAutoOpenHandled()
+        }
+    }
+    val visibleLogs = remember(state.fuelLogs, query, range) {
+        state.fuelLogs.filter {
+            matchesQuery(query, it.log.station, it.log.notes, it.log.date) && inDateRange(it.log.date, range)
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -86,18 +110,29 @@ fun FuelScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            LogFilterBar(
+                query = query,
+                onQueryChange = { query = it },
+                range = range,
+                onRangeChange = { range = it },
+                placeholder = "Search station, notes or date"
+            )
+            Spacer(modifier = Modifier.height(10.dp))
 
-            if (state.fuelLogs.isEmpty()) {
+            if (visibleLogs.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No fuel fill-ups logged yet. Tap + to add one.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        if (state.fuelLogs.isEmpty()) "No fuel fill-ups logged yet. Tap + to add one." else "No entries match your filters.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 84.dp)
                 ) {
-                    items(state.fuelLogs, key = { it.log.id }) { item ->
+                    items(visibleLogs, key = { it.log.id }) { item ->
                         FuelLogCard(
                             item = item,
                             cur = cur,
@@ -115,6 +150,8 @@ fun FuelScreen(
         AddEditFuelDialog(
             existing = null,
             lastOdometer = state.stats.currentOdometerKm,
+            allLogs = state.fuelLogs.map { it.log },
+            avgPrice = state.stats.avgPricePerLiter,
             onDismiss = { showAddDialog = false },
             onSave = { date, odo, liters, cost, fullTank, station, notes, receipt ->
                 onAddFuel(date, odo, liters, cost, fullTank, station, notes, receipt)
@@ -127,6 +164,8 @@ fun FuelScreen(
         AddEditFuelDialog(
             existing = logToEdit,
             lastOdometer = state.stats.currentOdometerKm,
+            allLogs = state.fuelLogs.map { it.log },
+            avgPrice = state.stats.avgPricePerLiter,
             onDismiss = { editingLog = null },
             onSave = { date, odo, liters, cost, fullTank, station, notes, receipt ->
                 onUpdateFuel(
@@ -224,6 +263,13 @@ private fun FuelLogCard(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
+                        if (item.fillsInSpan > 1) {
+                            Text(
+                                "avg of ${item.fillsInSpan} fills",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -276,6 +322,8 @@ private fun FuelLogCard(
 private fun AddEditFuelDialog(
     existing: FuelLog?,
     lastOdometer: Int,
+    allLogs: List<FuelLog>,
+    avgPrice: Double,
     onDismiss: () -> Unit,
     onSave: (String, Int, Double, Double, Boolean, String, String, String) -> Unit
 ) {
@@ -288,12 +336,16 @@ private fun AddEditFuelDialog(
     var receiptUri by remember { mutableStateOf(existing?.receiptUri ?: "") }
     var isFullTank by remember { mutableStateOf(existing?.isFullTank ?: true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var shownWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (existing == null) "Log Fuel Fill-up" else "Edit Fuel Fill-up") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = date,
@@ -366,19 +418,16 @@ private fun AddEditFuelDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = receiptUri,
-                    onValueChange = { receiptUri = it },
-                    label = { Text("Receipt URL / Note (optional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                ReceiptField(value = receiptUri, onValueChange = { receiptUri = it })
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = isFullTank, onCheckedChange = { isFullTank = it })
                     Text("Full tank (for tank-to-tank km/L)")
                 }
                 errorMsg?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                shownWarnings.forEach {
+                    Text("Check: $it", color = AmberAccent, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -387,12 +436,22 @@ private fun AddEditFuelDialog(
                 val odo = odoText.trim().toIntOrNull()
                 val liters = litersText.trim().toDoubleOrNull()
                 val cost = costText.trim().toDoubleOrNull()
-                if (odo == null || liters == null || liters <= 0 || cost == null || cost <= 0) {
+                if (!isValidIsoDate(date.trim())) {
+                    errorMsg = "Date must be in YYYY-MM-DD format."
+                } else if (odo == null || liters == null || liters <= 0 || cost == null || cost <= 0) {
                     errorMsg = "Enter valid odometer, liters, and cost."
                 } else {
-                    onSave(date.trim(), odo, liters, cost, isFullTank, station.trim(), existing?.notes ?: "", receiptUri.trim())
+                    errorMsg = null
+                    val others = allLogs.filter { it.id != existing?.id }
+                    val warnings = fuelEntryWarnings(others, date.trim(), odo, liters, cost, isFullTank, avgPrice)
+                    if (warnings.isNotEmpty() && warnings != shownWarnings) {
+                        // Show the warnings first; saving again with the same values confirms them.
+                        shownWarnings = warnings
+                    } else {
+                        onSave(date.trim(), odo, liters, cost, isFullTank, station.trim(), existing?.notes ?: "", receiptUri.trim())
+                    }
                 }
-            }) { Text(if (existing == null) "Save" else "Update") }
+            }) { Text(if (shownWarnings.isNotEmpty()) "Save anyway" else if (existing == null) "Save" else "Update") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
