@@ -81,6 +81,8 @@ dependencies {
     implementation("androidx.car.app:app:1.4.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.biometric:biometric:1.1.0")
+    // biometric 1.1.0 pulls an old fragment that breaks activity-result launchers (file pickers)
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 
