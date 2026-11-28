@@ -3,6 +3,7 @@ package com.carcoststats.app.ui.screens
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,6 +42,9 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.carcoststats.app.ui.theme.CategoryColors
+import com.carcoststats.app.ui.theme.SegmentedTabs
+import com.carcoststats.app.ui.theme.FlatCard
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -158,51 +161,59 @@ fun DashboardScreen(
             }
         }
 
-        // Period selector
+        // Period selector (single dropdown instead of a scrolling chip row)
         item {
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DateRange.entries.forEach { r ->
-                    FilterChip(selected = range == r, onClick = { range = r }, label = { Text(r.label) })
+            var menuOpen by remember { mutableStateOf(false) }
+            Box {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { menuOpen = true },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(range.label)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+                androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DateRange.entries.forEach { r ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text(r.label) },
+                            onClick = { range = r; menuOpen = false }
+                        )
+                    }
                 }
             }
         }
 
-        // Hero card
+        // Hero card: one number, one line of context
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 val fg = MaterialTheme.colorScheme.onPrimary
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Spent • ${range.label}", style = MaterialTheme.typography.labelLarge, color = fg.copy(alpha = 0.85f))
-                    Text(formatCurrency(periodTotal, cur), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = fg)
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Spent \u2022 ${range.label}", style = MaterialTheme.typography.labelLarge, color = fg.copy(alpha = 0.85f))
+                    Text(formatCurrency(periodTotal, cur), style = MaterialTheme.typography.headlineLarge, color = fg)
                     Text("$entryCount entries", style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.8f))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatTile("Fuel", formatCurrency(fuelTotal, cur), fg.copy(alpha = 0.14f), fg, Modifier.weight(1f)) { tab = 1 }
-                        StatTile("Service & other", formatCurrency(otherTotal + emiInterest, cur), fg.copy(alpha = 0.14f), fg, Modifier.weight(1f)) { tab = 0 }
-                        StatTile("Running / km", formatCurrencyDecimal(stats.runningCostPerKm, cur), fg.copy(alpha = 0.14f), fg, Modifier.weight(1f)) { tab = 2 }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable { tab = 2 },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Total cost of ownership ${formatCurrency(stats.totalOwnershipCost, cur)}", style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.9f))
-                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = fg.copy(alpha = 0.9f), modifier = Modifier.size(18.dp))
-                    }
                 }
             }
         }
 
-        // Tabs
+        // Neutral stat tiles
         item {
-            TabRow(selectedTabIndex = tab) {
-                TAB_TITLES.forEachIndexed { i, title ->
-                    Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) })
-                }
+            val tileBg = MaterialTheme.colorScheme.surface
+            val tileFg = MaterialTheme.colorScheme.onSurface
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("Fuel", formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 1 }
+                StatTile("Service & other", formatCurrency(otherTotal + emiInterest, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 0 }
+                StatTile("Running / km", formatCurrencyDecimal(stats.runningCostPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
             }
+        }
+
+        // Segmented tabs
+        item {
+            SegmentedTabs(titles = TAB_TITLES, selectedIndex = tab, onSelect = { tab = it })
         }
 
         when (tab) {
@@ -297,6 +308,7 @@ fun DashboardScreen(
                             CostBar("Running + depreciation", stats.costPerKmAfterDepreciation, maxV, AmberAccent, cur)
                         }
                         CostBar("Everything incl. purchase", stats.totalCostPerKm, maxV, MaterialTheme.colorScheme.primary, cur)
+                        KeyValue("Total cost of ownership", formatCurrency(stats.totalOwnershipCost, cur), bold = true)
                     }
                 }
                 if (profile.loanPrincipal > 0) {
@@ -353,18 +365,7 @@ fun DashboardScreen(
 
 // ---------- data helpers ----------
 
-private fun categoryColor(cat: ExpenseCategory): Color = when (cat) {
-    ExpenseCategory.SERVICE -> Color(0xFF1E3A5F)
-    ExpenseCategory.MAINTENANCE -> Color(0xFF0284C7)
-    ExpenseCategory.SPARES -> IndigoSpares
-    ExpenseCategory.REPAIR -> CoralRepair
-    ExpenseCategory.ACCESSORIES -> Color(0xFF9333EA)
-    ExpenseCategory.INSURANCE -> Color(0xFF0D9488)
-    ExpenseCategory.TOLL -> Color(0xFFCA8A04)
-    ExpenseCategory.PARKING -> Color(0xFF65A30D)
-    ExpenseCategory.FINES -> Color(0xFFBE123C)
-    ExpenseCategory.OTHER -> AmberAccent
-}
+private fun categoryColor(cat: ExpenseCategory): Color = CategoryColors.of(cat)
 
 private fun buildSlices(
     fuelEntries: List<EntryLine>,
@@ -386,7 +387,7 @@ private fun buildSlices(
             )
         }
     }
-    if (emiInterest > 0) out.add(Slice("EMI interest", emiInterest, Color(0xFF64748B), emptyList(), "Interest portion of your loan EMIs"))
+    if (emiInterest > 0) out.add(Slice("EMI interest", emiInterest, CategoryColors.EmiInterest, emptyList(), "Interest portion of your loan EMIs"))
     return out.sortedByDescending { it.amount }
 }
 
@@ -408,12 +409,13 @@ private fun StatTile(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(bg)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = fg.copy(alpha = 0.85f), maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
     }
 }
@@ -434,7 +436,7 @@ private fun ExpandCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     var expanded by rememberSaveable(title) { mutableStateOf(startExpanded) }
-    ElevatedCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().animateContentSize()) {
+    FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(16.dp),
@@ -486,7 +488,7 @@ private fun MonthlyChart(months: List<MonthlyCostSummary>, cur: String) {
     val maxTotal = months.maxOf { it.totalCost }.coerceAtLeast(1.0)
     val chartHeight = 130f
 
-    ElevatedCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+    FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Monthly spend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             val sel = months.getOrNull(selected)
@@ -560,7 +562,7 @@ private fun EconomyChart(points: List<EconPoint>, dateFormat: DateFormatOption) 
     val maxV = points.maxOf { it.value }
     val range = (maxV - minV).let { if (it < 0.0001) 1.0 else it }
 
-    ElevatedCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+    FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Mileage trend (km/L)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             val p = points[selected.coerceIn(0, n - 1)]
@@ -623,7 +625,7 @@ private fun CategoryCard(
     var selected by remember(slices) { mutableStateOf<String?>(null) }
     val sliceTotal = slices.sumOf { it.amount }
 
-    ElevatedCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().animateContentSize()) {
+    FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Where the money went • ${range.label}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (slices.isEmpty() || sliceTotal <= 0.0) {

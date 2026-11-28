@@ -29,6 +29,11 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.LocalGasStation
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,12 +54,12 @@ import com.carcoststats.app.ui.screens.RemindersScreen
 import com.carcoststats.app.ui.screens.VehicleScreen
 import com.carcoststats.app.ui.theme.CarCostStatsTheme
 
-enum class AppTab(val label: String, val icon: ImageVector) {
-    DASHBOARD("Stats", Icons.Default.Dashboard),
-    FUEL("Fuel", Icons.Default.LocalGasStation),
-    EXPENSES("Service", Icons.Default.Build),
-    REMINDERS("Reminders", Icons.Default.Notifications),
-    VEHICLE("Car & Backup", Icons.Default.DirectionsCar)
+enum class AppTab(val label: String, val icon: ImageVector, val iconSelected: ImageVector) {
+    DASHBOARD("Stats", Icons.Outlined.Dashboard, Icons.Default.Dashboard),
+    FUEL("Fuel", Icons.Outlined.LocalGasStation, Icons.Default.LocalGasStation),
+    EXPENSES("Service", Icons.Outlined.Build, Icons.Default.Build),
+    REMINDERS("Reminders", Icons.Outlined.Notifications, Icons.Default.Notifications),
+    VEHICLE("Garage", Icons.Outlined.DirectionsCar, Icons.Default.DirectionsCar)
 }
 
 class MainActivity : FragmentActivity() {
@@ -68,7 +73,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         )
         locked = AppLock.isEnabled(this) && AppLock.canAuthenticate(this)
         pendingAction = intent?.getStringExtra(EXTRA_QUICK_ACTION)
@@ -188,8 +193,8 @@ class MainActivity : FragmentActivity() {
                 }
 
                 val topBarColors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground
                 )
 
                 if (locked) {
@@ -211,7 +216,7 @@ class MainActivity : FragmentActivity() {
                     Scaffold(
                         topBar = {
                             TopAppBar(
-                                title = { Text("My Car Companion") },
+                                title = { Text("My Car Companion", style = MaterialTheme.typography.titleLarge) },
                                 colors = topBarColors
                             )
                         }
@@ -227,18 +232,21 @@ class MainActivity : FragmentActivity() {
                     Scaffold(
                         topBar = {
                             TopAppBar(
-                                title = { Text("My Car Companion") },
+                                title = { Text("My Car Companion", style = MaterialTheme.typography.titleLarge) },
                                 colors = topBarColors
                             )
                         },
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         bottomBar = {
-                            NavigationBar {
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 0.dp
+                            ) {
                                 AppTab.entries.forEach { tab ->
                                     NavigationBarItem(
                                         selected = currentTab == tab,
                                         onClick = { currentTab = tab },
-                                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                        icon = { Icon(if (currentTab == tab) tab.iconSelected else tab.icon, contentDescription = tab.label) },
                                         label = { Text(tab.label, maxLines = 1) }
                                     )
                                 }

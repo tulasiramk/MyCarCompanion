@@ -19,6 +19,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.carcoststats.app.ui.theme.CategoryColors
+import com.carcoststats.app.ui.theme.SummaryCard
+import com.carcoststats.app.ui.theme.FlatCard
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -115,11 +118,7 @@ fun ExpensesScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
 
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SummaryCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -234,19 +233,8 @@ private fun ExpenseLogCard(
     onEdit: () -> Unit,
     onRequestDelete: () -> Unit
 ) {
-    val badgeColor: Color = when (log.category) {
-        ExpenseCategory.SERVICE -> MaterialTheme.colorScheme.primary
-        ExpenseCategory.MAINTENANCE -> Color(0xFF0284C7)
-        ExpenseCategory.SPARES -> IndigoSpares
-        ExpenseCategory.REPAIR -> CoralRepair
-        ExpenseCategory.ACCESSORIES -> Color(0xFF9333EA)
-        ExpenseCategory.INSURANCE -> TealSecondary
-        ExpenseCategory.TOLL -> Color(0xFFCA8A04)
-        ExpenseCategory.PARKING -> Color(0xFF65A30D)
-        ExpenseCategory.FINES -> Color(0xFFBE123C)
-        ExpenseCategory.OTHER -> AmberAccent
-    }
-    ElevatedCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+    val badgeColor: Color = CategoryColors.of(log.category)
+    FlatCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
