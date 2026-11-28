@@ -12,7 +12,7 @@ val TealSecondary = Color(0xFF0F766E)
 val AmberAccent = Color(0xFFD97706)
 val CoralRepair = Color(0xFFDC2626)
 val IndigoSpares = Color(0xFF4F46E5)
-val SurfaceLight = Color(0xFFF6F8FA)
+val SurfaceLight = Color(0xFFEEF2F6)
 val CardLight = Color(0xFFFFFFFF)
 
 private val LightColors = lightColorScheme(
@@ -26,10 +26,17 @@ private val LightColors = lightColorScheme(
     onSecondaryContainer = Color(0xFF064E49),
     tertiary = AmberAccent,
     background = SurfaceLight,
+    onBackground = Color(0xFF0F172A),
     surface = CardLight,
-    surfaceVariant = Color(0xFFE9EEF4),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = CardLight,
+    surfaceContainer = Color(0xFFF8FAFC),
+    surfaceContainerHigh = Color(0xFFE2E8F0),
+    surfaceContainerHighest = Color(0xFFE2E8F0),
+    surfaceVariant = Color(0xFFE2E8F0),
     onSurface = Color(0xFF111827),
-    onSurfaceVariant = Color(0xFF4B5563)
+    onSurfaceVariant = Color(0xFF475569),
+    outlineVariant = Color(0xFFCBD5E1)
 )
 
 private val DarkColors = darkColorScheme(
@@ -40,11 +47,18 @@ private val DarkColors = darkColorScheme(
     secondary = Color(0xFF5EEAD4),
     onSecondary = Color(0xFF064E49),
     tertiary = Color(0xFFFBBF24),
-    background = Color(0xFF0F172A),
-    surface = Color(0xFF1E293B),
-    surfaceVariant = Color(0xFF334155),
+    background = Color(0xFF090E1A),
+    onBackground = Color(0xFFF8FAFC),
+    surface = Color(0xFF1A253B),
+    surfaceContainerLowest = Color(0xFF0F172A),
+    surfaceContainerLow = Color(0xFF1A253B),
+    surfaceContainer = Color(0xFF1E293B),
+    surfaceContainerHigh = Color(0xFF28354D),
+    surfaceContainerHighest = Color(0xFF334155),
+    surfaceVariant = Color(0xFF28354D),
     onSurface = Color(0xFFF8FAFC),
-    onSurfaceVariant = Color(0xFFCBD5E1)
+    onSurfaceVariant = Color(0xFFCBD5E1),
+    outlineVariant = Color(0xFF334155)
 )
 
 @Composable
