@@ -5,7 +5,6 @@ plugins {
 }
 
 // Empty values (unset GitHub secrets arrive as "") fall back to the default.
-fun envOr(name: String, default: String): String =
     System.getenv(name)?.takeIf { it.isNotBlank() } ?: default
 
 android {
@@ -24,16 +23,17 @@ android {
         }
     }
 
-    signingConfigs {
-        create("persistentDebug") {
-            // Secrets can be supplied via environment variables (e.g. GitHub Actions secrets);
-            // the defaults keep existing installs updating with the same signing key.
-            storeFile = file(envOr("KEYSTORE_FILE", "mycar-signing.keystore"))
-            storePassword = envOr("KEYSTORE_PASSWORD", "***REMOVED***")
-            keyAlias = envOr("KEY_ALIAS", "mycarcompanion")
-            keyPassword = envOr("KEY_PASSWORD", "***REMOVED***")
-        }
+    
+signingConfigs {
+    create("persistentDebug") {
+        storeFile = file(
+            System.getenv("KEYSTORE_FILE") ?: "mycar-signing.keystore"
+        )
+        storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
+        keyAlias = System.getenv("KEY_ALIAS") ?: "mycarcompanion"
+        keyPassword = System.getenv("KEY_PASSWORD") ?: ""
     }
+}
 
     buildTypes {
         debug {
