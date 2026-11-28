@@ -39,6 +39,8 @@ fun VehicleScreen(
     profile: CarProfile,
     themeMode: AppThemeMode,
     dateFormat: DateFormatOption,
+    includeEmiInterest: Boolean,
+    onSetIncludeEmiInterest: (Boolean) -> Unit,
     autoBackupEnabled: Boolean,
     autoBackupUri: String?,
     backupStatus: String?,
@@ -81,13 +83,13 @@ fun VehicleScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let(onImportCsvUri) }
 
-    // Collapsible folder states
-    var expandVehicleFolder by remember { mutableStateOf(true) }
+    // Collapsible folder states (all closed by default)
+    var expandVehicleFolder by remember { mutableStateOf(false) }
     var expandPurchaseFolder by remember { mutableStateOf(false) }
     var expandEmiFolder by remember { mutableStateOf(false) }
     var expandInsuranceFolder by remember { mutableStateOf(false) }
     var expandAppearanceFolder by remember { mutableStateOf(false) }
-    var expandBackupFolder by remember { mutableStateOf(true) }
+    var expandBackupFolder by remember { mutableStateOf(false) }
 
     // Vehicle Details state
     var name by remember(profile) { mutableStateOf(profile.name) }
@@ -216,11 +218,11 @@ fun VehicleScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    DatePickerField(
                         value = purchaseDate,
                         onValueChange = { purchaseDate = it; savedBanner = false },
-                        label = { Text("Purchase Date (YYYY-MM-DD)") },
-                        singleLine = true,
+                        label = "Purchase Date",
+                        dateFormat = dateFormat,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
@@ -408,6 +410,14 @@ fun VehicleScreen(
                         )
                     }
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Include EMI interest in running cost", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Switch(checked = includeEmiInterest, onCheckedChange = onSetIncludeEmiInterest)
+                }
                 Button(
                     onClick = { onSaveProfile(buildCurrentProfile()); savedBanner = true },
                     modifier = Modifier.fillMaxWidth()
@@ -466,22 +476,22 @@ fun VehicleScreen(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    DatePickerField(
                         value = insLastDate,
                         onValueChange = { v ->
                             insLastDate = v
                             recomputeNextInsDue(v, insTermValue, insTermUnit)
                             savedBanner = false
                         },
-                        label = { Text("Last Date (YYYY-MM-DD)") },
-                        singleLine = true,
+                        label = "Last Date",
+                        dateFormat = dateFormat,
                         modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
+                    DatePickerField(
                         value = insNextDate,
                         onValueChange = { insNextDate = it; savedBanner = false },
-                        label = { Text("Auto Next Due") },
-                        singleLine = true,
+                        label = "Next Due",
+                        dateFormat = dateFormat,
                         modifier = Modifier.weight(1f)
                     )
                 }

@@ -148,6 +148,7 @@ fun RemindersScreen(
     if (showAddDialog) {
         ReminderDialog(
             existing = null,
+            dateFormat = dateFormat,
             currentOdo = currentOdo,
             onDismiss = { showAddDialog = false },
             onSave = { title, type, dueDate, dueOdo, notes, repKm, repMonths ->
@@ -160,6 +161,7 @@ fun RemindersScreen(
     editing?.let { item ->
         ReminderDialog(
             existing = item,
+            dateFormat = dateFormat,
             currentOdo = currentOdo,
             onDismiss = { editing = null },
             onSave = { title, type, dueDate, dueOdo, notes, repKm, repMonths ->
@@ -305,6 +307,7 @@ private fun StatusPill(dueDate: String, dueOdo: Int, currentOdo: Int) {
 @Composable
 private fun ReminderDialog(
     existing: ReminderItem?,
+    dateFormat: DateFormatOption,
     currentOdo: Int,
     onDismiss: () -> Unit,
     onSave: (String, ReminderType, String, Int, String, Int, Int) -> Unit
@@ -342,11 +345,11 @@ private fun ReminderDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    DatePickerField(
                         value = dueDate,
                         onValueChange = { dueDate = it },
-                        label = { Text("Due Date (YYYY-MM-DD)") },
-                        singleLine = true,
+                        label = "Due Date",
+                        dateFormat = dateFormat,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(

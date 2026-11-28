@@ -83,6 +83,8 @@ class MainActivity : FragmentActivity() {
             val state by vm.uiState.collectAsState()
             val themeMode by vm.themeMode.collectAsState()
             val dateFormat by vm.dateFormat.collectAsState()
+            val heroRange by vm.heroRange.collectAsState()
+            val includeEmiInterest by vm.includeEmiInterest.collectAsState()
             val autoBackupEnabled by vm.autoBackupEnabled.collectAsState()
             val autoBackupUri by vm.autoBackupUri.collectAsState()
             val backupStatus by vm.backupStatus.collectAsState()
@@ -222,6 +224,7 @@ class MainActivity : FragmentActivity() {
                         }
                     ) { innerPadding ->
                         FirstVehicleOnboardingScreen(
+                            dateFormat = dateFormat,
                             backupStatus = backupStatus,
                             onCreateVehicle = vm::addVehicle,
                             onRestoreBackupUri = vm::restoreBackupFromUri,
@@ -257,6 +260,9 @@ class MainActivity : FragmentActivity() {
                             AppTab.DASHBOARD -> DashboardScreen(
                                 state = state,
                                 dateFormat = dateFormat,
+                                range = heroRange,
+                                onRangeChange = vm::setHeroRange,
+                                includeEmiInterest = includeEmiInterest,
                                 backupWarning = backupWarning,
                                 modifier = Modifier.padding(innerPadding)
                             )
@@ -295,6 +301,8 @@ class MainActivity : FragmentActivity() {
                                 profile = state.carProfile,
                                 themeMode = themeMode,
                                 dateFormat = dateFormat,
+                                includeEmiInterest = includeEmiInterest,
+                                onSetIncludeEmiInterest = vm::setIncludeEmiInterest,
                                 autoBackupEnabled = autoBackupEnabled,
                                 autoBackupUri = autoBackupUri,
                                 backupStatus = backupStatus,

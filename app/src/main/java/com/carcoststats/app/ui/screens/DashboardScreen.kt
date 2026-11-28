@@ -100,6 +100,9 @@ private data class EconPoint(val date: String, val value: Double, val fills: Int
 fun DashboardScreen(
     state: CarCostDataState,
     dateFormat: DateFormatOption,
+    range: DateRange,
+    onRangeChange: (DateRange) -> Unit,
+    includeEmiInterest: Boolean,
     backupWarning: String? = null,
     modifier: Modifier = Modifier
 ) {
@@ -108,7 +111,6 @@ fun DashboardScreen(
     val cur = profile.currencySymbol
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    var range by rememberSaveable { mutableStateOf(DateRange.THIS_YEAR) }
 
     val periodFuel = remember(state.fuelLogs, range) {
         state.fuelLogs.map { it.log }.filter { inDateRange(it.date, range) }
@@ -118,7 +120,7 @@ fun DashboardScreen(
     }
     val fuelTotal = periodFuel.sumOf { it.totalCost }
     val otherTotal = periodExpenses.sumOf { it.cost }
-    val emiInterest = if (range == DateRange.ALL) stats.totalEmiInterestCost else 0.0
+    val emiInterest = if (includeEmiInterest && range == DateRange.ALL) stats.totalEmiInterestCost else 0.0
     val periodTotal = fuelTotal + otherTotal + emiInterest
     val entryCount = periodFuel.size + periodExpenses.size
 
@@ -177,7 +179,7 @@ fun DashboardScreen(
                     DateRange.entries.forEach { r ->
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text(r.label) },
-                            onClick = { range = r; menuOpen = false }
+                            onClick = { onRangeChange(r); menuOpen = false }
                         )
                     }
                 }
@@ -207,7 +209,8 @@ fun DashboardScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("Fuel", formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 1 }
                 StatTile("Service & other", formatCurrency(otherTotal + emiInterest, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 0 }
-                StatTile("Running / km", formatCurrencyDecimal(stats.runningCostPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
+                val adjustedRunning = if (includeEmiInterest) stats.runningCostPerKm else if (stats.totalDistanceKm > 0) (stats.totalRunningCost - stats.totalEmiInterestCost).coerceAtLeast(0.0) / stats.totalDistanceKm else 0.0
+                StatTile("Running / km", formatCurrencyDecimal(adjustedRunning, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
             }
         }
 

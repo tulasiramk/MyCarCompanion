@@ -18,10 +18,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.data.CarProfile
+import com.carcoststats.app.data.DateFormatOption
 import java.time.LocalDate
 
 @Composable
 fun FirstVehicleOnboardingScreen(
+    dateFormat: DateFormatOption = DateFormatOption.ISO_YYYY_MM_DD,
     backupStatus: String?,
     onCreateVehicle: (CarProfile) -> Unit,
     onRestoreBackupUri: (Uri) -> Unit,
@@ -96,11 +98,11 @@ fun FirstVehicleOnboardingScreen(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
+                        DatePickerField(
                             value = purchaseDate,
                             onValueChange = { purchaseDate = it },
-                            label = { Text("Purchase Date") },
-                            singleLine = true,
+                            label = "Purchase Date",
+                            dateFormat = dateFormat,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(

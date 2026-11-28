@@ -147,6 +147,7 @@ fun FuelScreen(
     if (showAddDialog) {
         AddEditFuelDialog(
             existing = null,
+            dateFormat = dateFormat,
             lastOdometer = state.stats.currentOdometerKm,
             allLogs = state.fuelLogs.map { it.log },
             avgPrice = state.stats.avgPricePerLiter,
@@ -161,6 +162,7 @@ fun FuelScreen(
     editingLog?.let { logToEdit ->
         AddEditFuelDialog(
             existing = logToEdit,
+            dateFormat = dateFormat,
             lastOdometer = state.stats.currentOdometerKm,
             allLogs = state.fuelLogs.map { it.log },
             avgPrice = state.stats.avgPricePerLiter,
@@ -319,6 +321,7 @@ private fun FuelLogCard(
 @Composable
 private fun AddEditFuelDialog(
     existing: FuelLog?,
+    dateFormat: DateFormatOption,
     lastOdometer: Int,
     allLogs: List<FuelLog>,
     avgPrice: Double,
@@ -345,11 +348,11 @@ private fun AddEditFuelDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    DatePickerField(
                         value = date,
                         onValueChange = { date = it },
-                        label = { Text("Date (YYYY-MM-DD)") },
-                        singleLine = true,
+                        label = "Date",
+                        dateFormat = dateFormat,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(

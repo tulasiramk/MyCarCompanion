@@ -14,6 +14,7 @@ import com.carcoststats.app.data.CarCostDatabaseHelper
 import com.carcoststats.app.data.CarCostRepository
 import com.carcoststats.app.data.CarProfile
 import com.carcoststats.app.data.DateFormatOption
+import com.carcoststats.app.data.DateRange
 import com.carcoststats.app.data.ExpenseCategory
 import com.carcoststats.app.data.ExpenseLog
 import com.carcoststats.app.data.FuelLog
@@ -49,6 +50,12 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
 
     private val _dateFormat = MutableStateFlow(loadDateFormat())
     val dateFormat: StateFlow<DateFormatOption> = _dateFormat.asStateFlow()
+
+    private val _heroRange = MutableStateFlow(loadHeroRange())
+    val heroRange: StateFlow<DateRange> = _heroRange.asStateFlow()
+
+    private val _includeEmiInterest = MutableStateFlow(prefs.getBoolean("include_emi_interest", true))
+    val includeEmiInterest: StateFlow<Boolean> = _includeEmiInterest.asStateFlow()
 
     private val _autoBackupEnabled = MutableStateFlow(prefs.getBoolean(BackupManager.KEY_ENABLED, false))
     val autoBackupEnabled: StateFlow<Boolean> = _autoBackupEnabled.asStateFlow()
@@ -100,6 +107,11 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         return runCatching { DateFormatOption.valueOf(raw) }.getOrDefault(DateFormatOption.ISO_YYYY_MM_DD)
     }
 
+    private fun loadHeroRange(): DateRange {
+        val raw = prefs.getString("hero_date_range", DateRange.THIS_YEAR.name) ?: DateRange.THIS_YEAR.name
+        return runCatching { DateRange.valueOf(raw) }.getOrDefault(DateRange.THIS_YEAR)
+    }
+
     /** Every data change: queue a background Drive backup and re-check reminder notifications. */
     private fun afterChange() {
         BackupManager.onDataChanged(appContext)
@@ -114,6 +126,16 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
     fun setDateFormat(option: DateFormatOption) {
         prefs.edit().putString("date_format", option.name).apply()
         _dateFormat.value = option
+    }
+
+    fun setHeroRange(range: DateRange) {
+        prefs.edit().putString("hero_date_range", range.name).apply()
+        _heroRange.value = range
+    }
+
+    fun setIncludeEmiInterest(include: Boolean) {
+        prefs.edit().putBoolean("include_emi_interest", include).apply()
+        _includeEmiInterest.value = include
     }
 
     fun setAppLockEnabled(enabled: Boolean) {

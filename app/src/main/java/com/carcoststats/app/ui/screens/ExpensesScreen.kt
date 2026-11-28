@@ -168,6 +168,7 @@ fun ExpensesScreen(
     if (showAddDialog) {
         AddEditExpenseDialog(
             existing = null,
+            dateFormat = dateFormat,
             lastOdometer = state.stats.currentOdometerKm,
             initialCategory = selectedCategory ?: ExpenseCategory.SERVICE,
             onDismiss = { showAddDialog = false },
@@ -181,6 +182,7 @@ fun ExpensesScreen(
     editingExpense?.let { expToEdit ->
         AddEditExpenseDialog(
             existing = expToEdit,
+            dateFormat = dateFormat,
             lastOdometer = state.stats.currentOdometerKm,
             initialCategory = expToEdit.category,
             onDismiss = { editingExpense = null },
@@ -307,6 +309,7 @@ private fun ExpenseLogCard(
 @Composable
 private fun AddEditExpenseDialog(
     existing: ExpenseLog?,
+    dateFormat: DateFormatOption,
     lastOdometer: Int,
     initialCategory: ExpenseCategory,
     onDismiss: () -> Unit,
@@ -350,11 +353,11 @@ private fun AddEditExpenseDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    DatePickerField(
                         value = date,
                         onValueChange = { date = it },
-                        label = { Text("Date (YYYY-MM-DD)") },
-                        singleLine = true,
+                        label = "Date",
+                        dateFormat = dateFormat,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
