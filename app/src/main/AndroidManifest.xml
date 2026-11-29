@@ -62,6 +62,10 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />
+                <!-- The Car App Library requires a category. None of the supported ones (navigation, POI, IoT,
+                     weather, ...) describes a personal cost tracker, so this app is not eligible for Android Auto
+                     distribution through Google Play. It can still be shown on Android Auto when installed
+                     directly and "Unknown sources" is enabled in Android Auto's developer settings. -->
                 <category android:name="androidx.car.app.category.POI" />
             </intent-filter>
         </service>

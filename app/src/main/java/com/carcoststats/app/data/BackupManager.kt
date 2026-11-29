@@ -3,10 +3,12 @@ package com.carcoststats.app.data
 import android.content.Context
 import android.net.Uri
 import com.carcoststats.app.work.Scheduler
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
+import java.security.MessageDigest
+import java.util.zip.ZipFile
 import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
@@ -37,38 +39,99 @@ object BackupManager {
         Scheduler.enqueueBackup(context, 8L)
     }
 
-    fun collect(db: CarCostDatabaseHelper): List<VehicleBackup> =
-        db.getAllVehicles().map { v ->
+    fun collect(db: CarCostDatabaseHelper): List<VehicleBackup> {
+        val categories = db.getMaintenanceCategories().associateBy { it.id }
+        return db.getAllVehicles().map { v ->
+            val expenses = db.getExpenseLogsForVehicle(v.id)
+            val indexByExpenseId = expenses.withIndex().associate { it.value.id to it.index }
+            val fuelLogs = db.getFuelLogsForVehicle(v.id)
+            val indexByFuelId = fuelLogs.withIndex().associate { it.value.id to it.index }
+            val links = db.getTripLinks(v.id)
             VehicleBackup(
                 carProfile = v,
-                fuelLogs = db.getFuelLogsForVehicle(v.id),
-                expenseLogs = db.getExpenseLogsForVehicle(v.id),
-                reminders = db.getRemindersForVehicle(v.id)
+                fuelLogs = fuelLogs,
+                expenseLogs = expenses,
+                reminders = db.getRemindersForVehicle(v.id),
+                maintenanceRecords = db.getMaintenanceRecords(v.id).map { m ->
+                    val cat = categories[m.categoryId]
+                    MaintenanceBackup(
+                        categoryKey = cat?.key.orEmpty(),
+                        categoryName = cat?.name.orEmpty(),
+                        date = m.date, odometerKm = m.odometerKm, notes = m.notes,
+                        expenseIndex = indexByExpenseId[m.expenseId] ?: -1
+                    )
+                },
+                maintenanceIntervals = db.getMaintenanceIntervals(v.id).mapNotNull { i ->
+                    categories[i.categoryId]?.let {
+                        IntervalBackup(it.key, it.name, i.intervalKm, i.intervalMonths)
+                    }
+                },
+                documents = db.getDocuments(v.id).map { it.toBackup() },
+                trips = db.getTrips(v.id).map { t ->
+                    val mine = links.filter { it.tripId == t.id }
+                    TripBackup(
+                        name = t.name, startDate = t.startDate, endDate = t.endDate,
+                        startOdometerKm = t.startOdometerKm, endOdometerKm = t.endOdometerKm, notes = t.notes,
+                        fuelIndexes = mine.filter { it.type == TripItemType.FUEL }.mapNotNull { indexByFuelId[it.itemId] },
+                        expenseIndexes = mine.filter { it.type == TripItemType.EXPENSE }.mapNotNull { indexByExpenseId[it.itemId] }
+                    )
+                }
             )
         }
+    }
 
-    /** Every vehicle plus all attached receipts, read straight from the database. */
+    private fun sha256Of(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun appVersionName(context: Context): String =
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+            .getOrNull().orEmpty()
+
+    /** Every vehicle plus all attached receipts (format v3: data.json + receipts/, with a checksum manifest). */
     fun buildZip(context: Context): ByteArray {
         val db = CarCostDatabaseHelper(context.applicationContext)
         try {
             val vehicles = collect(db)
-            val json = BackupJsonHelper.vehiclesToJsonString(vehicles)
+            // Receipt files that exist on disk, de-duplicated, with size + SHA-256 for validation on restore
+            val files = linkedMapOf<String, File>()
+            vehicles.forEach { v ->
+                (v.fuelLogs.map { it.receiptUri } + v.expenseLogs.map { it.receiptUri }).forEach { path ->
+                    val f = ReceiptStore.file(context, path)
+                    if (f != null && f.exists() && f.isFile) files.putIfAbsent(path, f)
+                }
+            }
+            val generalDocs = db.getDocuments(0L)
+            (vehicles.flatMap { it.documents } + generalDocs.map { it.toBackup() }).forEach { d ->
+                val f = DocumentStore.file(context, d.filePath)
+                if (f != null && f.exists() && f.isFile) files.putIfAbsent(d.filePath, f)
+            }
+            val manifest = files.map { (path, f) -> ReceiptManifestEntry(path, f.length(), sha256Of(f)) }
+            val json = BackupJsonHelper.vehiclesToJsonString(
+                vehicles = vehicles,
+                receipts = manifest,
+                appVersion = appVersionName(context),
+                customCategories = db.getMaintenanceCategories().filter { !it.isBuiltIn },
+                generalDocuments = generalDocs.map { it.toBackup() }
+            )
             val bos = ByteArrayOutputStream()
             ZipOutputStream(bos).use { zip ->
                 zip.putNextEntry(ZipEntry("data.json"))
                 zip.write(json.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
-                val added = mutableSetOf<String>()
-                vehicles.forEach { v ->
-                    val paths = v.fuelLogs.map { it.receiptUri } + v.expenseLogs.map { it.receiptUri }
-                    paths.forEach { path ->
-                        val f = ReceiptStore.file(context, path)
-                        if (f != null && f.exists() && added.add(path)) {
-                            zip.putNextEntry(ZipEntry(path))
-                            f.inputStream().use { it.copyTo(zip) }
-                            zip.closeEntry()
-                        }
-                    }
+                files.forEach { (path, f) ->
+                    zip.putNextEntry(ZipEntry(path))
+                    f.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
                 }
             }
             return bos.toByteArray()
@@ -85,27 +148,172 @@ object BackupManager {
         out.use { it.write(bytes) }
     }
 
-    /** Reads a backup (zip or legacy JSON). Receipt files in a zip are restored to private storage. */
-    fun readPayload(context: Context, uri: Uri): BackupPayload {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: error("Could not read backup file")
-        val isZip = bytes.size > 3 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
-        if (!isZip) return BackupJsonHelper.jsonStringToBackupPayload(String(bytes, Charsets.UTF_8))
+    // ---------------------------------------------------------------------------------
+    // Restore: inspect -> (user confirms) -> apply. Nothing touches the database or the
+    // receipts folder until the backup has been fully read and validated in a staging area.
+    // ---------------------------------------------------------------------------------
 
-        var json: String? = null
-        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
-            var entry = zip.nextEntry
-            while (entry != null) {
-                if (!entry.isDirectory) {
-                    if (entry.name == "data.json") {
-                        json = String(zip.readBytes(), Charsets.UTF_8)
-                    } else if (entry.name.startsWith(ReceiptStore.PREFIX)) {
-                        ReceiptStore.saveFromStream(context, entry.name, zip)
-                    }
-                }
-                entry = zip.nextEntry
+    private const val MAX_BACKUP_BYTES = 1024L * 1024 * 1024   // 1 GB incoming file / total receipts
+    private const val MAX_JSON_BYTES = 64L * 1024 * 1024
+    private const val MAX_ENTRIES = 50_000
+    private const val STAGING_DIR = "restore_staging"
+    private const val SAFETY_DIR = "safety_backups"
+    private const val SAFETY_KEEP = 3
+
+    class StagedBackup(
+        val parsed: ParsedBackup,
+        val validation: BackupValidation,
+        val preview: BackupPreview,
+        internal val stagedReceipts: Map<String, File>
+    ) {
+        val stagedReceiptCount: Int get() = stagedReceipts.size
+    }
+
+    private fun stagingDir(context: Context) = File(context.cacheDir, STAGING_DIR)
+
+    fun discard(context: Context) {
+        runCatching { stagingDir(context).deleteRecursively() }
+    }
+
+    private fun copyLimited(input: InputStream, target: File, limit: Long) {
+        var total = 0L
+        target.outputStream().use { out ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > limit) throw BackupException("The backup file is too large to restore.")
+                out.write(buf, 0, n)
             }
         }
-        return BackupJsonHelper.jsonStringToBackupPayload(json ?: error("Backup file has no data.json"))
+    }
+
+    /**
+     * Reads and validates a backup (zip, or legacy plain JSON) without changing any app data.
+     * Receipt files are checked and parked in a temporary folder. Throws [BackupException].
+     */
+    fun inspect(context: Context, uri: Uri): StagedBackup {
+        discard(context)
+        val staging = stagingDir(context).apply { mkdirs() }
+        val raw = File(staging, "incoming.bin")
+        try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw BackupException("Could not open the backup file.")
+            input.use { copyLimited(it, raw, MAX_BACKUP_BYTES) }
+
+            val isZip = raw.inputStream().use { s ->
+                val head = ByteArray(4)
+                s.read(head) == 4 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()
+            }
+            if (!isZip) {
+                if (raw.length() > MAX_JSON_BYTES) throw BackupException("The backup file is too large to restore.")
+                val parsed = BackupJsonHelper.parseBackup(raw.readText(Charsets.UTF_8))
+                val validation = BackupValidator.validate(parsed, emptyMap())
+                return StagedBackup(parsed, validation, BackupValidator.buildPreview(parsed, validation), emptyMap())
+            }
+
+            val staged = linkedMapOf<String, File>()
+            val extracted = linkedMapOf<String, ExtractedReceipt>()
+            val parsed: ParsedBackup = ZipFile(raw).use { zip ->
+                if (zip.size() > MAX_ENTRIES) throw BackupException("The backup file has too many entries.")
+                val dataEntry = zip.getEntry("data.json")
+                    ?: throw BackupException("This zip is not a My Car Companion backup (data.json is missing).")
+                if (dataEntry.size > MAX_JSON_BYTES) throw BackupException("The backup data is too large to restore.")
+                val json = zip.getInputStream(dataEntry).use { String(it.readBytes(), Charsets.UTF_8) }
+                val parsedInside = BackupJsonHelper.parseBackup(json)
+
+                var totalBytes = 0L
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (entry.isDirectory) continue
+                    val isDocument = entry.name.startsWith(DocumentStore.PREFIX)
+                    if (!isDocument && !entry.name.startsWith(ReceiptStore.PREFIX)) continue
+                    val prefix = if (isDocument) DocumentStore.PREFIX else ReceiptStore.PREFIX
+                    // blocks "../" style names
+                    val safe = (if (isDocument) DocumentStore.safeName(entry.name) else ReceiptStore.safeName(entry.name)) ?: continue
+                    val target = File(staging, (if (isDocument) "doc_" else "rcpt_") + safe)
+                    val md = MessageDigest.getInstance("SHA-256")
+                    var size = 0L
+                    zip.getInputStream(entry).use { src ->
+                        target.outputStream().use { out ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                val n = src.read(buf)
+                                if (n < 0) break
+                                size += n
+                                totalBytes += n
+                                if (totalBytes > MAX_BACKUP_BYTES) throw BackupException("The backup is too large to restore.")
+                                md.update(buf, 0, n)
+                                out.write(buf, 0, n)
+                            }
+                        }
+                    }
+                    val path = prefix + safe
+                    staged[path] = target
+                    extracted[path] = ExtractedReceipt(size, md.digest().joinToString("") { "%02x".format(it) })
+                }
+                parsedInside
+            }
+            val validation = BackupValidator.validate(parsed, extracted)
+            return StagedBackup(parsed, validation, BackupValidator.buildPreview(parsed, validation), staged)
+        } catch (e: BackupException) {
+            discard(context)
+            throw e
+        } catch (e: Exception) {
+            discard(context)
+            throw BackupException("The backup file could not be read (it may be damaged): ${e.message}", e)
+        } finally {
+            raw.delete()
+        }
+    }
+
+    /** Safety copy of the current data, kept in app storage, made just before a replace-restore. */
+    fun createSafetyBackup(context: Context): File? {
+        val db = CarCostDatabaseHelper(context.applicationContext)
+        val hasData = try { db.getAllVehicles().isNotEmpty() } finally { db.close() }
+        if (!hasData) return null
+        val dir = File(context.filesDir, SAFETY_DIR).apply { mkdirs() }
+        val name = "pre_restore_" + java.time.LocalDateTime.now()
+            .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + ".zip"
+        val file = File(dir, name)
+        try {
+            file.writeBytes(buildZip(context))
+        } catch (e: Exception) {
+            file.delete()
+            throw BackupException("Could not create a safety copy of your current data first: ${e.message}", e)
+        }
+        dir.listFiles { f -> f.name.startsWith("pre_restore_") }
+            ?.sortedByDescending { it.name }
+            ?.drop(SAFETY_KEEP)
+            ?.forEach { it.delete() }
+        return file
+    }
+
+    /**
+     * Moves the validated receipt files into private storage. Existing files are never overwritten,
+     * so a merge cannot damage receipts that are already attached to local entries.
+     * Returns how many files could not be copied.
+     */
+    fun commitReceipts(context: Context, staged: StagedBackup): Int {
+        val receiptsDir = File(context.filesDir, "receipts").apply { mkdirs() }
+        val documentsDir = File(context.filesDir, "documents").apply { mkdirs() }
+        var failed = 0
+        staged.stagedReceipts.forEach { (path, file) ->
+            val isDocument = path.startsWith(DocumentStore.PREFIX)
+            val name = if (isDocument) DocumentStore.safeName(path) else ReceiptStore.safeName(path)
+            if (name == null) { failed++; return@forEach }
+            val target = File(if (isDocument) documentsDir else receiptsDir, name)
+            if (target.exists()) return@forEach
+            val ok = runCatching {
+                if (!file.renameTo(target)) {
+                    file.copyTo(target, overwrite = false)
+                    file.delete()
+                }
+            }.isSuccess
+            if (!ok) failed++
+        }
+        return failed
     }
 }

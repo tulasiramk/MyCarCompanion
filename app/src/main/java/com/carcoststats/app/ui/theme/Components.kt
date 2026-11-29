@@ -11,6 +11,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -101,6 +116,62 @@ fun SegmentedTabs(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** Widest a screen's content grows before it is centred (keeps tablets / foldables readable). */
+val MaxContentWidth = 720.dp
+
+/**
+ * Compact active-vehicle picker for the top bar. Shows the current vehicle's name and opens
+ * a menu of every vehicle; picking one switches the whole app to it.
+ */
+@Composable
+fun VehicleSwitcher(
+    vehicles: List<com.carcoststats.app.data.CarProfile>,
+    activeVehicleId: Long,
+    onSwitch: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var open by remember { mutableStateOf(false) }
+    val active = vehicles.firstOrNull { it.id == activeVehicleId } ?: vehicles.firstOrNull()
+    Box(modifier = modifier) {
+        TextButton(onClick = { open = true }) {
+            Icon(Icons.Default.DirectionsCar, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(
+                active?.name?.ifBlank { "My Car" } ?: "Vehicle",
+                modifier = Modifier.padding(start = 6.dp).widthIn(max = 140.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelLarge
+            )
+            Icon(Icons.Default.ArrowDropDown, contentDescription = "Switch vehicle")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            vehicles.forEach { v ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(v.name.ifBlank { "My Car" }, style = MaterialTheme.typography.bodyLarge)
+                            if (v.registrationNumber.isNotBlank()) {
+                                Text(
+                                    v.registrationNumber,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    trailingIcon = {
+                        if (v.id == activeVehicleId) Icon(Icons.Default.Check, contentDescription = "Active")
+                    },
+                    onClick = {
+                        open = false
+                        if (v.id != activeVehicleId) onSwitch(v.id)
+                    }
                 )
             }
         }

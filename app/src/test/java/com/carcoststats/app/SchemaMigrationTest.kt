@@ -1,0 +1,223 @@
+package com.carcoststats.app
+
+import com.carcoststats.app.data.Schema
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.sql.Connection
+import java.sql.DriverManager
+
+/**
+ * Runs the real v6 SQL against a real SQLite engine, starting from the exact v5 tables
+ * (copied from the v5 onCreate) with user data in them.
+ */
+class SchemaMigrationTest {
+    private lateinit var conn: Connection
+
+    private val v5Tables = listOf(
+        """
+CREATE TABLE car_profile (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                registration_number TEXT NOT NULL,
+                purchase_date TEXT NOT NULL,
+                ex_showroom_price REAL NOT NULL,
+                registration_and_tax REAL NOT NULL,
+                initial_insurance REAL NOT NULL,
+                accessories_cost REAL NOT NULL,
+                initial_odometer_km INTEGER NOT NULL,
+                currency_symbol TEXT NOT NULL,
+                down_payment REAL NOT NULL DEFAULT 0,
+                loan_principal REAL NOT NULL DEFAULT 0,
+                annual_interest_rate REAL NOT NULL DEFAULT 0,
+                monthly_emi REAL NOT NULL DEFAULT 0,
+                emi_months_total INTEGER NOT NULL DEFAULT 0,
+                emi_months_paid INTEGER NOT NULL DEFAULT 0,
+                estimated_resale_value REAL NOT NULL DEFAULT 0,
+                insurance_provider TEXT NOT NULL DEFAULT '',
+                insurance_term_value INTEGER NOT NULL DEFAULT 1,
+                insurance_term_unit TEXT NOT NULL DEFAULT 'YEARS',
+                insurance_last_date TEXT NOT NULL DEFAULT '',
+                insurance_next_due_date TEXT NOT NULL DEFAULT '',
+                insurance_premium REAL NOT NULL DEFAULT 0
+            )
+        """.trimIndent(),
+        """
+CREATE TABLE fuel_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                vehicle_id INTEGER NOT NULL DEFAULT 1,
+                date TEXT NOT NULL,
+                odometer_km INTEGER NOT NULL,
+                liters REAL NOT NULL,
+                total_cost REAL NOT NULL,
+                is_full_tank INTEGER NOT NULL,
+                station TEXT NOT NULL,
+                notes TEXT NOT NULL,
+                receipt_uri TEXT NOT NULL DEFAULT ''
+            )
+        """.trimIndent(),
+        """
+CREATE TABLE expense_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                vehicle_id INTEGER NOT NULL DEFAULT 1,
+                date TEXT NOT NULL,
+                odometer_km INTEGER NOT NULL,
+                category TEXT NOT NULL,
+                title TEXT NOT NULL,
+                cost REAL NOT NULL,
+                vendor TEXT NOT NULL,
+                notes TEXT NOT NULL,
+                receipt_uri TEXT NOT NULL DEFAULT ''
+            )
+        """.trimIndent(),
+        """
+CREATE TABLE reminders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                vehicle_id INTEGER NOT NULL DEFAULT 1,
+                title TEXT NOT NULL,
+                type TEXT NOT NULL,
+                due_date TEXT NOT NULL,
+                due_odometer_km INTEGER NOT NULL DEFAULT 0,
+                notes TEXT NOT NULL DEFAULT '',
+                repeat_every_km INTEGER NOT NULL DEFAULT 0,
+                repeat_every_months INTEGER NOT NULL DEFAULT 0
+            )
+        """.trimIndent()
+    )
+
+    @Before fun setUp() {
+        conn = DriverManager.getConnection("jdbc:sqlite::memory:")
+        conn.createStatement().use { st -> v5Tables.forEach { st.execute(it) } }
+        conn.createStatement().use { st ->
+            st.execute("""INSERT INTO car_profile (name, registration_number, purchase_date, ex_showroom_price, registration_and_tax,
+                initial_insurance, accessories_cost, initial_odometer_km, currency_symbol) VALUES ('Creta','KL01AB1234','2024-01-01',1000000,100000,30000,0,100,'?')""")
+            st.execute("INSERT INTO fuel_logs (vehicle_id,date,odometer_km,liters,total_cost,is_full_tank,station,notes) VALUES (1,'2026-01-01',1000,30,3000,1,'HP','')")
+            st.execute("INSERT INTO expense_logs (vehicle_id,date,odometer_km,category,title,cost,vendor,notes) VALUES (1,'2026-01-02',1010,'SERVICE','Service',4500,'Dealer','')")
+            st.execute("INSERT INTO reminders (vehicle_id,title,type,due_date) VALUES (1,'Insurance','INSURANCE','2027-01-01')")
+        }
+    }
+
+    @After fun tearDown() { conn.close() }
+
+    private fun runV6() = conn.createStatement().use { st -> Schema.v6Statements().forEach { st.execute(it) } }
+
+    private fun count(sql: String): Int = conn.createStatement().use { st ->
+        st.executeQuery(sql).use { rs -> rs.next(); rs.getInt(1) }
+    }
+
+    @Test fun existingDataSurvivesTheMigration() {
+        runV6()
+        assertEquals(1, count("SELECT COUNT(*) FROM car_profile"))
+        assertEquals(1, count("SELECT COUNT(*) FROM fuel_logs"))
+        assertEquals(1, count("SELECT COUNT(*) FROM expense_logs"))
+        assertEquals(1, count("SELECT COUNT(*) FROM reminders"))
+        assertEquals(4500, count("SELECT CAST(cost AS INTEGER) FROM expense_logs"))
+    }
+
+    @Test fun newTablesExistAndBuiltInCategoriesAreSeeded() {
+        runV6()
+        assertEquals(Schema.BUILT_IN_CATEGORIES.size, count("SELECT COUNT(*) FROM maintenance_category WHERE key <> ''"))
+        assertEquals(1, count("SELECT COUNT(*) FROM maintenance_category WHERE key = 'OIL_CHANGE' AND default_interval_km = 10000"))
+        assertEquals(0, count("SELECT COUNT(*) FROM maintenance_record"))
+        assertEquals(0, count("SELECT COUNT(*) FROM maintenance_interval"))
+    }
+
+    @Test fun runningTheMigrationTwiceIsHarmless() {
+        runV6()
+        runV6()   // e.g. onCreate followed by a later onUpgrade
+        assertEquals(Schema.BUILT_IN_CATEGORIES.size, count("SELECT COUNT(*) FROM maintenance_category"))
+        assertEquals(1, count("SELECT COUNT(*) FROM expense_logs"))
+    }
+
+    @Test fun userDataInNewTablesIsNotTouchedByARerun() {
+        runV6()
+        conn.createStatement().use { st ->
+            st.execute("INSERT INTO maintenance_category (key,name,default_interval_km,default_interval_months) VALUES ('','Wheel alignment',10000,0)")
+            st.execute("INSERT INTO maintenance_record (vehicle_id,category_id,date,odometer_km) VALUES (1,1,'2026-02-01',1500)")
+        }
+        runV6()
+        assertEquals(1, count("SELECT COUNT(*) FROM maintenance_record"))
+        assertEquals(1, count("SELECT COUNT(*) FROM maintenance_category WHERE name = 'Wheel alignment'"))
+    }
+
+    @Test fun builtInKeysAreUniqueButCustomNamesMayRepeat() {
+        runV6()
+        conn.createStatement().use { st ->
+            st.execute("INSERT INTO maintenance_category (key,name) VALUES ('','Custom A')")
+            st.execute("INSERT INTO maintenance_category (key,name) VALUES ('','Custom A')")
+        }
+        assertEquals(2, count("SELECT COUNT(*) FROM maintenance_category WHERE name = 'Custom A'"))
+        var rejected = false
+        try {
+            conn.createStatement().use { it.execute("INSERT INTO maintenance_category (key,name) VALUES ('OIL_CHANGE','Dup')") }
+        } catch (e: java.sql.SQLException) { rejected = true }
+        assertTrue(rejected)
+    }
+
+    @Test fun replaceWipeKeepsBuiltInsAndRemovesCustom() {
+        runV6()
+        conn.createStatement().use { st ->
+            st.execute("INSERT INTO maintenance_category (key,name) VALUES ('','Custom')")
+            st.execute("DELETE FROM maintenance_category WHERE key = ''")
+        }
+        assertEquals(Schema.BUILT_IN_CATEGORIES.size, count("SELECT COUNT(*) FROM maintenance_category"))
+    }
+
+    @Test fun intervalOverrideReplacesInPlace() {
+        runV6()
+        conn.createStatement().use { st ->
+            st.execute("INSERT OR REPLACE INTO maintenance_interval VALUES (1,1,5000,6)")
+            st.execute("INSERT OR REPLACE INTO maintenance_interval VALUES (1,1,7000,9)")
+        }
+        assertEquals(1, count("SELECT COUNT(*) FROM maintenance_interval"))
+        assertEquals(7000, count("SELECT interval_km FROM maintenance_interval WHERE vehicle_id=1 AND category_id=1"))
+    }
+    @Test fun tripTablesExistAndStartEmpty() {
+        runV6()
+        assertEquals(0, count("SELECT COUNT(*) FROM trip"))
+        assertEquals(0, count("SELECT COUNT(*) FROM trip_link"))
+    }
+
+    @Test fun anEntryCanBelongToOnlyOneTrip() {
+        runV6()
+        conn.createStatement().use { st ->
+            st.execute("INSERT INTO trip (vehicle_id,name,start_date) VALUES (1,'A','2026-01-01')")
+            st.execute("INSERT INTO trip (vehicle_id,name,start_date) VALUES (1,'B','2026-02-01')")
+            st.execute("INSERT INTO trip_link VALUES ('EXPENSE',1,1)")
+            // INSERT OR IGNORE keeps the first trip (merge restore); REPLACE moves the entry (user links it again)
+            st.execute("INSERT OR IGNORE INTO trip_link VALUES ('EXPENSE',1,2)")
+        }
+        assertEquals(1, count("SELECT trip_id FROM trip_link WHERE item_type='EXPENSE' AND item_id=1"))
+        conn.createStatement().use { it.execute("INSERT OR REPLACE INTO trip_link VALUES ('EXPENSE',1,2)") }
+        assertEquals(2, count("SELECT trip_id FROM trip_link WHERE item_type='EXPENSE' AND item_id=1"))
+        // same numeric id in the other table is a different entry
+        conn.createStatement().use { it.execute("INSERT INTO trip_link VALUES ('FUEL',1,1)") }
+        assertEquals(2, count("SELECT COUNT(*) FROM trip_link"))
+    }
+
+    @Test fun deletingATripLeavesItsEntriesInPlace() {
+        runV6()
+        conn.createStatement().use { st ->
+            st.execute("INSERT INTO trip (vehicle_id,name,start_date) VALUES (1,'A','2026-01-01')")
+            st.execute("INSERT INTO trip_link VALUES ('EXPENSE',1,1)")
+            st.execute("DELETE FROM trip_link WHERE trip_id = 1")
+            st.execute("DELETE FROM trip WHERE id = 1")
+        }
+        assertEquals(1, count("SELECT COUNT(*) FROM expense_logs"))
+        assertEquals(0, count("SELECT COUNT(*) FROM trip_link"))
+    }
+    @Test fun documentTableExistsAndKeepsEverything() {
+        runV6()
+        conn.createStatement().use { st ->
+            st.execute("INSERT INTO vehicle_document (vehicle_id,type,title,expiry_date,file_path) VALUES (0,'DRIVING_LICENCE','Licence','2030-01-01','documents/a.pdf')")
+            st.execute("INSERT INTO vehicle_document (vehicle_id,type,title) VALUES (1,'REGISTRATION','RC')")
+        }
+        runV6()   // a re-run must not touch stored documents
+        assertEquals(2, count("SELECT COUNT(*) FROM vehicle_document"))
+        assertEquals(30, count("SELECT remind_days FROM vehicle_document WHERE title='RC'"))      // default window
+        assertEquals(1, count("SELECT COUNT(*) FROM vehicle_document WHERE vehicle_id = 0"))     // general document
+        assertEquals(1, count("SELECT COUNT(*) FROM car_profile"))
+    }
+}

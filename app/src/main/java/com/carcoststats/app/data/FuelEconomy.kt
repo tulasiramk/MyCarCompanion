@@ -7,6 +7,18 @@ package com.carcoststats.app.data
  */
 fun computeFuelEconomy(logsDesc: List<FuelLog>): List<FuelLogWithEconomy> {
     if (logsDesc.isEmpty()) return emptyList()
+    // A fill-up with no odometer reading (0) cannot be placed on the distance timeline. Treating the
+    // 0 as a real reading would produce absurd km/L, so such entries are listed without economy.
+    val noOdometer = logsDesc.filter { it.odometerKm <= 0 }
+    if (noOdometer.isNotEmpty()) {
+        val rest = computeFuelEconomy(logsDesc.filter { it.odometerKm > 0 }).toMutableList()
+        noOdometer.sortedByDescending { it.date }.forEach { log ->
+            val entry = FuelLogWithEconomy(log = log, distanceSincePreviousKm = null, economyKmPerLiter = null)
+            val at = rest.indexOfFirst { it.log.date <= log.date }
+            if (at < 0) rest.add(entry) else rest.add(at, entry)
+        }
+        return rest
+    }
     val asc = logsDesc.sortedWith(compareBy<FuelLog> { it.odometerKm }.thenBy { it.date }.thenBy { it.id })
     val resultAsc = mutableListOf<FuelLogWithEconomy>()
 

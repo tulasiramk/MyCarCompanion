@@ -19,7 +19,8 @@ object ReceiptStore {
 
     private fun dir(context: Context): File = File(context.filesDir, DIR).apply { mkdirs() }
 
-    private fun safeName(path: String): String? {
+    /** File name for a managed path, or null when it could escape the receipts folder. */
+    fun safeName(path: String): String? {
         val name = path.removePrefix(PREFIX)
         if (name.isEmpty() || name.contains('/') || name.contains('\\') || name.contains("..")) return null
         return name

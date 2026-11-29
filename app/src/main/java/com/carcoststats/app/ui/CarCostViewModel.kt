@@ -9,6 +9,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.carcoststats.app.data.AppThemeMode
 import com.carcoststats.app.data.BackupManager
+import com.carcoststats.app.data.BackupPreview
+import com.carcoststats.app.data.RestoreMode
 import com.carcoststats.app.data.CarCostDataState
 import com.carcoststats.app.data.CarCostDatabaseHelper
 import com.carcoststats.app.data.CarCostRepository
@@ -18,6 +20,12 @@ import com.carcoststats.app.data.DateRange
 import com.carcoststats.app.data.ExpenseCategory
 import com.carcoststats.app.data.ExpenseLog
 import com.carcoststats.app.data.FuelLog
+import com.carcoststats.app.data.DocumentStore
+import com.carcoststats.app.data.MaintenanceCategory
+import com.carcoststats.app.data.VehicleDocument
+import com.carcoststats.app.data.MaintenanceRecord
+import com.carcoststats.app.data.Trip
+import com.carcoststats.app.data.TripItemType
 import com.carcoststats.app.data.ReminderItem
 import com.carcoststats.app.data.ReminderType
 import com.carcoststats.app.data.expenseCategoryFor
@@ -36,6 +44,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Shown as a snackbar after a delete; [undo] puts the entry back. */
+data class PendingRestore(
+    val preview: BackupPreview,
+    val hasExistingData: Boolean,
+    internal val staged: BackupManager.StagedBackup
+)
+
 data class UndoEvent(val message: String, val undo: suspend () -> Unit)
 
 class CarCostViewModel(application: Application) : AndroidViewModel(application) {
@@ -186,19 +200,78 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private val _pendingRestore = MutableStateFlow<PendingRestore?>(null)
+    /** A backup that has been read and validated and is waiting for the user's confirmation. */
+    val pendingRestore: StateFlow<PendingRestore?> = _pendingRestore.asStateFlow()
+
+    /**
+     * Step 1 of a restore: read and validate the file without changing any data, then expose a
+     * preview. Nothing is overwritten until [confirmRestore] is called.
+     */
     fun restoreBackupFromUri(uri: Uri) {
         viewModelScope.launch {
-            runCatching {
-                val payload = withContext(Dispatchers.IO) { BackupManager.readPayload(appContext, uri) }
-                repository.restoreBackup(payload)
-                payload
-            }.onSuccess { payload ->
-                val fuel = payload.vehicles.sumOf { it.fuelLogs.size }
-                val exp = payload.vehicles.sumOf { it.expenseLogs.size }
-                _backupStatus.value = "Restored ${payload.vehicles.size} vehicle(s): $fuel fuel and $exp expense entries."
+            _backupStatus.value = "Checking backup file..."
+            runCatching { withContext(Dispatchers.IO) { BackupManager.inspect(appContext, uri) } }
+                .onSuccess { staged ->
+                    if (!staged.validation.isValid) {
+                        withContext(Dispatchers.IO) { BackupManager.discard(appContext) }
+                        _backupStatus.value = "Restore cancelled. This backup is damaged and was not used: " +
+                            staged.validation.errors.take(3).joinToString(" ")
+                    } else {
+                        _backupStatus.value = null
+                        _pendingRestore.value = PendingRestore(
+                            preview = staged.preview,
+                            hasExistingData = uiState.value.hasVehicles,
+                            staged = staged
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _backupStatus.value = "Restore failed: ${err.message}. Your data was not changed."
+                }
+        }
+    }
+
+    fun cancelRestore() {
+        _pendingRestore.value = null
+        viewModelScope.launch { withContext(Dispatchers.IO) { BackupManager.discard(appContext) } }
+        _backupStatus.value = "Restore cancelled. Your data was not changed."
+    }
+
+    /** Step 2: apply the validated backup (after a safety copy when replacing existing data). */
+    fun confirmRestore(mode: RestoreMode) {
+        val pending = _pendingRestore.value ?: return
+        _pendingRestore.value = null
+        viewModelScope.launch {
+            _backupStatus.value = "Restoring..."
+            val outcome = runCatching {
+                if (mode == RestoreMode.REPLACE && pending.hasExistingData) {
+                    withContext(Dispatchers.IO) { BackupManager.createSafetyBackup(appContext) }
+                }
+                repository.restoreBackup(pending.staged.parsed.payload, mode)
+            }
+            outcome.onSuccess { res ->
+                val failedReceipts = runCatching {
+                    withContext(Dispatchers.IO) { BackupManager.commitReceipts(appContext, pending.staged) }
+                }.getOrDefault(pending.staged.stagedReceiptCount)
+                withContext(Dispatchers.IO) { BackupManager.discard(appContext) }
+                // Locker files that no document refers to any more are removed (privacy: no stray copies)
+                runCatching { DocumentStore.purgeUnreferenced(appContext, repository.allDocumentPaths()) }
+                _backupStatus.value = buildString {
+                    if (mode == RestoreMode.MERGE) {
+                        append("Merged: added ${res.vehicles} vehicle(s), ${res.fuel} fuel, ${res.expenses} expense, ${res.reminders} reminder, ${res.maintenance} service, ${res.trips} trip and ${res.documents} document entries")
+                        if (res.skippedDuplicates > 0) append(" (${res.skippedDuplicates} duplicates skipped)")
+                    } else {
+                        append("Restored ${res.vehicles} vehicle(s): ${res.fuel} fuel, ${res.expenses} expense, ${res.reminders} reminder, ${res.maintenance} service, ${res.trips} trip and ${res.documents} document entries")
+                    }
+                    val files = pending.staged.stagedReceiptCount
+                    append(" and ${files - failedReceipts} attached file(s).")
+                    if (failedReceipts > 0) append(" $failedReceipts file(s) could not be copied.")
+                }
                 afterChange()
             }.onFailure { err ->
-                _backupStatus.value = "Restore failed: ${err.message}"
+                withContext(Dispatchers.IO) { BackupManager.discard(appContext) }
+                _backupStatus.value = "Restore failed: ${err.message}. Your existing data was not changed."
             }
         }
     }
@@ -409,6 +482,139 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
             } else {
                 repository.deleteReminder(item.id)
             }
+            afterChange()
+        }
+    }
+
+    // ---------------- Document locker ----------------
+
+    private val _documentMessage = MutableStateFlow<String?>(null)
+    val documentMessage: StateFlow<String?> = _documentMessage.asStateFlow()
+    fun clearDocumentMessage() { _documentMessage.value = null }
+
+    /**
+     * Saves a document. [pickedUri] (if any) is copied into the private locker; [removeFile] drops the
+     * attached file. A file that was replaced or removed is deleted only after the database update succeeded.
+     */
+    fun saveDocument(draft: VehicleDocument, pickedUri: Uri?, removeFile: Boolean) {
+        viewModelScope.launch {
+            val outcome = runCatching {
+                withContext(Dispatchers.IO) {
+                    val imported = pickedUri?.let {
+                        DocumentStore.importUri(appContext, it)
+                            ?: error("That file could not be added. Choose a PDF or an image under 50 MB.")
+                    }
+                    val newPath = when { imported != null -> imported.path; removeFile -> ""; else -> draft.filePath }
+                    val newName = when { imported != null -> imported.displayName; removeFile -> ""; else -> draft.fileName }
+                    val toSave = draft.copy(filePath = newPath, fileName = newName)
+                    try {
+                        if (draft.id == 0L) repository.addDocument(toSave) else repository.updateDocument(toSave)
+                    } catch (e: Exception) {
+                        imported?.let { DocumentStore.delete(appContext, it.path) }
+                        throw e
+                    }
+                    if (draft.filePath.isNotBlank() && newPath != draft.filePath) DocumentStore.delete(appContext, draft.filePath)
+                }
+            }
+            outcome.onFailure { _documentMessage.value = it.message ?: "Could not save the document." }
+            afterChange()
+        }
+    }
+
+    fun deleteDocument(doc: VehicleDocument) {
+        viewModelScope.launch {
+            repository.deleteDocument(doc.id)
+            if (doc.filePath.isNotBlank()) withContext(Dispatchers.IO) { DocumentStore.delete(appContext, doc.filePath) }
+            afterChange()
+        }
+    }
+
+    // ---------------- Trips ----------------
+
+    fun addTrip(trip: Trip) {
+        viewModelScope.launch { repository.addTrip(trip); afterChange() }
+    }
+
+    fun updateTrip(trip: Trip) {
+        viewModelScope.launch { repository.updateTrip(trip); afterChange() }
+    }
+
+    fun deleteTrip(tripId: Long) {
+        viewModelScope.launch { repository.deleteTrip(tripId); afterChange() }
+    }
+
+    fun addTripExpense(tripId: Long, expense: ExpenseLog) {
+        viewModelScope.launch { repository.addTripExpense(tripId, expense); afterChange() }
+    }
+
+    fun linkToTrip(tripId: Long, fuelIds: List<Long>, expenseIds: List<Long>) {
+        viewModelScope.launch { repository.linkToTrip(tripId, fuelIds, expenseIds); afterChange() }
+    }
+
+    fun unlinkFromTrip(type: TripItemType, itemId: Long) {
+        viewModelScope.launch { repository.unlinkFromTrip(type, itemId); afterChange() }
+    }
+
+    // ---------------- Maintenance ----------------
+
+    fun addMaintenanceRecord(categoryId: Long, date: String, odometerKm: Int, cost: Double, notes: String) {
+        viewModelScope.launch {
+            repository.addMaintenanceRecord(
+                MaintenanceRecord(
+                    vehicleId = uiState.value.activeVehicleId, categoryId = categoryId,
+                    date = date, odometerKm = odometerKm, notes = notes
+                ),
+                cost
+            )
+            afterChange()
+        }
+    }
+
+    fun updateMaintenanceRecord(record: MaintenanceRecord, cost: Double) {
+        viewModelScope.launch {
+            repository.updateMaintenanceRecord(record, cost)
+            afterChange()
+        }
+    }
+
+    fun deleteMaintenanceRecord(record: MaintenanceRecord) {
+        viewModelScope.launch {
+            repository.deleteMaintenanceRecord(record)
+            afterChange()
+        }
+    }
+
+    fun addMaintenanceCategory(name: String, intervalKm: Int, intervalMonths: Int) {
+        viewModelScope.launch {
+            repository.addMaintenanceCategory(name, intervalKm, intervalMonths)
+            afterChange()
+        }
+    }
+
+    fun updateMaintenanceCategory(category: MaintenanceCategory) {
+        viewModelScope.launch {
+            repository.updateMaintenanceCategory(category)
+            afterChange()
+        }
+    }
+
+    fun deleteMaintenanceCategory(category: MaintenanceCategory) {
+        viewModelScope.launch {
+            repository.deleteMaintenanceCategory(category)
+            afterChange()
+        }
+    }
+
+    fun setMaintenanceInterval(categoryId: Long, intervalKm: Int, intervalMonths: Int) {
+        viewModelScope.launch {
+            repository.setMaintenanceInterval(categoryId, intervalKm, intervalMonths)
+            afterChange()
+        }
+    }
+
+    fun resetMaintenanceInterval(categoryId: Long) {
+        viewModelScope.launch {
+            repository.resetMaintenanceInterval(categoryId)
             afterChange()
         }
     }

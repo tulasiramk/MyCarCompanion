@@ -45,3 +45,34 @@ fun nextDueAfterDone(item: ReminderItem, doneDate: String, doneOdoKm: Int): Pair
     val newOdo = if (item.repeatEveryKm > 0 && doneOdoKm > 0) doneOdoKm + item.repeatEveryKm else 0
     return newDate to newOdo
 }
+
+/** A reminder that needs attention soon, paired with how urgent it is. */
+data class UpcomingReminder(val item: ReminderItem, val stage: ReminderStage)
+
+/**
+ * Reminders that are overdue or due soon (date within a week, or odometer within 500 km),
+ * most urgent first, then earliest due date. Used by the dashboard "Coming up" card.
+ */
+fun upcomingReminders(
+    reminders: List<ReminderItem>,
+    currentOdoKm: Int,
+    today: LocalDate = LocalDate.now(),
+    limit: Int = 3
+): List<UpcomingReminder> =
+    reminders
+        .map { UpcomingReminder(it, reminderStage(it.dueDate, it.dueOdometerKm, currentOdoKm, today)) }
+        .filter { it.stage != ReminderStage.NONE }
+        .sortedWith(
+            compareByDescending<UpcomingReminder> { it.stage.ordinal }
+                .thenBy { it.item.dueDate.ifBlank { "9999-12-31" } }
+        )
+        .take(limit)
+
+fun reminderStageLabel(stage: ReminderStage): String = when (stage) {
+    ReminderStage.OVERDUE -> "Overdue"
+    ReminderStage.TODAY -> "Due today"
+    ReminderStage.TOMORROW -> "Due tomorrow"
+    ReminderStage.WEEK -> "Due this week"
+    ReminderStage.ODO_SOON -> "Due within 500 km"
+    ReminderStage.NONE -> ""
+}

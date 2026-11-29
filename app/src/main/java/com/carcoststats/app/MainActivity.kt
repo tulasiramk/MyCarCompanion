@@ -15,10 +15,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
@@ -50,9 +53,16 @@ import com.carcoststats.app.ui.screens.DashboardScreen
 import com.carcoststats.app.ui.screens.ExpensesScreen
 import com.carcoststats.app.ui.screens.FirstVehicleOnboardingScreen
 import com.carcoststats.app.ui.screens.FuelScreen
+import com.carcoststats.app.ui.screens.DocumentsScreen
+import com.carcoststats.app.ui.screens.MaintenanceScreen
+import com.carcoststats.app.ui.screens.TripsScreen
 import com.carcoststats.app.ui.screens.RemindersScreen
+import com.carcoststats.app.ui.theme.SegmentedTabs
+import com.carcoststats.app.ui.screens.RestorePreviewDialog
 import com.carcoststats.app.ui.screens.VehicleScreen
 import com.carcoststats.app.ui.theme.CarCostStatsTheme
+import com.carcoststats.app.ui.theme.MaxContentWidth
+import com.carcoststats.app.ui.theme.VehicleSwitcher
 
 enum class AppTab(val label: String, val icon: ImageVector, val iconSelected: ImageVector) {
     DASHBOARD("Stats", Icons.Outlined.Dashboard, Icons.Default.Dashboard),
@@ -91,6 +101,7 @@ class MainActivity : FragmentActivity() {
             val lastBackupMs by vm.lastBackupMs.collectAsState()
             val lastBackupError by vm.lastBackupError.collectAsState()
             val appLockEnabled by vm.appLockEnabled.collectAsState()
+            val pendingRestore by vm.pendingRestore.collectAsState()
 
             val useDarkTheme = when (themeMode) {
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -194,6 +205,16 @@ class MainActivity : FragmentActivity() {
                     )
                 }
 
+                if (!locked) {
+                    pendingRestore?.let { pending ->
+                        RestorePreviewDialog(
+                            pending = pending,
+                            onConfirm = vm::confirmRestore,
+                            onCancel = vm::cancelRestore
+                        )
+                    }
+                }
+
                 val topBarColors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     titleContentColor = MaterialTheme.colorScheme.onBackground
@@ -236,6 +257,15 @@ class MainActivity : FragmentActivity() {
                         topBar = {
                             TopAppBar(
                                 title = { Text("My Car Companion", style = MaterialTheme.typography.titleLarge) },
+                                actions = {
+                                    if (state.vehicles.size > 1) {
+                                        VehicleSwitcher(
+                                            vehicles = state.vehicles,
+                                            activeVehicleId = state.activeVehicleId,
+                                            onSwitch = vm::switchVehicle
+                                        )
+                                    }
+                                },
                                 colors = topBarColors
                             )
                         },
@@ -256,6 +286,9 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                     ) { innerPadding ->
+                        // Centre and cap the content width so tablets / landscape stay readable.
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        Box(modifier = Modifier.fillMaxHeight().widthIn(max = MaxContentWidth)) {
                         when (currentTab) {
                             AppTab.DASHBOARD -> DashboardScreen(
                                 state = state,
@@ -276,26 +309,99 @@ class MainActivity : FragmentActivity() {
                                 onAutoOpenHandled = { autoOpenFuel = false },
                                 modifier = Modifier.padding(innerPadding)
                             )
-                            AppTab.EXPENSES -> ExpensesScreen(
-                                state = state,
-                                dateFormat = dateFormat,
-                                onAddExpense = vm::addExpenseLog,
-                                onUpdateExpense = vm::updateExpenseLog,
-                                onDeleteExpense = vm::deleteExpenseLog,
-                                autoOpenAdd = autoOpenExpense,
-                                onAutoOpenHandled = { autoOpenExpense = false },
-                                modifier = Modifier.padding(innerPadding)
-                            )
-                            AppTab.REMINDERS -> RemindersScreen(
-                                state = state,
-                                dateFormat = dateFormat,
-                                onAddReminder = vm::addReminder,
-                                onUpdateReminder = vm::updateReminder,
-                                onCompleteReminder = vm::completeReminder,
-                                onDeleteReminder = vm::deleteReminder,
-                                modifier = Modifier.padding(innerPadding)
-                            )
-                            AppTab.VEHICLE -> VehicleScreen(
+                            AppTab.EXPENSES -> {
+                                var section by remember { mutableIntStateOf(0) }
+                                Column(modifier = Modifier.padding(innerPadding)) {
+                                    SegmentedTabs(
+                                        titles = listOf("Expenses", "Trips"),
+                                        selectedIndex = section,
+                                        onSelect = { section = it },
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                    )
+                                    if (section == 0) {
+                                        ExpensesScreen(
+                                            state = state,
+                                            dateFormat = dateFormat,
+                                            onAddExpense = vm::addExpenseLog,
+                                            onUpdateExpense = vm::updateExpenseLog,
+                                            onDeleteExpense = vm::deleteExpenseLog,
+                                            autoOpenAdd = autoOpenExpense,
+                                            onAutoOpenHandled = { autoOpenExpense = false },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    } else {
+                                        TripsScreen(
+                                            state = state,
+                                            dateFormat = dateFormat,
+                                            onAddTrip = vm::addTrip,
+                                            onUpdateTrip = vm::updateTrip,
+                                            onDeleteTrip = vm::deleteTrip,
+                                            onAddTripExpense = vm::addTripExpense,
+                                            onLinkItems = vm::linkToTrip,
+                                            onUnlink = vm::unlinkFromTrip,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                            AppTab.REMINDERS -> {
+                                var section by remember { mutableIntStateOf(0) }
+                                Column(modifier = Modifier.padding(innerPadding)) {
+                                    SegmentedTabs(
+                                        titles = listOf("Reminders", "Maintenance"),
+                                        selectedIndex = section,
+                                        onSelect = { section = it },
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                    )
+                                    if (section == 0) {
+                                        RemindersScreen(
+                                            state = state,
+                                            dateFormat = dateFormat,
+                                            onAddReminder = vm::addReminder,
+                                            onUpdateReminder = vm::updateReminder,
+                                            onCompleteReminder = vm::completeReminder,
+                                            onDeleteReminder = vm::deleteReminder,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    } else {
+                                        MaintenanceScreen(
+                                            state = state,
+                                            dateFormat = dateFormat,
+                                            onAddRecord = vm::addMaintenanceRecord,
+                                            onUpdateRecord = vm::updateMaintenanceRecord,
+                                            onDeleteRecord = vm::deleteMaintenanceRecord,
+                                            onAddCategory = vm::addMaintenanceCategory,
+                                            onUpdateCategory = vm::updateMaintenanceCategory,
+                                            onDeleteCategory = vm::deleteMaintenanceCategory,
+                                            onSetInterval = vm::setMaintenanceInterval,
+                                            onResetInterval = vm::resetMaintenanceInterval,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                            AppTab.VEHICLE -> {
+                                var section by remember { mutableIntStateOf(0) }
+                                val documentMessage by vm.documentMessage.collectAsState()
+                                Column(modifier = Modifier.padding(innerPadding)) {
+                                    SegmentedTabs(
+                                        titles = listOf("Vehicle", "Documents"),
+                                        selectedIndex = section,
+                                        onSelect = { section = it },
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                    )
+                                    if (section == 1) {
+                                        DocumentsScreen(
+                                            state = state,
+                                            dateFormat = dateFormat,
+                                            message = documentMessage,
+                                            onMessageShown = vm::clearDocumentMessage,
+                                            onSave = vm::saveDocument,
+                                            onDelete = vm::deleteDocument,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    } else
+                            VehicleScreen(
                                 vehicles = state.vehicles,
                                 activeVehicleId = state.activeVehicleId,
                                 profile = state.carProfile,
@@ -323,8 +429,12 @@ class MainActivity : FragmentActivity() {
                                 onImportCsvUri = vm::importCsvFromUri,
                                 onClearAllLogs = vm::clearAllLogs,
                                 onGetCsvExport = vm::getCsvExportText,
-                                modifier = Modifier.padding(innerPadding)
+                                modifier = Modifier.weight(1f)
                             )
+                                }
+                            }
+                        }
+                        }
                         }
                     }
                 }

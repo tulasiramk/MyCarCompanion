@@ -3,11 +3,70 @@ package com.carcoststats.app.data
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** A service record in a backup; the category is named (not numbered) so it survives a restore. */
+data class MaintenanceBackup(
+    val categoryKey: String,
+    val categoryName: String,
+    val date: String,
+    val odometerKm: Int,
+    val notes: String,
+    /** Position of the linked expense in the vehicle's expense list, or -1. */
+    val expenseIndex: Int = -1
+)
+
+data class IntervalBackup(
+    val categoryKey: String,
+    val categoryName: String,
+    val intervalKm: Int,
+    val intervalMonths: Int
+)
+
+/** A trip in a backup; its entries are referenced by position in the vehicle's fuel / expense lists. */
+data class TripBackup(
+    val name: String,
+    val startDate: String,
+    val endDate: String,
+    val startOdometerKm: Int,
+    val endOdometerKm: Int,
+    val notes: String,
+    val fuelIndexes: List<Int> = emptyList(),
+    val expenseIndexes: List<Int> = emptyList()
+)
+
+data class DocumentBackup(
+    val type: String,
+    val title: String,
+    val number: String,
+    val issueDate: String,
+    val expiryDate: String,
+    val remindDaysBefore: Int,
+    val notes: String,
+    /** "documents/<file>" entry in the zip, or empty. */
+    val filePath: String,
+    val fileName: String
+)
+
+fun VehicleDocument.toBackup() = DocumentBackup(
+    type.name, title, number, issueDate, expiryDate, remindDaysBefore, notes, filePath, fileName
+)
+
+fun DocumentBackup.toDocument(vehicleId: Long) = VehicleDocument(
+    vehicleId = vehicleId,
+    type = runCatching { DocumentType.valueOf(type) }.getOrDefault(DocumentType.OTHER),
+    title = title.ifBlank { "Document" },
+    number = number, issueDate = issueDate, expiryDate = expiryDate,
+    remindDaysBefore = remindDaysBefore, notes = notes, filePath = filePath, fileName = fileName
+)
+
 data class VehicleBackup(
     val carProfile: CarProfile,
     val fuelLogs: List<FuelLog>,
     val expenseLogs: List<ExpenseLog>,
-    val reminders: List<ReminderItem>
+    val reminders: List<ReminderItem>,
+    val maintenanceRecords: List<MaintenanceBackup> = emptyList(),
+    val maintenanceIntervals: List<IntervalBackup> = emptyList(),
+    val trips: List<TripBackup> = emptyList(),
+    val documents: List<DocumentBackup> = emptyList()
 )
 
 /**
@@ -15,20 +74,103 @@ data class VehicleBackup(
  */
 data class BackupPayload(
     val vehicles: List<VehicleBackup>,
-    val isLegacySingle: Boolean = false
+    val isLegacySingle: Boolean = false,
+    /** Categories the user created (built-in ones are identified by key and re-created by the app). */
+    val customCategories: List<MaintenanceCategory> = emptyList(),
+    /** Documents not tied to one vehicle (e.g. driving licence). */
+    val generalDocuments: List<DocumentBackup> = emptyList()
 )
 
 object BackupJsonHelper {
 
-    const val FORMAT_VERSION = 2
+    const val FORMAT_VERSION = 3
 
-    fun vehiclesToJsonString(vehicles: List<VehicleBackup>): String {
+    /**
+     * Format v3 = v2 plus metadata: creation time, app version, record counts and a receipt manifest
+     * (path, size, SHA-256). Older apps ignore the extra keys; this app reads v1, v2 and v3.
+     */
+    fun vehiclesToJsonString(
+        vehicles: List<VehicleBackup>,
+        receipts: List<ReceiptManifestEntry> = emptyList(),
+        createdAt: String = java.time.Instant.now().toString(),
+        appVersion: String = "",
+        customCategories: List<MaintenanceCategory> = emptyList(),
+        generalDocuments: List<DocumentBackup> = emptyList()
+    ): String {
         val arr = JSONArray()
         vehicles.forEach { arr.put(vehicleToJson(it)) }
+        val counts = JSONObject().apply {
+            put("vehicles", vehicles.size)
+            put("fuelLogs", vehicles.sumOf { it.fuelLogs.size })
+            put("expenseLogs", vehicles.sumOf { it.expenseLogs.size })
+            put("reminders", vehicles.sumOf { it.reminders.size })
+            put("maintenanceRecords", vehicles.sumOf { it.maintenanceRecords.size })
+            put("trips", vehicles.sumOf { it.trips.size })
+            put("documents", vehicles.sumOf { it.documents.size } + generalDocuments.size)
+            put("receipts", receipts.size)
+        }
+        val manifest = JSONArray()
+        receipts.forEach {
+            manifest.put(JSONObject().apply {
+                put("path", it.path)
+                put("size", it.size)
+                put("sha256", it.sha256)
+            })
+        }
         return JSONObject().apply {
             put("version", FORMAT_VERSION)
+            put("createdAt", createdAt)
+            put("appVersion", appVersion)
+            put("counts", counts)
+            put("receipts", manifest)
             put("vehicles", arr)
+            put("generalDocuments", documentsToJson(generalDocuments))
+            put("maintenanceCategories", JSONArray().also { a ->
+                customCategories.forEach {
+                    a.put(JSONObject().apply {
+                        put("name", it.name)
+                        put("defaultIntervalKm", it.defaultIntervalKm)
+                        put("defaultIntervalMonths", it.defaultIntervalMonths)
+                    })
+                }
+            })
         }.toString(2)
+    }
+
+    private fun documentsToJson(docs: List<DocumentBackup>): JSONArray = JSONArray().also { a ->
+        docs.forEach { d ->
+            a.put(JSONObject().apply {
+                put("type", d.type)
+                put("title", d.title)
+                put("number", d.number)
+                put("issueDate", d.issueDate)
+                put("expiryDate", d.expiryDate)
+                put("remindDaysBefore", d.remindDaysBefore)
+                put("notes", d.notes)
+                put("filePath", d.filePath)
+                put("fileName", d.fileName)
+            })
+        }
+    }
+
+    private fun parseDocuments(arr: JSONArray?): List<DocumentBackup> {
+        if (arr == null) return emptyList()
+        val list = mutableListOf<DocumentBackup>()
+        for (i in 0 until arr.length()) {
+            val d = arr.optJSONObject(i) ?: continue
+            list += DocumentBackup(
+                type = d.optString("type", "OTHER"),
+                title = d.optString("title", ""),
+                number = d.optString("number", ""),
+                issueDate = d.optString("issueDate", ""),
+                expiryDate = d.optString("expiryDate", ""),
+                remindDaysBefore = d.optInt("remindDaysBefore", 30),
+                notes = d.optString("notes", ""),
+                filePath = d.optString("filePath", ""),
+                fileName = d.optString("fileName", "")
+            )
+        }
+        return list
     }
 
     private fun vehicleToJson(v: VehicleBackup): JSONObject {
@@ -108,16 +250,114 @@ object BackupJsonHelper {
             put("fuelLogs", fuelArr)
             put("expenseLogs", expArr)
             put("reminders", remArr)
+            put("maintenanceRecords", JSONArray().also { a ->
+                v.maintenanceRecords.forEach { m ->
+                    a.put(JSONObject().apply {
+                        put("categoryKey", m.categoryKey)
+                        put("categoryName", m.categoryName)
+                        put("date", m.date)
+                        put("odometerKm", m.odometerKm)
+                        put("notes", m.notes)
+                        put("expenseIndex", m.expenseIndex)
+                    })
+                }
+            })
+            put("documents", documentsToJson(v.documents))
+            put("trips", JSONArray().also { a ->
+                v.trips.forEach { t ->
+                    a.put(JSONObject().apply {
+                        put("name", t.name)
+                        put("startDate", t.startDate)
+                        put("endDate", t.endDate)
+                        put("startOdometerKm", t.startOdometerKm)
+                        put("endOdometerKm", t.endOdometerKm)
+                        put("notes", t.notes)
+                        put("fuelIndexes", JSONArray(t.fuelIndexes))
+                        put("expenseIndexes", JSONArray(t.expenseIndexes))
+                    })
+                }
+            })
+            put("maintenanceIntervals", JSONArray().also { a ->
+                v.maintenanceIntervals.forEach { i ->
+                    a.put(JSONObject().apply {
+                        put("categoryKey", i.categoryKey)
+                        put("categoryName", i.categoryName)
+                        put("intervalKm", i.intervalKm)
+                        put("intervalMonths", i.intervalMonths)
+                    })
+                }
+            })
         }
     }
 
-    fun jsonStringToBackupPayload(jsonText: String): BackupPayload {
-        val obj = JSONObject(jsonText)
+    /** Reads any supported format (legacy single car, v2, v3). Throws [BackupException] with a user-readable message. */
+    fun parseBackup(jsonText: String): ParsedBackup {
+        val obj = try {
+            JSONObject(jsonText)
+        } catch (e: org.json.JSONException) {
+            throw BackupException("This file is not a valid My Car Companion backup.", e)
+        }
+        val version = obj.optInt("version", 1)
+        if (version > FORMAT_VERSION) {
+            throw BackupException(
+                "This backup was made by a newer version of the app (format v$version). " +
+                    "Update My Car Companion and try again."
+            )
+        }
+        val payload = try {
+            parsePayload(obj)
+        } catch (e: org.json.JSONException) {
+            throw BackupException("The backup is damaged or incomplete.", e)
+        }
+
+        val declared = mutableMapOf<String, Int>()
+        obj.optJSONObject("counts")?.let { c ->
+            c.keys().forEach { k -> if (c.has(k)) declared[k] = c.optInt(k, -1) }
+        }
+        val manifest = mutableListOf<ReceiptManifestEntry>()
+        if (version >= 3) {
+            val arr = obj.optJSONArray("receipts")
+            if (arr != null) for (i in 0 until arr.length()) {
+                val e = arr.optJSONObject(i) ?: continue
+                manifest += ReceiptManifestEntry(
+                    path = e.optString("path", ""),
+                    size = e.optLong("size", -1L),
+                    sha256 = e.optString("sha256", "")
+                )
+            }
+        }
+        return ParsedBackup(
+            payload,
+            BackupMeta(
+                formatVersion = version,
+                createdAt = obj.optString("createdAt", ""),
+                appVersion = obj.optString("appVersion", ""),
+                declaredCounts = if (version >= 3) declared else emptyMap(),
+                receipts = manifest
+            )
+        )
+    }
+
+    fun jsonStringToBackupPayload(jsonText: String): BackupPayload = parseBackup(jsonText).payload
+
+    private fun parsePayload(obj: JSONObject): BackupPayload {
         val vehiclesArr = obj.optJSONArray("vehicles")
         if (vehiclesArr != null && vehiclesArr.length() > 0) {
             val list = mutableListOf<VehicleBackup>()
             for (i in 0 until vehiclesArr.length()) list.add(parseVehicle(vehiclesArr.getJSONObject(i)))
-            return BackupPayload(list, isLegacySingle = false)
+            val custom = mutableListOf<MaintenanceCategory>()
+            obj.optJSONArray("maintenanceCategories")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val c = a.optJSONObject(i) ?: continue
+                    val name = c.optString("name", "").trim()
+                    if (name.isNotEmpty()) custom += MaintenanceCategory(
+                        name = name,
+                        defaultIntervalKm = c.optInt("defaultIntervalKm", 0),
+                        defaultIntervalMonths = c.optInt("defaultIntervalMonths", 0)
+                    )
+                }
+            }
+            return BackupPayload(list, isLegacySingle = false, customCategories = custom, generalDocuments = parseDocuments(obj.optJSONArray("generalDocuments")))
         }
         // Older single-car format: carProfile / fuelLogs / expenseLogs / reminders at the top level
         return BackupPayload(listOf(parseVehicle(obj)), isLegacySingle = true)
@@ -209,6 +449,50 @@ object BackupJsonHelper {
                 )
             )
         }
-        return VehicleBackup(profile, fuels, expenses, reminders)
+        val maintenance = mutableListOf<MaintenanceBackup>()
+        obj.optJSONArray("maintenanceRecords")?.let { a ->
+            for (i in 0 until a.length()) {
+                val m = a.optJSONObject(i) ?: continue
+                maintenance += MaintenanceBackup(
+                    categoryKey = m.optString("categoryKey", ""),
+                    categoryName = m.optString("categoryName", ""),
+                    date = m.optString("date", ""),
+                    odometerKm = m.optInt("odometerKm", 0),
+                    notes = m.optString("notes", ""),
+                    expenseIndex = m.optInt("expenseIndex", -1)
+                )
+            }
+        }
+        val intervals = mutableListOf<IntervalBackup>()
+        obj.optJSONArray("maintenanceIntervals")?.let { a ->
+            for (i in 0 until a.length()) {
+                val m = a.optJSONObject(i) ?: continue
+                intervals += IntervalBackup(
+                    categoryKey = m.optString("categoryKey", ""),
+                    categoryName = m.optString("categoryName", ""),
+                    intervalKm = m.optInt("intervalKm", 0),
+                    intervalMonths = m.optInt("intervalMonths", 0)
+                )
+            }
+        }
+        val trips = mutableListOf<TripBackup>()
+        obj.optJSONArray("trips")?.let { a ->
+            fun ints(arr: JSONArray?): List<Int> =
+                if (arr == null) emptyList() else (0 until arr.length()).map { arr.optInt(it, -1) }
+            for (i in 0 until a.length()) {
+                val t = a.optJSONObject(i) ?: continue
+                trips += TripBackup(
+                    name = t.optString("name", "Trip"),
+                    startDate = t.optString("startDate", ""),
+                    endDate = t.optString("endDate", ""),
+                    startOdometerKm = t.optInt("startOdometerKm", 0),
+                    endOdometerKm = t.optInt("endOdometerKm", 0),
+                    notes = t.optString("notes", ""),
+                    fuelIndexes = ints(t.optJSONArray("fuelIndexes")),
+                    expenseIndexes = ints(t.optJSONArray("expenseIndexes"))
+                )
+            }
+        }
+        return VehicleBackup(profile, fuels, expenses, reminders, maintenance, intervals, trips, parseDocuments(obj.optJSONArray("documents")))
     }
 }

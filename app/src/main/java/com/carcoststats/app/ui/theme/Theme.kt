@@ -36,6 +36,8 @@ object CategoryColors {
     val Toll = Color(0xFFF59E0B)
     val Parking = Color(0xFF84CC16)
     val Fines = Color(0xFFDB2777)
+    val Food = Color(0xFFF97316)
+    val Accommodation = Color(0xFF0EA5E9)
     val Other = Color(0xFF94A3B8)
     val EmiInterest = Color(0xFF64748B)
 
@@ -49,6 +51,8 @@ object CategoryColors {
         ExpenseCategory.TOLL -> Toll
         ExpenseCategory.PARKING -> Parking
         ExpenseCategory.FINES -> Fines
+        ExpenseCategory.FOOD -> Food
+        ExpenseCategory.ACCOMMODATION -> Accommodation
         ExpenseCategory.OTHER -> Other
     }
 }

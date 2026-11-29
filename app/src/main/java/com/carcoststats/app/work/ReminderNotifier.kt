@@ -10,7 +10,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.carcoststats.app.MainActivity
 import com.carcoststats.app.data.CarCostDatabaseHelper
+import com.carcoststats.app.data.DocumentType
 import com.carcoststats.app.data.ReminderStage
+import com.carcoststats.app.data.buildMaintenanceStatuses
 import com.carcoststats.app.data.reminderStage
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -34,7 +36,19 @@ object ReminderNotifier {
         val db = CarCostDatabaseHelper(context.applicationContext)
         val today = LocalDate.now()
         try {
-            db.getAllVehicles().forEach { v ->
+            val categories = db.getMaintenanceCategories()
+            val vehicles = db.getAllVehicles()
+            // Document expiry: each document once; general ones are reported under the first vehicle's name
+            db.getAllDocuments().filter { it.expiryDate.isNotBlank() }.forEach { d ->
+                val owner = vehicles.firstOrNull { it.id == d.vehicleId }
+                // Insurance already has its own renewal reminder when the dates match
+                if (d.type == DocumentType.INSURANCE && owner != null && owner.insuranceNextDueDate == d.expiryDate) return@forEach
+                evaluate(
+                    context, notified, "doc:${d.id}", owner?.name ?: "Documents", "${d.title} expires",
+                    d.expiryDate, 0, 0, today, windowDays = d.remindDaysBefore, expiry = true
+                )
+            }
+            vehicles.forEach { v ->
                 val fuel = db.getFuelLogsForVehicle(v.id)
                 val exp = db.getExpenseLogsForVehicle(v.id)
                 val odo = maxOf(
@@ -45,6 +59,17 @@ object ReminderNotifier {
                 db.getRemindersForVehicle(v.id).forEach { r ->
                     evaluate(context, notified, "rem:${r.id}", v.name, r.title, r.dueDate, r.dueOdometerKm, odo, today)
                 }
+                // Maintenance due dates / odometer targets (only categories with a service logged)
+                val records = db.getMaintenanceRecords(v.id)
+                val maintOdo = maxOf(odo, records.maxOfOrNull { it.odometerKm } ?: 0)
+                buildMaintenanceStatuses(categories, db.getMaintenanceIntervals(v.id), records, maintOdo, null, today)
+                    .filter { it.isTracked && it.hasSchedule && it.stage != ReminderStage.NONE }
+                    .forEach { st ->
+                        evaluate(
+                            context, notified, "mnt:${v.id}:${st.category.id}", v.name,
+                            "${st.category.name} due", st.dueDate, st.dueOdometerKm, maintOdo, today
+                        )
+                    }
                 if (v.insuranceNextDueDate.isNotBlank()) {
                     evaluate(context, notified, "ins:${v.id}", v.name, "Insurance renewal", v.insuranceNextDueDate, 0, odo, today)
                 }
@@ -63,9 +88,16 @@ object ReminderNotifier {
         dueDate: String,
         dueOdo: Int,
         currentOdo: Int,
-        today: LocalDate
+        today: LocalDate,
+        windowDays: Int = 7,
+        expiry: Boolean = false
     ) {
-        val stage = reminderStage(dueDate, dueOdo, currentOdo, today)
+        var stage = reminderStage(dueDate, dueOdo, currentOdo, today)
+        if (stage == ReminderStage.NONE && windowDays > 7 && dueDate.isNotBlank()) {
+            // Documents can ask for an earlier heads-up than the usual 7 days
+            val left = runCatching { ChronoUnit.DAYS.between(today, LocalDate.parse(dueDate)) }.getOrNull()
+            if (left != null && left in 0..windowDays.toLong()) stage = ReminderStage.WEEK
+        }
         if (stage == ReminderStage.NONE) return
 
         // Overdue items are repeated weekly; every other stage fires once per due date/odometer.
@@ -78,10 +110,10 @@ object ReminderNotifier {
             if (dueDate.isBlank()) null else ChronoUnit.DAYS.between(today, LocalDate.parse(dueDate))
         }.getOrNull()
         val body = when (stage) {
-            ReminderStage.OVERDUE -> "Overdue - please schedule it."
-            ReminderStage.TODAY -> "Due today."
-            ReminderStage.TOMORROW -> "Due tomorrow."
-            ReminderStage.WEEK -> "Due in ${daysLeft ?: 7} days."
+            ReminderStage.OVERDUE -> if (expiry) "Expired - please renew it." else "Overdue - please schedule it."
+            ReminderStage.TODAY -> if (expiry) "Expires today." else "Due today."
+            ReminderStage.TOMORROW -> if (expiry) "Expires tomorrow." else "Due tomorrow."
+            ReminderStage.WEEK -> if (expiry) "Expires in ${daysLeft ?: windowDays} days." else "Due in ${daysLeft ?: 7} days."
             ReminderStage.ODO_SOON -> "Due within 500 km."
             ReminderStage.NONE -> return
         }

@@ -146,6 +146,7 @@ fun FuelScreen(
 
     if (showAddDialog) {
         AddEditFuelDialog(
+            currencySymbol = cur,
             existing = null,
             dateFormat = dateFormat,
             lastOdometer = state.stats.currentOdometerKm,
@@ -161,6 +162,7 @@ fun FuelScreen(
 
     editingLog?.let { logToEdit ->
         AddEditFuelDialog(
+            currencySymbol = cur,
             existing = logToEdit,
             dateFormat = dateFormat,
             lastOdometer = state.stats.currentOdometerKm,
@@ -321,6 +323,7 @@ private fun FuelLogCard(
 @Composable
 private fun AddEditFuelDialog(
     existing: FuelLog?,
+    currencySymbol: String,
     dateFormat: DateFormatOption,
     lastOdometer: Int,
     allLogs: List<FuelLog>,
@@ -420,6 +423,21 @@ private fun AddEditFuelDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 ReceiptField(value = receiptUri, onValueChange = { receiptUri = it })
+                ReceiptScanPanel(
+                    receiptPath = receiptUri, dateFormat = dateFormat, currencySymbol = currencySymbol,
+                    onUseMerchant = { station = it },
+                    onUseDate = { date = it },
+                    onUseAmount = { a ->
+                        costText = String.format(java.util.Locale.US, "%.2f", a)
+                        val l = litersText.toDoubleOrNull()
+                        if (l != null && l > 0) pricePerLText = String.format(java.util.Locale.US, "%.2f", a / l)
+                    },
+                    onUseLiters = { l ->
+                        litersText = String.format(java.util.Locale.US, "%.2f", l)
+                        val c = costText.toDoubleOrNull()
+                        if (c != null && c > 0 && l > 0) pricePerLText = String.format(java.util.Locale.US, "%.2f", c / l)
+                    }
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = isFullTank, onCheckedChange = { isFullTank = it })
                     Text("Full tank (for tank-to-tank km/L)")

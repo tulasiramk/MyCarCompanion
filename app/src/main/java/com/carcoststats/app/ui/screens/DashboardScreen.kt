@@ -69,6 +69,13 @@ import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.DateRange
 import com.carcoststats.app.data.ExpenseCategory
 import com.carcoststats.app.data.MonthlyCostSummary
+import com.carcoststats.app.data.ReminderStage
+import com.carcoststats.app.data.fillsWithoutOdometer
+import com.carcoststats.app.data.fuelCostPerKm
+import com.carcoststats.app.data.monthlyFuelSpend
+import com.carcoststats.app.data.priceTrend
+import com.carcoststats.app.data.reminderStageLabel
+import com.carcoststats.app.data.upcomingReminders
 import com.carcoststats.app.data.inDateRange
 import com.carcoststats.app.ui.theme.AmberAccent
 import com.carcoststats.app.ui.theme.CoralRepair
@@ -214,6 +221,46 @@ fun DashboardScreen(
             }
         }
 
+        // Coming up: overdue / soon-due reminders at a glance
+        val upcoming = upcomingReminders(state.reminders, stats.currentOdometerKm)
+        if (upcoming.isNotEmpty()) {
+            item {
+                FlatCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Coming up", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        upcoming.forEach { u ->
+                            val urgent = u.stage == ReminderStage.OVERDUE || u.stage == ReminderStage.TODAY
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(u.item.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                    val detail = buildString {
+                                        if (u.item.dueDate.isNotBlank()) append(formatDate(u.item.dueDate, dateFormat))
+                                        if (u.item.dueOdometerKm > 0) {
+                                            if (isNotEmpty()) append(" \u2022 ")
+                                            append(formatKm(u.item.dueOdometerKm))
+                                        }
+                                    }
+                                    if (detail.isNotBlank()) {
+                                        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Text(
+                                    reminderStageLabel(u.stage),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (urgent) CoralRepair else AmberAccent
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Segmented tabs
         item {
             SegmentedTabs(titles = TAB_TITLES, selectedIndex = tab, onSelect = { tab = it })
@@ -251,6 +298,37 @@ fun DashboardScreen(
                         StatTile("Latest tank", stats.latestFuelEconomyKmPerL?.let { String.format("%.1f km/L", it) } ?: "--", bg, fg, Modifier.weight(1f))
                         StatTile("Avg price/L", if (stats.avgPricePerLiter > 0) formatCurrencyDecimal(stats.avgPricePerLiter, cur) else "--", bg, fg, Modifier.weight(1f))
                     }
+                }
+                run {
+                    val rawFuel = state.fuelLogs.map { it.log }
+                    val costPerKm = fuelCostPerKm(rawFuel)
+                    val monthly = monthlyFuelSpend(rawFuel).takeLast(12)
+                    val prices = priceTrend(rawFuel).takeLast(30)
+                    val missingOdo = fillsWithoutOdometer(rawFuel)
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val bg = MaterialTheme.colorScheme.surfaceVariant
+                            val fg = MaterialTheme.colorScheme.onSurfaceVariant
+                            StatTile("Cost / km", costPerKm?.let { formatCurrencyDecimal(it, cur) } ?: "--", bg, fg, Modifier.weight(1f))
+                            StatTile(
+                                "Avg / month",
+                                if (monthly.isNotEmpty()) formatCurrency(monthly.map { it.cost }.average(), cur) else "--",
+                                bg, fg, Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    if (missingOdo > 0) {
+                        item {
+                            Text(
+                                "$missingOdo fill-up(s) have no odometer reading and are left out of mileage and cost per km.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
+                    }
+                    if (monthly.size >= 2) item { MonthlyFuelChart(monthly, cur) }
+                    if (prices.size >= 2) item { FuelPriceChart(prices, cur, dateFormat) }
+                    if (state.vehicleFuelSummaries.size > 1) item { VehicleFuelComparison(state.vehicleFuelSummaries, cur) }
                 }
                 if (points.size >= 2) {
                     item { EconomyChart(points, dateFormat) }

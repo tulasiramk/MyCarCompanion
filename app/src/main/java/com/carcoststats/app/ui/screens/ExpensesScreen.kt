@@ -167,6 +167,7 @@ fun ExpensesScreen(
 
     if (showAddDialog) {
         AddEditExpenseDialog(
+            currencySymbol = cur,
             existing = null,
             dateFormat = dateFormat,
             lastOdometer = state.stats.currentOdometerKm,
@@ -181,6 +182,7 @@ fun ExpensesScreen(
 
     editingExpense?.let { expToEdit ->
         AddEditExpenseDialog(
+            currencySymbol = cur,
             existing = expToEdit,
             dateFormat = dateFormat,
             lastOdometer = state.stats.currentOdometerKm,
@@ -309,6 +311,7 @@ private fun ExpenseLogCard(
 @Composable
 private fun AddEditExpenseDialog(
     existing: ExpenseLog?,
+    currencySymbol: String,
     dateFormat: DateFormatOption,
     lastOdometer: Int,
     initialCategory: ExpenseCategory,
@@ -388,6 +391,12 @@ private fun AddEditExpenseDialog(
                     )
                 }
                 ReceiptField(value = receiptUri, onValueChange = { receiptUri = it })
+                ReceiptScanPanel(
+                    receiptPath = receiptUri, dateFormat = dateFormat, currencySymbol = currencySymbol,
+                    onUseMerchant = { vendor = it },
+                    onUseDate = { date = it },
+                    onUseAmount = { costText = String.format(java.util.Locale.US, "%.2f", it) }
+                )
                 errorMsg?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }

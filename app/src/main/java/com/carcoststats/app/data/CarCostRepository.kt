@@ -14,8 +14,23 @@ data class CarCostDataState(
     val fuelLogs: List<FuelLogWithEconomy> = emptyList(),
     val expenseLogs: List<ExpenseLog> = emptyList(),
     val reminders: List<ReminderItem> = emptyList(),
-    val stats: DashboardStats = DashboardStats()
-)
+    val stats: DashboardStats = DashboardStats(),
+    val maintenanceCategories: List<MaintenanceCategory> = emptyList(),
+    val maintenanceIntervals: List<MaintenanceInterval> = emptyList(),
+    val maintenanceRecords: List<MaintenanceRecord> = emptyList(),
+    /** Average km driven per day for the active vehicle (null until there is enough data). */
+    val kmPerDay: Double? = null,
+    val trips: List<Trip> = emptyList(),
+    val tripLinks: List<TripLink> = emptyList(),
+    /** This vehicle's documents plus the general ones (e.g. driving licence). */
+    val documents: List<VehicleDocument> = emptyList(),
+    /** Fuel figures for every vehicle, filled only when there is more than one vehicle. */
+    val vehicleFuelSummaries: List<VehicleFuelSummary> = emptyList()
+) {
+    /** Highest odometer seen anywhere for the active vehicle, including service records. */
+    val odometerKm: Int
+        get() = maxOf(stats.currentOdometerKm, maintenanceRecords.maxOfOrNull { it.odometerKm } ?: 0)
+}
 
 class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
 
@@ -41,6 +56,13 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
 
         val fuelWithEconomy = computeFuelEconomy(rawFuel)
         val stats = computeStats(active, fuelWithEconomy, expenses)
+        val maintRecords = dbHelper.getMaintenanceRecords(active.id)
+        val readings = rawFuel.map { it.date to it.odometerKm } +
+            expenses.map { it.date to it.odometerKm } +
+            maintRecords.map { it.date to it.odometerKm }
+        val fuelSummaries = if (vehicles.size > 1) {
+            vehicles.map { v -> vehicleFuelSummary(v.id, v.name, dbHelper.getFuelLogsForVehicle(v.id)) }
+        } else emptyList()
 
         _state.value = CarCostDataState(
             hasVehicles = true,
@@ -50,7 +72,15 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
             fuelLogs = fuelWithEconomy,
             expenseLogs = expenses,
             reminders = reminders,
-            stats = stats
+            stats = stats,
+            maintenanceCategories = dbHelper.getMaintenanceCategories(),
+            maintenanceIntervals = dbHelper.getMaintenanceIntervals(active.id),
+            maintenanceRecords = maintRecords,
+            kmPerDay = averageKmPerDay(readings),
+            trips = dbHelper.getTrips(active.id),
+            tripLinks = dbHelper.getTripLinks(active.id),
+            documents = dbHelper.getDocuments(active.id) + dbHelper.getDocuments(0L),
+            vehicleFuelSummaries = fuelSummaries
         )
     }
 
@@ -114,44 +144,410 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         refresh(currentVehicleId)
     }
 
+    // ---------------- Maintenance ----------------
+
+    private fun expenseFor(record: MaintenanceRecord, cat: MaintenanceCategory?, cost: Double, base: ExpenseLog? = null) =
+        (base ?: ExpenseLog(vehicleId = record.vehicleId, date = record.date, odometerKm = record.odometerKm,
+            category = ExpenseCategory.MAINTENANCE, title = "", cost = cost)).copy(
+            vehicleId = record.vehicleId,
+            date = record.date,
+            odometerKm = record.odometerKm,
+            category = maintenanceExpenseCategory(cat?.key.orEmpty()),
+            title = cat?.name ?: "Maintenance",
+            cost = cost
+        )
+
+    /** Saves a service record; a cost above zero is also filed as an expense so totals stay correct. */
+    suspend fun addMaintenanceRecord(record: MaintenanceRecord, cost: Double) {
+        withContext(Dispatchers.IO) {
+            dbHelper.runInTransaction {
+                val cat = dbHelper.getMaintenanceCategories().firstOrNull { it.id == record.categoryId }
+                val expenseId = if (cost > 0.0) dbHelper.insertExpenseLog(expenseFor(record, cat, cost).copy(notes = record.notes)) else 0L
+                dbHelper.insertMaintenanceRecord(record.copy(expenseId = expenseId))
+            }
+        }
+        refresh()
+    }
+
+    suspend fun updateMaintenanceRecord(record: MaintenanceRecord, cost: Double) {
+        withContext(Dispatchers.IO) {
+            dbHelper.runInTransaction {
+                val cat = dbHelper.getMaintenanceCategories().firstOrNull { it.id == record.categoryId }
+                val linked = dbHelper.getExpenseLogById(record.expenseId)
+                var expenseId = record.expenseId
+                if (cost > 0.0 && linked != null) {
+                    dbHelper.updateExpenseLog(expenseFor(record, cat, cost, linked))
+                } else if (cost > 0.0) {
+                    expenseId = dbHelper.insertExpenseLog(expenseFor(record, cat, cost).copy(notes = record.notes))
+                } else if (linked != null) {
+                    // Cost cleared: the linked expense goes too, so the totals do not double count
+                    dbHelper.deleteExpenseLog(linked.id)
+                    expenseId = 0L
+                } else {
+                    expenseId = 0L
+                }
+                dbHelper.updateMaintenanceRecord(record.copy(expenseId = expenseId))
+            }
+        }
+        refresh()
+    }
+
+    /** Deletes a record together with its linked expense (if it still exists). */
+    suspend fun deleteMaintenanceRecord(record: MaintenanceRecord) {
+        withContext(Dispatchers.IO) {
+            dbHelper.runInTransaction {
+                if (record.expenseId > 0) dbHelper.deleteExpenseLog(record.expenseId)
+                dbHelper.deleteMaintenanceRecord(record.id)
+            }
+        }
+        refresh()
+    }
+
+    suspend fun addMaintenanceCategory(name: String, intervalKm: Int, intervalMonths: Int) {
+        withContext(Dispatchers.IO) {
+            dbHelper.insertMaintenanceCategory(MaintenanceCategory(name = name.trim(), defaultIntervalKm = intervalKm, defaultIntervalMonths = intervalMonths))
+        }
+        refresh()
+    }
+
+    suspend fun updateMaintenanceCategory(category: MaintenanceCategory) {
+        withContext(Dispatchers.IO) { dbHelper.updateMaintenanceCategory(category) }
+        refresh()
+    }
+
+    /** Only custom categories with no history can be removed. Returns false when it was kept. */
+    suspend fun deleteMaintenanceCategory(category: MaintenanceCategory): Boolean {
+        val removed = withContext(Dispatchers.IO) {
+            if (category.isBuiltIn || dbHelper.countMaintenanceRecordsForCategory(category.id) > 0) false
+            else { dbHelper.deleteMaintenanceCategory(category.id); true }
+        }
+        refresh()
+        return removed
+    }
+
+    suspend fun setMaintenanceInterval(categoryId: Long, intervalKm: Int, intervalMonths: Int) {
+        withContext(Dispatchers.IO) {
+            dbHelper.setMaintenanceInterval(MaintenanceInterval(currentVehicleId, categoryId, intervalKm, intervalMonths))
+        }
+        refresh()
+    }
+
+    suspend fun resetMaintenanceInterval(categoryId: Long) {
+        withContext(Dispatchers.IO) { dbHelper.clearMaintenanceInterval(currentVehicleId, categoryId) }
+        refresh()
+    }
+
+    // ---------------- Trips ----------------
+
+    suspend fun addTrip(trip: Trip) {
+        withContext(Dispatchers.IO) { dbHelper.insertTrip(trip.copy(vehicleId = currentVehicleId)) }
+        refresh()
+    }
+
+    suspend fun updateTrip(trip: Trip) {
+        withContext(Dispatchers.IO) { dbHelper.updateTrip(trip) }
+        refresh()
+    }
+
+    /** Deletes the trip only; its fuel and expense entries stay in the vehicle's records. */
+    suspend fun deleteTrip(tripId: Long) {
+        withContext(Dispatchers.IO) { dbHelper.deleteTrip(tripId) }
+        refresh()
+    }
+
+    /** Creates an expense and attaches it to the trip in one transaction. */
+    suspend fun addTripExpense(tripId: Long, expense: ExpenseLog) {
+        withContext(Dispatchers.IO) {
+            dbHelper.runInTransaction {
+                val id = dbHelper.insertExpenseLog(expense.copy(vehicleId = currentVehicleId))
+                dbHelper.linkTripItem(tripId, TripItemType.EXPENSE, id)
+            }
+        }
+        refresh()
+    }
+
+    suspend fun linkToTrip(tripId: Long, fuelIds: List<Long>, expenseIds: List<Long>) {
+        withContext(Dispatchers.IO) {
+            dbHelper.runInTransaction {
+                fuelIds.forEach { dbHelper.linkTripItem(tripId, TripItemType.FUEL, it) }
+                expenseIds.forEach { dbHelper.linkTripItem(tripId, TripItemType.EXPENSE, it) }
+            }
+        }
+        refresh()
+    }
+
+    suspend fun unlinkFromTrip(type: TripItemType, itemId: Long) {
+        withContext(Dispatchers.IO) { dbHelper.unlinkTripItem(type, itemId) }
+        refresh()
+    }
+
+    // ---------------- Document locker ----------------
+
+    suspend fun addDocument(doc: VehicleDocument) {
+        withContext(Dispatchers.IO) { dbHelper.insertDocument(doc) }
+        refresh()
+    }
+
+    suspend fun updateDocument(doc: VehicleDocument) {
+        withContext(Dispatchers.IO) { dbHelper.updateDocument(doc) }
+        refresh()
+    }
+
+    suspend fun deleteDocument(id: Long) {
+        withContext(Dispatchers.IO) { dbHelper.deleteDocument(id) }
+        refresh()
+    }
+
+    suspend fun allDocumentPaths(): Set<String> = withContext(Dispatchers.IO) {
+        dbHelper.getAllDocuments().map { it.filePath }.filter { it.isNotBlank() }.toSet()
+    }
+
     suspend fun clearAllLogs() {
         withContext(Dispatchers.IO) { dbHelper.clearLogsForVehicle(currentVehicleId) }
         refresh(currentVehicleId)
     }
 
-    suspend fun restoreBackup(payload: BackupPayload) {
+    /**
+     * Applies a validated backup inside one database transaction: if anything fails the transaction
+     * rolls back and the existing data is untouched. [RestoreMode.REPLACE] swaps everything for the
+     * backup contents; [RestoreMode.MERGE] adds only what is not already in the app.
+     */
+    suspend fun restoreBackup(payload: BackupPayload, mode: RestoreMode = RestoreMode.REPLACE): RestoreResult {
+        var newCurrent = currentVehicleId
+        var result = RestoreResult(0, 0, 0, 0, 0)
         withContext(Dispatchers.IO) {
             dbHelper.runInTransaction {
-                if (payload.isLegacySingle) {
-                    // Old single-car file: restore into the active car (or create it)
-                    val v = payload.vehicles.first()
-                    if (currentVehicleId == 0L) {
-                        currentVehicleId = dbHelper.insertNewVehicle(v.carProfile)
-                    } else {
-                        dbHelper.clearLogsForVehicle(currentVehicleId)
-                        dbHelper.saveCarProfile(v.carProfile.copy(id = currentVehicleId))
-                    }
-                    insertVehicleLogs(v, currentVehicleId)
-                } else {
-                    // Full backup: replaces everything with the vehicles in the file
-                    dbHelper.wipeAll()
-                    var firstId = 0L
-                    payload.vehicles.forEachIndexed { index, v ->
-                        val newId = dbHelper.insertNewVehicle(v.carProfile)
-                        if (index == 0) firstId = newId
-                        insertVehicleLogs(v, newId)
-                    }
-                    currentVehicleId = firstId
-                }
+                val (current, res) = if (mode == RestoreMode.MERGE) mergeBackup(payload) else replaceBackup(payload)
+                newCurrent = current
+                result = res
             }
         }
+        // Only touch in-memory state after the transaction has committed
+        currentVehicleId = newCurrent
         refresh(currentVehicleId)
+        return result
     }
 
-    private fun insertVehicleLogs(v: VehicleBackup, vehicleId: Long) {
-        v.fuelLogs.forEach { dbHelper.insertFuelLog(it.copy(vehicleId = vehicleId)) }
-        v.expenseLogs.forEach { dbHelper.insertExpenseLog(it.copy(vehicleId = vehicleId)) }
+    private fun replaceBackup(payload: BackupPayload): Pair<Long, RestoreResult> {
+        var current = currentVehicleId
+        val categories = ensureCustomCategories(payload)
+        if (payload.isLegacySingle) {
+            // Old single-car file: restore into the active car (or create it)
+            val v = payload.vehicles.first()
+            if (current == 0L) {
+                current = dbHelper.insertNewVehicle(v.carProfile)
+            } else {
+                dbHelper.clearLogsForVehicle(current)
+                dbHelper.saveCarProfile(v.carProfile.copy(id = current))
+            }
+            insertVehicleLogs(v, current, categories)
+        } else {
+            // Full backup: replaces everything with the vehicles in the file
+            dbHelper.wipeAll()
+            val freshCategories = ensureCustomCategories(payload)
+            var firstId = 0L
+            payload.vehicles.forEachIndexed { index, v ->
+                val newId = dbHelper.insertNewVehicle(v.carProfile)
+                if (index == 0) firstId = newId
+                insertVehicleLogs(v, newId, freshCategories)
+            }
+            current = firstId
+            payload.generalDocuments.forEach { dbHelper.insertDocument(it.toDocument(0L)) }
+        }
+        return current to RestoreResult(
+            vehicles = payload.vehicles.size,
+            fuel = payload.vehicles.sumOf { it.fuelLogs.size },
+            expenses = payload.vehicles.sumOf { it.expenseLogs.size },
+            reminders = payload.vehicles.sumOf { it.reminders.size },
+            skippedDuplicates = 0,
+            maintenance = payload.vehicles.sumOf { it.maintenanceRecords.size },
+            trips = payload.vehicles.sumOf { it.trips.size },
+            documents = payload.vehicles.sumOf { it.documents.size } + payload.generalDocuments.size
+        )
+    }
+
+    private fun mergeBackup(payload: BackupPayload): Pair<Long, RestoreResult> {
+        val known = dbHelper.getAllVehicles().toMutableList()
+        val categories = ensureCustomCategories(payload)
+        var current = currentVehicleId
+        var vehiclesAdded = 0
+        var fuel = 0
+        var expenses = 0
+        var reminders = 0
+        var maintenance = 0
+        var tripsAdded = 0
+        var documentsAdded = 0
+        var skipped = 0
+        payload.vehicles.forEach { v ->
+            val match = RestoreMerge.findMatchingVehicle(known, v.carProfile)
+            if (match == null) {
+                val id = dbHelper.insertNewVehicle(v.carProfile)
+                known += v.carProfile.copy(id = id)
+                insertVehicleLogs(v, id, categories)
+                vehiclesAdded++
+                fuel += v.fuelLogs.size
+                expenses += v.expenseLogs.size
+                reminders += v.reminders.size
+                maintenance += v.maintenanceRecords.size
+                tripsAdded += v.trips.size
+                documentsAdded += v.documents.size
+                if (current == 0L) current = id
+            } else {
+                val newRem = RestoreMerge.newItems(dbHelper.getRemindersForVehicle(match.id), v.reminders, RestoreMerge::reminderKey)
+                newRem.forEach { dbHelper.insertReminder(it.copy(vehicleId = match.id)) }
+
+                // Fuel: same idea as expenses, so trips can still link to entries that already existed
+                val fuelIdByKey = HashMap<String, Long>()
+                dbHelper.getFuelLogsForVehicle(match.id).forEach { fuelIdByKey.putIfAbsent(RestoreMerge.fuelKey(it), it.id) }
+                var newFuelCount = 0
+                v.fuelLogs.forEach { f ->
+                    val key = RestoreMerge.fuelKey(f)
+                    if (!fuelIdByKey.containsKey(key)) {
+                        fuelIdByKey[key] = dbHelper.insertFuelLog(f.copy(vehicleId = match.id))
+                        newFuelCount++
+                    }
+                }
+
+                // Expenses: remember which expense each key maps to so service records can still link to it
+                val expenseIdByKey = HashMap<String, Long>()
+                dbHelper.getExpenseLogsForVehicle(match.id).forEach { expenseIdByKey.putIfAbsent(RestoreMerge.expenseKey(it), it.id) }
+                var newExpenses = 0
+                v.expenseLogs.forEach { e ->
+                    val key = RestoreMerge.expenseKey(e)
+                    if (!expenseIdByKey.containsKey(key)) {
+                        expenseIdByKey[key] = dbHelper.insertExpenseLog(e.copy(vehicleId = match.id))
+                        newExpenses++
+                    }
+                }
+
+                // Intervals: keep the user's own settings, only fill in categories that have none
+                val haveInterval = dbHelper.getMaintenanceIntervals(match.id).map { it.categoryId }.toSet()
+                v.maintenanceIntervals.forEach { i ->
+                    val catId = resolveCategoryId(categories, i.categoryKey, i.categoryName)
+                    if (catId !in haveInterval) {
+                        dbHelper.setMaintenanceInterval(MaintenanceInterval(match.id, catId, i.intervalKm, i.intervalMonths))
+                    }
+                }
+
+                // Service records
+                val seen = dbHelper.getMaintenanceRecords(match.id)
+                    .map { "${it.categoryId}|${it.date}|${it.odometerKm}" }.toMutableSet()
+                var newMaintenance = 0
+                v.maintenanceRecords.forEach { m ->
+                    val catId = resolveCategoryId(categories, m.categoryKey, m.categoryName)
+                    if (seen.add("$catId|${m.date}|${m.odometerKm}")) {
+                        val linked = v.expenseLogs.getOrNull(m.expenseIndex)
+                            ?.let { expenseIdByKey[RestoreMerge.expenseKey(it)] } ?: 0L
+                        dbHelper.insertMaintenanceRecord(
+                            MaintenanceRecord(
+                                vehicleId = match.id, categoryId = catId, date = m.date,
+                                odometerKm = m.odometerKm, notes = m.notes, expenseId = linked
+                            )
+                        )
+                        newMaintenance++
+                    }
+                }
+                // Trips: add the ones not already there and attach their entries (new or pre-existing)
+                val haveTrips = dbHelper.getTrips(match.id).map { "${it.name.trim().lowercase()}|${it.startDate}|${it.endDate}" }.toMutableSet()
+                var newTrips = 0
+                v.trips.forEach { t ->
+                    if (haveTrips.add("${t.name.trim().lowercase()}|${t.startDate}|${t.endDate}")) {
+                        val tripId = dbHelper.insertTrip(
+                            Trip(
+                                vehicleId = match.id, name = t.name, startDate = t.startDate, endDate = t.endDate,
+                                startOdometerKm = t.startOdometerKm, endOdometerKm = t.endOdometerKm, notes = t.notes
+                            )
+                        )
+                        t.fuelIndexes.mapNotNull { v.fuelLogs.getOrNull(it) }
+                            .mapNotNull { fuelIdByKey[RestoreMerge.fuelKey(it)] }
+                            .forEach { dbHelper.linkTripItemIfFree(tripId, TripItemType.FUEL, it) }
+                        t.expenseIndexes.mapNotNull { v.expenseLogs.getOrNull(it) }
+                            .mapNotNull { expenseIdByKey[RestoreMerge.expenseKey(it)] }
+                            .forEach { dbHelper.linkTripItemIfFree(tripId, TripItemType.EXPENSE, it) }
+                        newTrips++
+                    }
+                }
+                val haveDocs = dbHelper.getDocuments(match.id).map { documentKey(it) }.toMutableSet()
+                var newDocs = 0
+                v.documents.forEach { d ->
+                    val doc = d.toDocument(match.id)
+                    if (haveDocs.add(documentKey(doc))) { dbHelper.insertDocument(doc); newDocs++ }
+                }
+                documentsAdded += newDocs
+                skipped += v.documents.size - newDocs
+                fuel += newFuelCount
+                expenses += newExpenses
+                reminders += newRem.size
+                maintenance += newMaintenance
+                tripsAdded += newTrips
+                skipped += (v.fuelLogs.size - newFuelCount) + (v.expenseLogs.size - newExpenses) +
+                    (v.reminders.size - newRem.size) + (v.maintenanceRecords.size - newMaintenance) +
+                    (v.trips.size - newTrips)
+            }
+        }
+        // Documents that belong to no particular vehicle
+        val haveGeneral = dbHelper.getDocuments(0L).map { documentKey(it) }.toMutableSet()
+        payload.generalDocuments.forEach { d ->
+            val doc = d.toDocument(0L)
+            if (haveGeneral.add(documentKey(doc))) { dbHelper.insertDocument(doc); documentsAdded++ } else skipped++
+        }
+        return current to RestoreResult(vehiclesAdded, fuel, expenses, reminders, skipped, maintenance, tripsAdded, documentsAdded)
+    }
+
+    /** Finds (or creates) the category a backup entry refers to: by key, else by name, else a new custom one. */
+    private fun resolveCategoryId(cache: MutableList<MaintenanceCategory>, key: String, name: String): Long {
+        if (key.isNotEmpty()) cache.firstOrNull { it.key == key }?.let { return it.id }
+        val clean = name.trim()
+        cache.firstOrNull { it.name.equals(clean, ignoreCase = true) }?.let { return it.id }
+        val label = clean.ifEmpty { "Other maintenance" }
+        val created = MaintenanceCategory(name = label)
+        val id = dbHelper.insertMaintenanceCategory(created)
+        cache += created.copy(id = id)
+        return id
+    }
+
+    private fun insertTrip(vehicleId: Long, t: TripBackup, fuelIds: List<Long>, expenseIds: List<Long>) {
+        val tripId = dbHelper.insertTrip(
+            Trip(
+                vehicleId = vehicleId, name = t.name, startDate = t.startDate, endDate = t.endDate,
+                startOdometerKm = t.startOdometerKm, endOdometerKm = t.endOdometerKm, notes = t.notes
+            )
+        )
+        t.fuelIndexes.mapNotNull { fuelIds.getOrNull(it) }.forEach { dbHelper.linkTripItem(tripId, TripItemType.FUEL, it) }
+        t.expenseIndexes.mapNotNull { expenseIds.getOrNull(it) }.forEach { dbHelper.linkTripItem(tripId, TripItemType.EXPENSE, it) }
+    }
+
+    private fun ensureCustomCategories(payload: BackupPayload): MutableList<MaintenanceCategory> {
+        val cache = dbHelper.getMaintenanceCategories().toMutableList()
+        payload.customCategories.forEach { c ->
+            if (cache.none { it.name.equals(c.name, ignoreCase = true) }) {
+                val id = dbHelper.insertMaintenanceCategory(c.copy(id = 0L, key = ""))
+                cache += c.copy(id = id, key = "")
+            }
+        }
+        return cache
+    }
+
+    private fun insertVehicleLogs(v: VehicleBackup, vehicleId: Long, categories: MutableList<MaintenanceCategory>) {
+        val fuelIds = v.fuelLogs.map { dbHelper.insertFuelLog(it.copy(vehicleId = vehicleId)) }
+        val expenseIds = v.expenseLogs.map { dbHelper.insertExpenseLog(it.copy(vehicleId = vehicleId)) }
         v.reminders.forEach { dbHelper.insertReminder(it.copy(vehicleId = vehicleId)) }
+        v.maintenanceIntervals.forEach { i ->
+            val catId = resolveCategoryId(categories, i.categoryKey, i.categoryName)
+            dbHelper.setMaintenanceInterval(MaintenanceInterval(vehicleId, catId, i.intervalKm, i.intervalMonths))
+        }
+        v.trips.forEach { t -> insertTrip(vehicleId, t, fuelIds, expenseIds) }
+        v.documents.forEach { dbHelper.insertDocument(it.toDocument(vehicleId)) }
+        v.maintenanceRecords.forEach { m ->
+            dbHelper.insertMaintenanceRecord(
+                MaintenanceRecord(
+                    vehicleId = vehicleId,
+                    categoryId = resolveCategoryId(categories, m.categoryKey, m.categoryName),
+                    date = m.date, odometerKm = m.odometerKm, notes = m.notes,
+                    expenseId = expenseIds.getOrNull(m.expenseIndex) ?: 0L
+                )
+            )
+        }
     }
 
     suspend fun importCsv(csvText: String): Pair<Int, Int> {
@@ -251,6 +647,8 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         val tollCost = expenses.filter { it.category == ExpenseCategory.TOLL }.sumOf { it.cost }
         val parkingCost = expenses.filter { it.category == ExpenseCategory.PARKING }.sumOf { it.cost }
         val finesCost = expenses.filter { it.category == ExpenseCategory.FINES }.sumOf { it.cost }
+        val foodCost = expenses.filter { it.category == ExpenseCategory.FOOD }.sumOf { it.cost }
+        val accommodationCost = expenses.filter { it.category == ExpenseCategory.ACCOMMODATION }.sumOf { it.cost }
 
         val emiInterestCost = profile.calculateEmiInterestPaid()
         val remainingBalance = profile.calculateRemainingLoanBalance()
@@ -332,6 +730,8 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
             totalTollCost = tollCost,
             totalParkingCost = parkingCost,
             totalFinesCost = finesCost,
+            totalFoodCost = foodCost,
+            totalAccommodationCost = accommodationCost,
             totalEmiInterestCost = emiInterestCost,
             averageFuelEconomyKmPerL = avgEconomy,
             latestFuelEconomyKmPerL = latestEconomy,

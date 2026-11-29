@@ -88,6 +88,7 @@ class CarCostDatabaseHelper(context: Context) :
             )
             """.trimIndent()
         )
+        Schema.v6Statements().forEach { db.execSQL(it) }
     }
 
     private fun addColumnIfMissing(db: SQLiteDatabase, table: String, column: String, definition: String) {
@@ -137,6 +138,9 @@ class CarCostDatabaseHelper(context: Context) :
         )
         addColumnIfMissing(db, TABLE_REMINDER, "repeat_every_km", "INTEGER NOT NULL DEFAULT 0")
         addColumnIfMissing(db, TABLE_REMINDER, "repeat_every_months", "INTEGER NOT NULL DEFAULT 0")
+
+        // v6: maintenance tables (purely additive; existing tables and rows are untouched)
+        Schema.v6Statements().forEach { db.execSQL(it) }
     }
 
     fun runInTransaction(block: () -> Unit) {
@@ -155,6 +159,13 @@ class CarCostDatabaseHelper(context: Context) :
         db.delete(TABLE_FUEL, null, null)
         db.delete(TABLE_EXPENSE, null, null)
         db.delete(TABLE_REMINDER, null, null)
+        db.delete(Schema.TABLE_MAINT_RECORD, null, null)
+        db.delete(Schema.TABLE_TRIP_LINK, null, null)
+        db.delete(Schema.TABLE_TRIP, null, null)
+        db.delete(Schema.TABLE_DOCUMENT, null, null)
+        db.delete(Schema.TABLE_MAINT_INTERVAL, null, null)
+        // Built-in categories stay; only the user's own categories go with a full replace
+        db.delete(Schema.TABLE_MAINT_CATEGORY, "key = ''", null)
         db.delete(TABLE_CAR, null, null)
     }
 
@@ -285,6 +296,7 @@ class CarCostDatabaseHelper(context: Context) :
     }
 
     fun deleteFuelLog(id: Long) {
+        writableDatabase.delete(Schema.TABLE_TRIP_LINK, "item_type = 'FUEL' AND item_id = ?", arrayOf(id.toString()))
         writableDatabase.delete(TABLE_FUEL, "id = ?", arrayOf(id.toString()))
     }
 
@@ -346,6 +358,7 @@ class CarCostDatabaseHelper(context: Context) :
     }
 
     fun deleteExpenseLog(id: Long) {
+        writableDatabase.delete(Schema.TABLE_TRIP_LINK, "item_type = 'EXPENSE' AND item_id = ?", arrayOf(id.toString()))
         writableDatabase.delete(TABLE_EXPENSE, "id = ?", arrayOf(id.toString()))
     }
 
@@ -408,14 +421,315 @@ class CarCostDatabaseHelper(context: Context) :
     }
 
     fun clearLogsForVehicle(vehicleId: Long) {
+        writableDatabase.delete(
+            Schema.TABLE_TRIP_LINK,
+            "trip_id IN (SELECT id FROM ${Schema.TABLE_TRIP} WHERE vehicle_id = ?)",
+            arrayOf(vehicleId.toString())
+        )
         writableDatabase.delete(TABLE_FUEL, "vehicle_id = ?", arrayOf(vehicleId.toString()))
         writableDatabase.delete(TABLE_EXPENSE, "vehicle_id = ?", arrayOf(vehicleId.toString()))
         writableDatabase.delete(TABLE_REMINDER, "vehicle_id = ?", arrayOf(vehicleId.toString()))
     }
 
+    // ---------------- Maintenance (schema v6) ----------------
+
+    fun getMaintenanceCategories(): List<MaintenanceCategory> {
+        val list = mutableListOf<MaintenanceCategory>()
+        readableDatabase.rawQuery(
+            "SELECT * FROM ${Schema.TABLE_MAINT_CATEGORY} ORDER BY (key = '') ASC, id ASC", null
+        ).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    MaintenanceCategory(
+                        id = c.getLong(c.getColumnIndexOrThrow("id")),
+                        key = c.getString(c.getColumnIndexOrThrow("key")),
+                        name = c.getString(c.getColumnIndexOrThrow("name")),
+                        defaultIntervalKm = c.getInt(c.getColumnIndexOrThrow("default_interval_km")),
+                        defaultIntervalMonths = c.getInt(c.getColumnIndexOrThrow("default_interval_months"))
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun insertMaintenanceCategory(cat: MaintenanceCategory): Long {
+        val cv = ContentValues().apply {
+            put("key", cat.key)
+            put("name", cat.name)
+            put("default_interval_km", cat.defaultIntervalKm)
+            put("default_interval_months", cat.defaultIntervalMonths)
+        }
+        return writableDatabase.insert(Schema.TABLE_MAINT_CATEGORY, null, cv)
+    }
+
+    fun updateMaintenanceCategory(cat: MaintenanceCategory) {
+        val cv = ContentValues().apply {
+            put("name", cat.name)
+            put("default_interval_km", cat.defaultIntervalKm)
+            put("default_interval_months", cat.defaultIntervalMonths)
+        }
+        writableDatabase.update(Schema.TABLE_MAINT_CATEGORY, cv, "id = ? AND key = ''", arrayOf(cat.id.toString()))
+    }
+
+    fun deleteMaintenanceCategory(id: Long) {
+        writableDatabase.delete(Schema.TABLE_MAINT_INTERVAL, "category_id = ?", arrayOf(id.toString()))
+        writableDatabase.delete(Schema.TABLE_MAINT_CATEGORY, "id = ? AND key = ''", arrayOf(id.toString()))
+    }
+
+    fun countMaintenanceRecordsForCategory(categoryId: Long): Int =
+        readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM ${Schema.TABLE_MAINT_RECORD} WHERE category_id = ?", arrayOf(categoryId.toString())
+        ).use { c -> if (c.moveToFirst()) c.getInt(0) else 0 }
+
+    fun getMaintenanceIntervals(vehicleId: Long): List<MaintenanceInterval> {
+        val list = mutableListOf<MaintenanceInterval>()
+        readableDatabase.rawQuery(
+            "SELECT * FROM ${Schema.TABLE_MAINT_INTERVAL} WHERE vehicle_id = ?", arrayOf(vehicleId.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    MaintenanceInterval(
+                        vehicleId = c.getLong(c.getColumnIndexOrThrow("vehicle_id")),
+                        categoryId = c.getLong(c.getColumnIndexOrThrow("category_id")),
+                        intervalKm = c.getInt(c.getColumnIndexOrThrow("interval_km")),
+                        intervalMonths = c.getInt(c.getColumnIndexOrThrow("interval_months"))
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun setMaintenanceInterval(i: MaintenanceInterval) {
+        val cv = ContentValues().apply {
+            put("vehicle_id", i.vehicleId)
+            put("category_id", i.categoryId)
+            put("interval_km", i.intervalKm)
+            put("interval_months", i.intervalMonths)
+        }
+        writableDatabase.replace(Schema.TABLE_MAINT_INTERVAL, null, cv)
+    }
+
+    fun clearMaintenanceInterval(vehicleId: Long, categoryId: Long) {
+        writableDatabase.delete(
+            Schema.TABLE_MAINT_INTERVAL, "vehicle_id = ? AND category_id = ?",
+            arrayOf(vehicleId.toString(), categoryId.toString())
+        )
+    }
+
+    fun getMaintenanceRecords(vehicleId: Long): List<MaintenanceRecord> {
+        val list = mutableListOf<MaintenanceRecord>()
+        readableDatabase.rawQuery(
+            "SELECT * FROM ${Schema.TABLE_MAINT_RECORD} WHERE vehicle_id = ? ORDER BY date DESC, odometer_km DESC, id DESC",
+            arrayOf(vehicleId.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    MaintenanceRecord(
+                        id = c.getLong(c.getColumnIndexOrThrow("id")),
+                        vehicleId = c.getLong(c.getColumnIndexOrThrow("vehicle_id")),
+                        categoryId = c.getLong(c.getColumnIndexOrThrow("category_id")),
+                        date = c.getString(c.getColumnIndexOrThrow("date")),
+                        odometerKm = c.getInt(c.getColumnIndexOrThrow("odometer_km")),
+                        notes = c.getString(c.getColumnIndexOrThrow("notes")),
+                        expenseId = c.getLong(c.getColumnIndexOrThrow("expense_id"))
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    private fun maintenanceValues(r: MaintenanceRecord) = ContentValues().apply {
+        put("vehicle_id", r.vehicleId)
+        put("category_id", r.categoryId)
+        put("date", r.date)
+        put("odometer_km", r.odometerKm)
+        put("notes", r.notes)
+        put("expense_id", r.expenseId)
+    }
+
+    fun insertMaintenanceRecord(r: MaintenanceRecord): Long =
+        writableDatabase.insert(Schema.TABLE_MAINT_RECORD, null, maintenanceValues(r))
+
+    fun updateMaintenanceRecord(r: MaintenanceRecord) {
+        writableDatabase.update(Schema.TABLE_MAINT_RECORD, maintenanceValues(r), "id = ?", arrayOf(r.id.toString()))
+    }
+
+    fun deleteMaintenanceRecord(id: Long) {
+        writableDatabase.delete(Schema.TABLE_MAINT_RECORD, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun getExpenseLogById(id: Long): ExpenseLog? {
+        if (id <= 0) return null
+        readableDatabase.rawQuery("SELECT * FROM $TABLE_EXPENSE WHERE id = ?", arrayOf(id.toString())).use { c ->
+            if (!c.moveToFirst()) return null
+            val catName = c.getString(c.getColumnIndexOrThrow("category"))
+            return ExpenseLog(
+                id = c.getLong(c.getColumnIndexOrThrow("id")),
+                vehicleId = c.getLong(c.getColumnIndexOrThrow("vehicle_id")),
+                date = c.getString(c.getColumnIndexOrThrow("date")),
+                odometerKm = c.getInt(c.getColumnIndexOrThrow("odometer_km")),
+                category = runCatching { ExpenseCategory.valueOf(catName) }.getOrDefault(ExpenseCategory.OTHER),
+                title = c.getString(c.getColumnIndexOrThrow("title")),
+                cost = c.getDouble(c.getColumnIndexOrThrow("cost")),
+                vendor = c.getString(c.getColumnIndexOrThrow("vendor")),
+                notes = c.getString(c.getColumnIndexOrThrow("notes")),
+                receiptUri = c.getString(c.getColumnIndexOrThrow("receipt_uri"))
+            )
+        }
+    }
+
+    // ---------------- Trips (schema v6) ----------------
+
+    fun getTrips(vehicleId: Long): List<Trip> {
+        val list = mutableListOf<Trip>()
+        readableDatabase.rawQuery(
+            "SELECT * FROM ${Schema.TABLE_TRIP} WHERE vehicle_id = ? ORDER BY start_date DESC, id DESC",
+            arrayOf(vehicleId.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    Trip(
+                        id = c.getLong(c.getColumnIndexOrThrow("id")),
+                        vehicleId = c.getLong(c.getColumnIndexOrThrow("vehicle_id")),
+                        name = c.getString(c.getColumnIndexOrThrow("name")),
+                        startDate = c.getString(c.getColumnIndexOrThrow("start_date")),
+                        endDate = c.getString(c.getColumnIndexOrThrow("end_date")),
+                        startOdometerKm = c.getInt(c.getColumnIndexOrThrow("start_odometer_km")),
+                        endOdometerKm = c.getInt(c.getColumnIndexOrThrow("end_odometer_km")),
+                        notes = c.getString(c.getColumnIndexOrThrow("notes"))
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    private fun tripValues(t: Trip) = ContentValues().apply {
+        put("vehicle_id", t.vehicleId)
+        put("name", t.name)
+        put("start_date", t.startDate)
+        put("end_date", t.endDate)
+        put("start_odometer_km", t.startOdometerKm)
+        put("end_odometer_km", t.endOdometerKm)
+        put("notes", t.notes)
+    }
+
+    fun insertTrip(t: Trip): Long = writableDatabase.insert(Schema.TABLE_TRIP, null, tripValues(t))
+
+    fun updateTrip(t: Trip) {
+        writableDatabase.update(Schema.TABLE_TRIP, tripValues(t), "id = ?", arrayOf(t.id.toString()))
+    }
+
+    /** Removes the trip and its links only; the fuel and expense entries themselves are kept. */
+    fun deleteTrip(id: Long) {
+        writableDatabase.delete(Schema.TABLE_TRIP_LINK, "trip_id = ?", arrayOf(id.toString()))
+        writableDatabase.delete(Schema.TABLE_TRIP, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun getTripLinks(vehicleId: Long): List<TripLink> {
+        val list = mutableListOf<TripLink>()
+        readableDatabase.rawQuery(
+            "SELECT l.item_type, l.item_id, l.trip_id FROM ${Schema.TABLE_TRIP_LINK} l " +
+                "JOIN ${Schema.TABLE_TRIP} t ON t.id = l.trip_id WHERE t.vehicle_id = ?",
+            arrayOf(vehicleId.toString())
+        ).use { c ->
+            while (c.moveToNext()) {
+                val type = runCatching { TripItemType.valueOf(c.getString(0)) }.getOrNull() ?: continue
+                list.add(TripLink(tripId = c.getLong(2), type = type, itemId = c.getLong(1)))
+            }
+        }
+        return list
+    }
+
+    /** Attaches an entry to a trip, moving it if it was on another one. */
+    fun linkTripItem(tripId: Long, type: TripItemType, itemId: Long) {
+        val cv = ContentValues().apply {
+            put("item_type", type.name)
+            put("item_id", itemId)
+            put("trip_id", tripId)
+        }
+        writableDatabase.replace(Schema.TABLE_TRIP_LINK, null, cv)
+    }
+
+    /** Like [linkTripItem] but leaves an entry alone if it is already on a trip (used when merging a backup). */
+    fun linkTripItemIfFree(tripId: Long, type: TripItemType, itemId: Long) {
+        val cv = ContentValues().apply {
+            put("item_type", type.name)
+            put("item_id", itemId)
+            put("trip_id", tripId)
+        }
+        writableDatabase.insertWithOnConflict(Schema.TABLE_TRIP_LINK, null, cv, SQLiteDatabase.CONFLICT_IGNORE)
+    }
+
+    fun unlinkTripItem(type: TripItemType, itemId: Long) {
+        writableDatabase.delete(
+            Schema.TABLE_TRIP_LINK, "item_type = ? AND item_id = ?", arrayOf(type.name, itemId.toString())
+        )
+    }
+
+    // ---------------- Document locker (schema v6) ----------------
+
+    private fun readDocuments(sql: String, args: Array<String>): List<VehicleDocument> {
+        val list = mutableListOf<VehicleDocument>()
+        readableDatabase.rawQuery(sql, args).use { c ->
+            while (c.moveToNext()) {
+                list.add(
+                    VehicleDocument(
+                        id = c.getLong(c.getColumnIndexOrThrow("id")),
+                        vehicleId = c.getLong(c.getColumnIndexOrThrow("vehicle_id")),
+                        type = runCatching { DocumentType.valueOf(c.getString(c.getColumnIndexOrThrow("type"))) }
+                            .getOrDefault(DocumentType.OTHER),
+                        title = c.getString(c.getColumnIndexOrThrow("title")),
+                        number = c.getString(c.getColumnIndexOrThrow("doc_number")),
+                        issueDate = c.getString(c.getColumnIndexOrThrow("issue_date")),
+                        expiryDate = c.getString(c.getColumnIndexOrThrow("expiry_date")),
+                        remindDaysBefore = c.getInt(c.getColumnIndexOrThrow("remind_days")),
+                        notes = c.getString(c.getColumnIndexOrThrow("notes")),
+                        filePath = c.getString(c.getColumnIndexOrThrow("file_path")),
+                        fileName = c.getString(c.getColumnIndexOrThrow("file_name"))
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    /** Documents of exactly this vehicle id (0 = the general, not-vehicle-specific ones). */
+    fun getDocuments(vehicleId: Long): List<VehicleDocument> =
+        readDocuments("SELECT * FROM ${Schema.TABLE_DOCUMENT} WHERE vehicle_id = ? ORDER BY id ASC", arrayOf(vehicleId.toString()))
+
+    fun getAllDocuments(): List<VehicleDocument> =
+        readDocuments("SELECT * FROM ${Schema.TABLE_DOCUMENT} ORDER BY id ASC", emptyArray())
+
+    private fun documentValues(d: VehicleDocument) = ContentValues().apply {
+        put("vehicle_id", d.vehicleId)
+        put("type", d.type.name)
+        put("title", d.title)
+        put("doc_number", d.number)
+        put("issue_date", d.issueDate)
+        put("expiry_date", d.expiryDate)
+        put("remind_days", d.remindDaysBefore)
+        put("notes", d.notes)
+        put("file_path", d.filePath)
+        put("file_name", d.fileName)
+    }
+
+    fun insertDocument(d: VehicleDocument): Long = writableDatabase.insert(Schema.TABLE_DOCUMENT, null, documentValues(d))
+
+    fun updateDocument(d: VehicleDocument) {
+        writableDatabase.update(Schema.TABLE_DOCUMENT, documentValues(d), "id = ?", arrayOf(d.id.toString()))
+    }
+
+    fun deleteDocument(id: Long) {
+        writableDatabase.delete(Schema.TABLE_DOCUMENT, "id = ?", arrayOf(id.toString()))
+    }
+
     companion object {
         private const val DATABASE_NAME = "car_cost_stats.db"
-        private const val DATABASE_VERSION = 5
+        private const val DATABASE_VERSION = Schema.VERSION
         private const val TABLE_CAR = "car_profile"
         private const val TABLE_FUEL = "fuel_logs"
         private const val TABLE_EXPENSE = "expense_logs"

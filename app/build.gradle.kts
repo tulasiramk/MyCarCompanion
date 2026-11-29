@@ -4,8 +4,16 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Empty values (unset GitHub secrets arrive as "") fall back to the default.
-    System.getenv(name)?.takeIf { it.isNotBlank() } ?: default
+// Empty values (unset GitHub secrets arrive as "") count as missing.
+fun envOrNull(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }
+
+// Signing credentials come only from the environment (never from source control).
+val signingStoreFile = file(envOrNull("KEYSTORE_FILE") ?: "mycar-signing.keystore")
+val signingStorePassword = envOrNull("KEYSTORE_PASSWORD")
+val signingKeyAlias = envOrNull("KEY_ALIAS") ?: "mycarcompanion"
+val signingKeyPassword = envOrNull("KEY_PASSWORD")
+val hasSigningCredentials =
+    signingStoreFile.exists() && signingStorePassword != null && signingKeyPassword != null
 
 android {
     namespace = "com.carcoststats.app"
@@ -15,32 +23,34 @@ android {
         applicationId = "com.carcoststats.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.4.1"
+        versionCode = 9
+        versionName = "1.5.0"
 
         vectorDrawables {
             useSupportLibrary = true
         }
     }
 
-    
-signingConfigs {
-    create("persistentDebug") {
-        storeFile = file(
-            System.getenv("KEYSTORE_FILE") ?: "mycar-signing.keystore"
-        )
-        storePassword = System.getenv("KEYSTORE_PASSWORD") ?: ""
-        keyAlias = System.getenv("KEY_ALIAS") ?: "mycarcompanion"
-        keyPassword = System.getenv("KEY_PASSWORD") ?: ""
+    signingConfigs {
+        create("persistentDebug") {
+            if (hasSigningCredentials) {
+                storeFile = signingStoreFile
+                storePassword = signingStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
+            }
+        }
     }
-}
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("persistentDebug")
+            // Without credentials a local debug build falls back to Android's default debug key.
+            if (hasSigningCredentials) signingConfig = signingConfigs.getByName("persistentDebug")
         }
         release {
             isMinifyEnabled = false
+            // Release is always bound to the persistent key; the check below fails the build
+            // clearly if the credentials are missing (no silent unsigned or re-keyed release).
             signingConfig = signingConfigs.getByName("persistentDebug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -86,5 +96,23 @@ dependencies {
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 
+    // On-device receipt OCR: bundled Latin text recognizer (works offline, about 4 MB per CPU architecture)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+
     testImplementation("junit:junit:4.13.2")
+    // Real org.json for JVM unit tests (the android.jar stub throws "not mocked")
+    testImplementation("org.json:json:20240303")
+    // Real SQLite engine for JVM tests of the schema migration (test-only)
+    testImplementation("org.xerial:sqlite-jdbc:3.46.1.0")
+}
+
+gradle.taskGraph.whenReady {
+    val buildsRelease = allTasks.any { it.project == project && it.name.contains("Release") && 
+        (it.name.startsWith("assemble") || it.name.startsWith("bundle") || it.name.startsWith("package")) }
+    if (buildsRelease && !hasSigningCredentials) {
+        throw GradleException(
+            "Release build needs signing credentials: set KEYSTORE_FILE (or place " +
+                "app/mycar-signing.keystore), KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD."
+        )
+    }
 }

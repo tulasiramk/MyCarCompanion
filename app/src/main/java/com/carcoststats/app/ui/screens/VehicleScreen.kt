@@ -65,7 +65,7 @@ fun VehicleScreen(
 ) {
     val context = LocalContext.current
     var showAddVehicleDialog by remember { mutableStateOf(false) }
-    var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
+    var showClearConfirm by remember { mutableStateOf(false) }
 
     val createBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
@@ -77,7 +77,7 @@ fun VehicleScreen(
 
     val openBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) pendingRestoreUri = uri }
+    ) { uri -> uri?.let(onRestoreBackupUri) }
 
     val openCsvLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -660,25 +660,27 @@ fun VehicleScreen(
                     }
                     Switch(checked = appLockEnabled, onCheckedChange = onSetAppLockEnabled)
                 }
-                OutlinedButton(onClick = onClearAllLogs, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { showClearConfirm = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Clear All Logs")
                 }
             }
         }
     }
 
-    pendingRestoreUri?.let { restoreUri ->
+    if (showClearConfirm) {
         AlertDialog(
-            onDismissRequest = { pendingRestoreUri = null },
-            title = { Text("Restore backup?") },
-            text = { Text("This replaces the vehicles and logs currently in the app with the contents of the backup file.") },
-            confirmButton = {
-                Button(onClick = {
-                    onRestoreBackupUri(restoreUri)
-                    pendingRestoreUri = null
-                }) { Text("Restore") }
+            onDismissRequest = { showClearConfirm = false },
+            title = { Text("Clear all logs?") },
+            text = {
+                Text(
+                    "This permanently deletes this vehicle's fuel, expense and reminder entries. " +
+                        "Service history is kept, and trips stay but lose their linked entries. Consider making a backup first."
+                )
             },
-            dismissButton = { TextButton(onClick = { pendingRestoreUri = null }) { Text("Cancel") } }
+            confirmButton = {
+                TextButton(onClick = { showClearConfirm = false; onClearAllLogs() }) { Text("Clear") }
+            },
+            dismissButton = { TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") } }
         )
     }
 

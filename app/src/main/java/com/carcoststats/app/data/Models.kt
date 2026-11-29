@@ -13,6 +13,8 @@ enum class ExpenseCategory(val label: String) {
     TOLL("Toll"),
     PARKING("Parking"),
     FINES("Fines / Challan"),
+    FOOD("Food"),
+    ACCOMMODATION("Accommodation"),
     OTHER("Tax / Other")
 }
 
@@ -213,6 +215,8 @@ data class DashboardStats(
     val totalTollCost: Double = 0.0,
     val totalParkingCost: Double = 0.0,
     val totalFinesCost: Double = 0.0,
+    val totalFoodCost: Double = 0.0,
+    val totalAccommodationCost: Double = 0.0,
     val totalEmiInterestCost: Double = 0.0,
     val averageFuelEconomyKmPerL: Double = 0.0,
     val latestFuelEconomyKmPerL: Double? = null,
@@ -225,7 +229,8 @@ data class DashboardStats(
     val totalRunningCost: Double
         get() = totalFuelCost + totalServiceCost + totalMaintenanceCost + totalSparesCost +
             totalRepairCost + totalAccessoriesCost + totalInsuranceCost + totalOtherCost +
-            totalTollCost + totalParkingCost + totalFinesCost + totalEmiInterestCost
+            totalTollCost + totalParkingCost + totalFinesCost + totalFoodCost + totalAccommodationCost +
+            totalEmiInterestCost
 
     val totalOwnershipCost: Double
         get() = totalPurchaseCost + totalRunningCost
