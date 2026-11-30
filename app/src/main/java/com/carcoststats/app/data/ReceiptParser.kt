@@ -161,10 +161,9 @@ object ReceiptParser {
     // -------------------------------------------------------------- merchants
 
     private val NOT_A_NAME = Regex(
-        """(tax\s*invoice|invoice|receipt|cash\s*memo|bill|gstin|\bgst\b|\bvat\b|\btel\b|phone|ph[:.]|\bmob|www\.|http|@|customer|duplicate|original|thank|welcome|address|\bdate\b|\btime\b|\bno[.:]|\bcopy\b)""",
-        RegexOption.IGNORE_CASE
+    """(tax\s*invoice|invoice|receipt|cash\s*memo|bill|gstin|(^|[^A-Za-z0-9])gst([^A-Za-z0-9]|$)|(^|[^A-Za-z0-9])vat([^A-Za-z0-9]|$)|(^|[^A-Za-z0-9])tel([^A-Za-z0-9]|$)|phone|ph[:.]|(^|[^A-Za-z0-9])mob|www\.|http|@|customer|duplicate|original|thank|welcome|address|(^|[^A-Za-z0-9])date([^A-Za-z0-9]|$)|(^|[^A-Za-z0-9])time([^A-Za-z0-9]|$)|(^|[^A-Za-z0-9])no[.:]|(^|[^A-Za-z0-9])copy([^A-Za-z0-9]|$))""",
+    RegexOption.IGNORE_CASE
     )
-
     fun findMerchants(text: String): List<String> {
         val candidates = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(8)
         val names = mutableListOf<String>()
