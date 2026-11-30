@@ -67,6 +67,7 @@ object BackupManager {
                     }
                 },
                 documents = db.getDocuments(v.id).map { it.toBackup() },
+                depreciation = db.getDepreciation(v.id),
                 trips = db.getTrips(v.id).map { t ->
                     val mine = links.filter { it.tripId == t.id }
                     TripBackup(

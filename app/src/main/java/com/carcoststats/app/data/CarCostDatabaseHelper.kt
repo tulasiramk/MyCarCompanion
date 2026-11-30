@@ -163,6 +163,7 @@ class CarCostDatabaseHelper(context: Context) :
         db.delete(Schema.TABLE_TRIP_LINK, null, null)
         db.delete(Schema.TABLE_TRIP, null, null)
         db.delete(Schema.TABLE_DOCUMENT, null, null)
+        db.delete(Schema.TABLE_DEPRECIATION, null, null)
         db.delete(Schema.TABLE_MAINT_INTERVAL, null, null)
         // Built-in categories stay; only the user's own categories go with a full replace
         db.delete(Schema.TABLE_MAINT_CATEGORY, "key = ''", null)
@@ -725,6 +726,46 @@ class CarCostDatabaseHelper(context: Context) :
 
     fun deleteDocument(id: Long) {
         writableDatabase.delete(Schema.TABLE_DOCUMENT, "id = ?", arrayOf(id.toString()))
+    }
+
+    // ---------------- Depreciation assumptions (schema v6) ----------------
+
+    /** The saved assumptions for a vehicle, or null if the user never changed them. */
+    fun getDepreciation(vehicleId: Long): DepreciationAssumptions? {
+        readableDatabase.rawQuery(
+            "SELECT * FROM ${Schema.TABLE_DEPRECIATION} WHERE vehicle_id = ?", arrayOf(vehicleId.toString())
+        ).use { c ->
+            if (!c.moveToFirst()) return null
+            return DepreciationAssumptions(
+                method = runCatching { DepreciationMethod.valueOf(c.getString(c.getColumnIndexOrThrow("method"))) }
+                    .getOrDefault(DepreciationMethod.DECLINING_BALANCE),
+                firstYearDropPercent = c.getDouble(c.getColumnIndexOrThrow("first_year_percent")),
+                annualRatePercent = c.getDouble(c.getColumnIndexOrThrow("annual_percent")),
+                floorPercent = c.getDouble(c.getColumnIndexOrThrow("floor_percent")),
+                resaleHaircutPercent = c.getDouble(c.getColumnIndexOrThrow("resale_haircut_percent")),
+                expectedKmPerYear = c.getInt(c.getColumnIndexOrThrow("expected_km_per_year")),
+                extraKmPenaltyPercentPer10k = c.getDouble(c.getColumnIndexOrThrow("extra_km_penalty_percent"))
+            ).sanitized()
+        }
+    }
+
+    fun saveDepreciation(vehicleId: Long, a: DepreciationAssumptions) {
+        val s = a.sanitized()
+        val cv = ContentValues().apply {
+            put("vehicle_id", vehicleId)
+            put("method", s.method.name)
+            put("first_year_percent", s.firstYearDropPercent)
+            put("annual_percent", s.annualRatePercent)
+            put("floor_percent", s.floorPercent)
+            put("resale_haircut_percent", s.resaleHaircutPercent)
+            put("expected_km_per_year", s.expectedKmPerYear)
+            put("extra_km_penalty_percent", s.extraKmPenaltyPercentPer10k)
+        }
+        writableDatabase.replace(Schema.TABLE_DEPRECIATION, null, cv)
+    }
+
+    fun deleteDepreciation(vehicleId: Long) {
+        writableDatabase.delete(Schema.TABLE_DEPRECIATION, "vehicle_id = ?", arrayOf(vehicleId.toString()))
     }
 
     companion object {

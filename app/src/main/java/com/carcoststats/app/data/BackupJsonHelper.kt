@@ -66,7 +66,9 @@ data class VehicleBackup(
     val maintenanceRecords: List<MaintenanceBackup> = emptyList(),
     val maintenanceIntervals: List<IntervalBackup> = emptyList(),
     val trips: List<TripBackup> = emptyList(),
-    val documents: List<DocumentBackup> = emptyList()
+    val documents: List<DocumentBackup> = emptyList(),
+    /** Depreciation assumptions the user customised; null if they use the defaults. */
+    val depreciation: DepreciationAssumptions? = null
 )
 
 /**
@@ -263,6 +265,17 @@ object BackupJsonHelper {
                 }
             })
             put("documents", documentsToJson(v.documents))
+            v.depreciation?.let { d ->
+                put("depreciation", JSONObject().apply {
+                    put("method", d.method.name)
+                    put("firstYearDropPercent", d.firstYearDropPercent)
+                    put("annualRatePercent", d.annualRatePercent)
+                    put("floorPercent", d.floorPercent)
+                    put("resaleHaircutPercent", d.resaleHaircutPercent)
+                    put("expectedKmPerYear", d.expectedKmPerYear)
+                    put("extraKmPenaltyPercentPer10k", d.extraKmPenaltyPercentPer10k)
+                })
+            }
             put("trips", JSONArray().also { a ->
                 v.trips.forEach { t ->
                     a.put(JSONObject().apply {
@@ -493,6 +506,17 @@ object BackupJsonHelper {
                 )
             }
         }
-        return VehicleBackup(profile, fuels, expenses, reminders, maintenance, intervals, trips, parseDocuments(obj.optJSONArray("documents")))
+        val depreciation = obj.optJSONObject("depreciation")?.let { d ->
+            DepreciationAssumptions(
+                method = runCatching { DepreciationMethod.valueOf(d.optString("method", "")) }.getOrDefault(DepreciationMethod.DECLINING_BALANCE),
+                firstYearDropPercent = d.optDouble("firstYearDropPercent", 15.0),
+                annualRatePercent = d.optDouble("annualRatePercent", 10.0),
+                floorPercent = d.optDouble("floorPercent", 10.0),
+                resaleHaircutPercent = d.optDouble("resaleHaircutPercent", 10.0),
+                expectedKmPerYear = d.optInt("expectedKmPerYear", 12000),
+                extraKmPenaltyPercentPer10k = d.optDouble("extraKmPenaltyPercentPer10k", 0.0)
+            ).sanitized()
+        }
+        return VehicleBackup(profile, fuels, expenses, reminders, maintenance, intervals, trips, parseDocuments(obj.optJSONArray("documents")), depreciation)
     }
 }

@@ -24,6 +24,9 @@ data class CarCostDataState(
     val tripLinks: List<TripLink> = emptyList(),
     /** This vehicle's documents plus the general ones (e.g. driving licence). */
     val documents: List<VehicleDocument> = emptyList(),
+    /** Depreciation assumptions for the active vehicle (the defaults until the user changes them). */
+    val depreciation: DepreciationAssumptions = DepreciationAssumptions(),
+    val hasCustomDepreciation: Boolean = false,
     /** Fuel figures for every vehicle, filled only when there is more than one vehicle. */
     val vehicleFuelSummaries: List<VehicleFuelSummary> = emptyList()
 ) {
@@ -80,6 +83,8 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
             trips = dbHelper.getTrips(active.id),
             tripLinks = dbHelper.getTripLinks(active.id),
             documents = dbHelper.getDocuments(active.id) + dbHelper.getDocuments(0L),
+            depreciation = dbHelper.getDepreciation(active.id) ?: DepreciationAssumptions(),
+            hasCustomDepreciation = dbHelper.getDepreciation(active.id) != null,
             vehicleFuelSummaries = fuelSummaries
         )
     }
@@ -302,6 +307,18 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         dbHelper.getAllDocuments().map { it.filePath }.filter { it.isNotBlank() }.toSet()
     }
 
+    // ---------------- Depreciation ----------------
+
+    suspend fun saveDepreciation(assumptions: DepreciationAssumptions) {
+        withContext(Dispatchers.IO) { dbHelper.saveDepreciation(currentVehicleId, assumptions) }
+        refresh()
+    }
+
+    suspend fun resetDepreciation() {
+        withContext(Dispatchers.IO) { dbHelper.deleteDepreciation(currentVehicleId) }
+        refresh()
+    }
+
     suspend fun clearAllLogs() {
         withContext(Dispatchers.IO) { dbHelper.clearLogsForVehicle(currentVehicleId) }
         refresh(currentVehicleId)
@@ -467,6 +484,9 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
                         newTrips++
                     }
                 }
+                if (v.depreciation != null && dbHelper.getDepreciation(match.id) == null) {
+                    dbHelper.saveDepreciation(match.id, v.depreciation)
+                }
                 val haveDocs = dbHelper.getDocuments(match.id).map { documentKey(it) }.toMutableSet()
                 var newDocs = 0
                 v.documents.forEach { d ->
@@ -538,6 +558,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         }
         v.trips.forEach { t -> insertTrip(vehicleId, t, fuelIds, expenseIds) }
         v.documents.forEach { dbHelper.insertDocument(it.toDocument(vehicleId)) }
+        v.depreciation?.let { dbHelper.saveDepreciation(vehicleId, it) }
         v.maintenanceRecords.forEach { m ->
             dbHelper.insertMaintenanceRecord(
                 MaintenanceRecord(

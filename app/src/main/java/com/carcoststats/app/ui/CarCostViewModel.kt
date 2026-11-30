@@ -20,6 +20,7 @@ import com.carcoststats.app.data.DateRange
 import com.carcoststats.app.data.ExpenseCategory
 import com.carcoststats.app.data.ExpenseLog
 import com.carcoststats.app.data.FuelLog
+import com.carcoststats.app.data.DepreciationAssumptions
 import com.carcoststats.app.data.DocumentStore
 import com.carcoststats.app.data.MaintenanceCategory
 import com.carcoststats.app.data.VehicleDocument
@@ -484,6 +485,16 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
             }
             afterChange()
         }
+    }
+
+    // ---------------- Depreciation ----------------
+
+    fun saveDepreciation(assumptions: DepreciationAssumptions) {
+        viewModelScope.launch { repository.saveDepreciation(assumptions); afterChange() }
+    }
+
+    fun resetDepreciation() {
+        viewModelScope.launch { repository.resetDepreciation(); afterChange() }
     }
 
     // ---------------- Document locker ----------------

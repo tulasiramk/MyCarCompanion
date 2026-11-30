@@ -53,6 +53,7 @@ import com.carcoststats.app.ui.screens.DashboardScreen
 import com.carcoststats.app.ui.screens.ExpensesScreen
 import com.carcoststats.app.ui.screens.FirstVehicleOnboardingScreen
 import com.carcoststats.app.ui.screens.FuelScreen
+import com.carcoststats.app.ui.screens.DepreciationScreen
 import com.carcoststats.app.ui.screens.DocumentsScreen
 import com.carcoststats.app.ui.screens.MaintenanceScreen
 import com.carcoststats.app.ui.screens.TripsScreen
@@ -385,12 +386,19 @@ class MainActivity : FragmentActivity() {
                                 val documentMessage by vm.documentMessage.collectAsState()
                                 Column(modifier = Modifier.padding(innerPadding)) {
                                     SegmentedTabs(
-                                        titles = listOf("Vehicle", "Documents"),
+                                        titles = listOf("Vehicle", "Documents", "Value"),
                                         selectedIndex = section,
                                         onSelect = { section = it },
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                     )
-                                    if (section == 1) {
+                                    if (section == 2) {
+                                        DepreciationScreen(
+                                            state = state,
+                                            onSave = vm::saveDepreciation,
+                                            onReset = vm::resetDepreciation,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    } else if (section == 1) {
                                         DocumentsScreen(
                                             state = state,
                                             dateFormat = dateFormat,

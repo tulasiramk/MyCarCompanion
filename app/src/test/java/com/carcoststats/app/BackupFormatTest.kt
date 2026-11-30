@@ -5,6 +5,8 @@ import com.carcoststats.app.data.BackupJsonHelper
 import com.carcoststats.app.data.BackupPayload
 import com.carcoststats.app.data.BackupValidator
 import com.carcoststats.app.data.CarProfile
+import com.carcoststats.app.data.DepreciationAssumptions
+import com.carcoststats.app.data.DepreciationMethod
 import com.carcoststats.app.data.DocumentBackup
 import com.carcoststats.app.data.ExpenseCategory
 import com.carcoststats.app.data.ExpenseLog
@@ -341,5 +343,26 @@ class BackupFormatTest {
         )
         assertTrue(parsed.payload.vehicles[0].documents.isEmpty())
         assertTrue(parsed.payload.generalDocuments.isEmpty())
+    }
+    // ---- depreciation assumptions in backups ----
+
+    @Test
+    fun customDepreciationAssumptionsRoundTrip() {
+        val custom = DepreciationAssumptions(DepreciationMethod.STRAIGHT_LINE, 18.0, 12.5, 15.0, 7.0, 9000, 1.5)
+        val parsed = BackupJsonHelper.parseBackup(BackupJsonHelper.vehiclesToJsonString(listOf(vehicle().copy(depreciation = custom))))
+        assertEquals(custom, parsed.payload.vehicles[0].depreciation)
+    }
+
+    @Test
+    fun vehiclesWithoutCustomAssumptionsStayWithoutThem() {
+        val parsed = BackupJsonHelper.parseBackup(BackupJsonHelper.vehiclesToJsonString(listOf(vehicle())))
+        assertEquals(null, parsed.payload.vehicles[0].depreciation)
+    }
+
+    @Test
+    fun absurdAssumptionsInAFileAreClampedOnRead() {
+        val json = BackupJsonHelper.vehiclesToJsonString(listOf(vehicle().copy(depreciation = DepreciationAssumptions())))
+            .replace("\"firstYearDropPercent\": 15", "\"firstYearDropPercent\": 5000")
+        assertEquals(90.0, BackupJsonHelper.parseBackup(json).payload.vehicles[0].depreciation!!.firstYearDropPercent, 0.0)
     }
 }

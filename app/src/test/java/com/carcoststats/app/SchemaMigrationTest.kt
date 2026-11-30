@@ -220,4 +220,17 @@ CREATE TABLE reminders (
         assertEquals(1, count("SELECT COUNT(*) FROM vehicle_document WHERE vehicle_id = 0"))     // general document
         assertEquals(1, count("SELECT COUNT(*) FROM car_profile"))
     }
+    @Test fun depreciationSettingsAreOnePerVehicleAndStartEmpty() {
+        runV6()
+        assertEquals(0, count("SELECT COUNT(*) FROM depreciation_settings"))
+        conn.createStatement().use { st ->
+            st.execute("INSERT OR REPLACE INTO depreciation_settings (vehicle_id, annual_percent) VALUES (1, 12)")
+            st.execute("INSERT OR REPLACE INTO depreciation_settings (vehicle_id, annual_percent) VALUES (1, 8)")
+        }
+        assertEquals(1, count("SELECT COUNT(*) FROM depreciation_settings"))
+        assertEquals(8, count("SELECT CAST(annual_percent AS INTEGER) FROM depreciation_settings WHERE vehicle_id = 1"))
+        assertEquals(15, count("SELECT CAST(first_year_percent AS INTEGER) FROM depreciation_settings WHERE vehicle_id = 1"))   // default kept
+        runV6()   // a re-run leaves saved assumptions alone
+        assertEquals(8, count("SELECT CAST(annual_percent AS INTEGER) FROM depreciation_settings WHERE vehicle_id = 1"))
+    }
 }

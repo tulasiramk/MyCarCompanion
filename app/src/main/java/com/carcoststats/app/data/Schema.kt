@@ -15,6 +15,7 @@ object Schema {
     const val TABLE_TRIP = "trip"
     const val TABLE_TRIP_LINK = "trip_link"
     const val TABLE_DOCUMENT = "vehicle_document"
+    const val TABLE_DEPRECIATION = "depreciation_settings"
 
     data class BuiltInCategory(val key: String, val name: String, val intervalKm: Int, val intervalMonths: Int)
 
@@ -102,7 +103,20 @@ object Schema {
                 file_name TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent(),
-            "CREATE INDEX IF NOT EXISTS idx_document_vehicle ON $TABLE_DOCUMENT(vehicle_id)"
+            "CREATE INDEX IF NOT EXISTS idx_document_vehicle ON $TABLE_DOCUMENT(vehicle_id)",
+            // One row per vehicle; no row means "use the default assumptions"
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_DEPRECIATION (
+                vehicle_id INTEGER PRIMARY KEY,
+                method TEXT NOT NULL DEFAULT 'DECLINING_BALANCE',
+                first_year_percent REAL NOT NULL DEFAULT 15,
+                annual_percent REAL NOT NULL DEFAULT 10,
+                floor_percent REAL NOT NULL DEFAULT 10,
+                resale_haircut_percent REAL NOT NULL DEFAULT 10,
+                expected_km_per_year INTEGER NOT NULL DEFAULT 12000,
+                extra_km_penalty_percent REAL NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
         )
         val seeds = BUILT_IN_CATEGORIES.map {
             "INSERT OR IGNORE INTO $TABLE_MAINT_CATEGORY (key, name, default_interval_km, default_interval_months) " +

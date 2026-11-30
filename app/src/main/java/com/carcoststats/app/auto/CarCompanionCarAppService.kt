@@ -86,7 +86,9 @@ class CarCompanionAutoScreen(carContext: CarContext) : Screen(carContext) {
 
         val listBuilder = ItemList.Builder()
         buildAutoSummaryRows(state, limit = listLimit()).forEach { row ->
-            listBuilder.addItem(Row.Builder().setTitle(row.title).addText(row.detail).build())
+            val builder = Row.Builder().setTitle(row.title)
+            if (row.detail.isNotBlank()) builder.addText(row.detail)   // the host rejects empty text lines
+            listBuilder.addItem(builder.build())
         }
 
         val actionStrip = ActionStrip.Builder()
