@@ -34,6 +34,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +76,9 @@ fun TripsScreen(
     onAddTripExpense: (tripId: Long, expense: ExpenseLog) -> Unit,
     onLinkItems: (tripId: Long, fuelIds: List<Long>, expenseIds: List<Long>) -> Unit,
     onUnlink: (TripItemType, Long) -> Unit,
+    autoOpenAdd: Boolean = false,
+    onAutoOpenHandled: () -> Unit = {},
+    onDetailOpenChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val cur = state.carProfile.currencySymbol
@@ -84,7 +89,20 @@ fun TripsScreen(
     var openId by remember { mutableStateOf<Long?>(null) }
     var creating by remember { mutableStateOf(false) }
 
+    LaunchedEffect(autoOpenAdd) {
+        if (autoOpenAdd) {
+            creating = true
+            onAutoOpenHandled()
+        }
+    }
+
     val open = summaries.firstOrNull { it.trip.id == openId }
+    LaunchedEffect(open != null) {
+        onDetailOpenChange(open != null)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onDetailOpenChange(false) }
+    }
     if (openId != null && open == null) openId = null   // trip was deleted
 
     if (open != null) {
@@ -99,17 +117,11 @@ fun TripsScreen(
             modifier = modifier
         )
     } else {
-        Scaffold(
+        LazyColumn(
             modifier = modifier.fillMaxSize(),
-            floatingActionButton = {
-                FloatingActionButton(onClick = { creating = true }) { Icon(Icons.Default.Add, contentDescription = "New trip") }
-            }
-        ) { inner ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(inner),
-                contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 88.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 88.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
                 if (summaries.isEmpty()) {
                     item {
                         Text(
@@ -147,7 +159,6 @@ fun TripsScreen(
                         }
                     }
                 }
-            }
         }
     }
 

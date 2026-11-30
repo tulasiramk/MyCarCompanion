@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,6 +33,7 @@ import com.carcoststats.app.data.CarCostDataState
 import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.ExpenseCategory
 import com.carcoststats.app.data.ExpenseLog
+import com.carcoststats.app.data.ReceiptStore
 import com.carcoststats.app.ui.theme.AmberAccent
 import com.carcoststats.app.ui.theme.CoralRepair
 import com.carcoststats.app.ui.theme.IndigoSpares
@@ -81,20 +83,11 @@ fun ExpensesScreen(
     }
     val filteredTotal = filtered.sumOf { it.cost }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
-                Icon(Icons.Default.Add, contentDescription = "Add Expense")
-            }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp)
-        ) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
+    ) {
             Spacer(modifier = Modifier.height(10.dp))
 
             Row(
@@ -135,7 +128,7 @@ fun ExpensesScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        "${selectedCategory?.label ?: "All Maintenance"} (${filtered.size})",
+                        "${selectedCategory?.label ?: "All Expenses"} (${filtered.size})",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
@@ -171,7 +164,6 @@ fun ExpensesScreen(
                     }
                 }
             }
-        }
     }
 
     if (showAddDialog) {
@@ -251,6 +243,8 @@ private fun ExpenseLogCard(
     onEdit: () -> Unit,
     onRequestDelete: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val hasManagedReceipt = ReceiptStore.isManaged(log.receiptUri)
     val badgeColor: Color = CategoryColors.of(log.category)
     FlatCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -306,16 +300,25 @@ private fun ExpenseLogCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 
-            // Separated Edit (left) and Delete (right) to prevent accidental deletes
+            // Separated View/Edit (left) and Delete (right) to prevent accidental deletes
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onEdit) {
-                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Edit")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (hasManagedReceipt) {
+                        TextButton(onClick = { ReceiptStore.openReceipt(context, log.receiptUri) }) {
+                            Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Receipt")
+                        }
+                    }
+                    TextButton(onClick = onEdit) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Edit")
+                    }
                 }
                 TextButton(
                     onClick = onRequestDelete,

@@ -454,7 +454,7 @@ fun DashboardScreen(
                         }
                     } else {
                         Text(
-                            "Add an estimated resale value in Car & Backup to see depreciation and sell-today numbers.",
+                            "Add an estimated resale value in Garage → Vehicle to see depreciation and sell-today numbers.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

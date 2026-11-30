@@ -300,7 +300,7 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     _backupStatus.value = _backupStatus.value + if (linked) {
                         " Auto-backup is now on and keeps saving to that same file."
                     } else {
-                        " That file can't be written to, so auto-backup is off. Choose a backup file in Car & Backup to turn it on."
+                        " That file can't be written to, so auto-backup is off. Choose a backup file in Garage → Vehicle to turn it on."
                     }
                 }
                 afterChange()

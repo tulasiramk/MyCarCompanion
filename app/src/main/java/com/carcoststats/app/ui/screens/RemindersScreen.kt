@@ -46,28 +46,26 @@ fun RemindersScreen(
     onUpdateReminder: (ReminderItem) -> Unit,
     onCompleteReminder: (item: ReminderItem, doneDate: String, doneOdometerKm: Int, cost: Double) -> Unit,
     onDeleteReminder: (Long) -> Unit,
+    autoOpenAdd: Boolean = false,
+    onAutoOpenHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<ReminderItem?>(null) }
     var completing by remember { mutableStateOf<ReminderItem?>(null) }
+    LaunchedEffect(autoOpenAdd) {
+        if (autoOpenAdd) {
+            showAddDialog = true
+            onAutoOpenHandled()
+        }
+    }
     val profile = state.carProfile
     val cur = profile.currencySymbol
     val currentOdo = state.stats.currentOdometerKm
 
-    Scaffold(
+    LazyColumn(
         modifier = modifier.fillMaxSize(),
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
-                Icon(Icons.Default.Add, contentDescription = "Add Reminder")
-            }
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 88.dp),
+        contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -142,7 +140,6 @@ fun RemindersScreen(
                     )
                 }
             }
-        }
     }
 
     if (showAddDialog) {

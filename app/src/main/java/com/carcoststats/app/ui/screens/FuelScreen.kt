@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,6 +32,7 @@ import com.carcoststats.app.data.CarCostDataState
 import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.FuelLog
 import com.carcoststats.app.data.FuelLogWithEconomy
+import com.carcoststats.app.data.ReceiptStore
 import com.carcoststats.app.ui.theme.TealSecondary
 import java.time.LocalDate
 
@@ -63,20 +65,11 @@ fun FuelScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
-                Icon(Icons.Default.Add, contentDescription = "Add Fuel Log")
-            }
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp)
-        ) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
+    ) {
             Spacer(modifier = Modifier.height(12.dp))
             SummaryCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -141,7 +134,6 @@ fun FuelScreen(
                     }
                 }
             }
-        }
     }
 
     if (showAddDialog) {
@@ -219,6 +211,8 @@ private fun FuelLogCard(
     onRequestDelete: () -> Unit
 ) {
     val log = item.log
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val hasManagedReceipt = ReceiptStore.isManaged(log.receiptUri)
     FlatCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -296,16 +290,25 @@ private fun FuelLogCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 
-            // Separated Edit (left) and Delete (right) to prevent accidental deletes
+            // Separated View/Edit (left) and Delete (right) to prevent accidental deletes
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onEdit) {
-                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Edit")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (hasManagedReceipt) {
+                        TextButton(onClick = { ReceiptStore.openReceipt(context, log.receiptUri) }) {
+                            Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Receipt")
+                        }
+                    }
+                    TextButton(onClick = onEdit) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Edit")
+                    }
                 }
                 TextButton(
                     onClick = onRequestDelete,

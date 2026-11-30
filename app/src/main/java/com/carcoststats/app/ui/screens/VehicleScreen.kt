@@ -164,31 +164,13 @@ fun VehicleScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Multi-Vehicle Switcher
+        // Add Vehicle action (vehicle switching lives in the top bar)
         item {
-            FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Active Vehicle", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        TextButton(onClick = { showAddVehicleDialog = true }) { Text("+ Add Vehicle") }
-                    }
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        vehicles.forEach { v ->
-                            FilterChip(
-                                selected = v.id == activeVehicleId,
-                                onClick = { onSwitchVehicle(v.id) },
-                                label = { Text(v.name) }
-                            )
-                        }
-                    }
-                }
+            OutlinedButton(
+                onClick = { showAddVehicleDialog = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("+ Add Vehicle")
             }
         }
 

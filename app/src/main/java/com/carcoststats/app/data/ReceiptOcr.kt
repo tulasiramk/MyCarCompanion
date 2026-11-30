@@ -118,13 +118,36 @@ object ReceiptOcr {
             sampleSize *= 2
         }
 
-        val options = BitmapFactory.Options().apply {
-            inJustDecodeBounds = false
-            inSampleSize = sampleSize
-            inPreferredConfig = Bitmap.Config.RGB_565
-        }
+        val decoded = try {
+            BitmapFactory.decodeFile(
+                path,
+                BitmapFactory.Options().apply {
+                    inJustDecodeBounds = false
+                    inSampleSize = sampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+            )
+        } catch (_: OutOfMemoryError) {
+            BitmapFactory.decodeFile(
+                path,
+                BitmapFactory.Options().apply {
+                    inJustDecodeBounds = false
+                    inSampleSize = sampleSize * 2
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                }
+            )
+        } ?: return null
 
-        val decoded = BitmapFactory.decodeFile(path, options) ?: return null
+        val scaled = if (maxOf(decoded.width, decoded.height) > MAX_IMAGE_DIMENSION) {
+            val ratio = MAX_IMAGE_DIMENSION.toFloat() / maxOf(decoded.width, decoded.height).toFloat()
+            val w = (decoded.width * ratio).toInt().coerceAtLeast(1)
+            val h = (decoded.height * ratio).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(decoded, w, h, true).also {
+                if (it !== decoded) decoded.recycle()
+            }
+        } else {
+            decoded
+        }
 
         val rotation = try {
             when (
@@ -142,7 +165,7 @@ object ReceiptOcr {
             0f
         }
 
-        if (rotation == 0f) return decoded
+        if (rotation == 0f) return scaled
 
         val matrix = Matrix().apply {
             postRotate(rotation)
@@ -150,18 +173,18 @@ object ReceiptOcr {
 
         return try {
             Bitmap.createBitmap(
-                decoded,
+                scaled,
                 0,
                 0,
-                decoded.width,
-                decoded.height,
+                scaled.width,
+                scaled.height,
                 matrix,
                 true
             ).also {
-                if (it !== decoded) decoded.recycle()
+                if (it !== scaled) scaled.recycle()
             }
         } catch (e: Exception) {
-            decoded.recycle()
+            scaled.recycle()
             throw e
         }
     }

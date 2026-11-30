@@ -1,7 +1,5 @@
 package com.carcoststats.app.ui.screens
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,9 +42,11 @@ fun ReceiptField(
 
     val pickLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val stored = ReceiptStore.importUri(context, uri)
-            if (stored != null) onValueChange(stored)
-            else Toast.makeText(context, "Could not attach that file", Toast.LENGTH_SHORT).show()
+            when (val res = ReceiptStore.importUriWithResult(context, uri)) {
+                is ReceiptStore.ImportResult.Success -> onValueChange(res.path)
+                is ReceiptStore.ImportResult.Failure ->
+                    Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
+            }
         }
     }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -91,22 +91,7 @@ fun ReceiptField(
         if (value.isNotBlank()) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (managed) {
-                    TextButton(onClick = {
-                        val uri = ReceiptStore.contentUri(context, value)
-                        if (uri == null) {
-                            Toast.makeText(context, "Receipt file not found", Toast.LENGTH_SHORT).show()
-                        } else {
-                            val intent = Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(uri, ReceiptStore.mimeType(value))
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            try {
-                                context.startActivity(intent)
-                            } catch (e: ActivityNotFoundException) {
-                                Toast.makeText(context, "No app can open this receipt", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    }) { Text("View") }
+                    TextButton(onClick = { ReceiptStore.openReceipt(context, value) }) { Text("View") }
                 }
                 TextButton(onClick = { onValueChange("") }) { Text("Remove") }
             }

@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DirectionsCar
@@ -138,7 +140,7 @@ class MainActivity : FragmentActivity() {
 
             val backupWarning: String? = when {
                 !autoBackupEnabled || autoBackupUri == null ->
-                    "Auto-backup is off. Turn it on in Car & Backup so your data is saved to Google Drive after every change."
+                    "Auto-backup is off. Turn it on in Garage → Vehicle so your data is saved to Google Drive after every change."
                 lastBackupError != null ->
                     "Auto-backup is failing: $lastBackupError. It keeps retrying; make sure Google Drive is available."
                 lastBackupMs > 0L && System.currentTimeMillis() - lastBackupMs > 30L * 24 * 60 * 60 * 1000 ->
@@ -147,9 +149,17 @@ class MainActivity : FragmentActivity() {
             }
 
             CarCostStatsTheme(darkTheme = useDarkTheme) {
-                var currentTab by remember { mutableStateOf(AppTab.DASHBOARD) }
+                var currentTab by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
+                var serviceSection by rememberSaveable { mutableIntStateOf(0) }
+                var remindersSection by rememberSaveable { mutableIntStateOf(0) }
+                var garageSection by rememberSaveable { mutableIntStateOf(0) }
                 var autoOpenFuel by remember { mutableStateOf(false) }
                 var autoOpenExpense by remember { mutableStateOf(false) }
+                var autoOpenTrip by remember { mutableStateOf(false) }
+                var tripDetailOpen by remember { mutableStateOf(false) }
+                var autoOpenReminder by remember { mutableStateOf(false) }
+                var autoOpenMaintenance by remember { mutableStateOf(false) }
+                var autoOpenDocument by remember { mutableStateOf(false) }
 
                 val action = pendingAction
                 LaunchedEffect(action, state.hasVehicles, locked) {
@@ -161,9 +171,13 @@ class MainActivity : FragmentActivity() {
                             }
                             ACTION_ADD_EXPENSE -> {
                                 currentTab = AppTab.EXPENSES
+                                serviceSection = 0
                                 autoOpenExpense = true
                             }
-                            ACTION_OPEN_REMINDERS -> currentTab = AppTab.REMINDERS
+                            ACTION_OPEN_REMINDERS -> {
+                                currentTab = AppTab.REMINDERS
+                                remindersSection = 0
+                            }
                         }
                         pendingAction = null
                     }
@@ -270,6 +284,30 @@ class MainActivity : FragmentActivity() {
                             )
                         },
                         snackbarHost = { SnackbarHost(snackbarHostState) },
+                        floatingActionButton = {
+                            val fabSpec: Pair<String, () -> Unit>? = when (currentTab) {
+                                AppTab.FUEL -> "Add Fuel Log" to { autoOpenFuel = true }
+                                AppTab.EXPENSES -> when {
+                                    serviceSection == 0 -> "Add Expense" to { autoOpenExpense = true }
+                                    !tripDetailOpen -> "New Trip" to { autoOpenTrip = true }
+                                    else -> null
+                                }
+                                AppTab.REMINDERS -> if (remindersSection == 0) {
+                                    "Add Reminder" to { autoOpenReminder = true }
+                                } else {
+                                    "Log Service" to { autoOpenMaintenance = true }
+                                }
+                                AppTab.VEHICLE -> if (garageSection == 1) {
+                                    "Add Document" to { autoOpenDocument = true }
+                                } else null
+                                AppTab.DASHBOARD -> null
+                            }
+                            fabSpec?.let { (label, onClick) ->
+                                FloatingActionButton(onClick = onClick) {
+                                    Icon(Icons.Default.Add, contentDescription = label)
+                                }
+                            }
+                        },
                         bottomBar = {
                             NavigationBar(
                                 containerColor = MaterialTheme.colorScheme.surface,
@@ -309,15 +347,14 @@ class MainActivity : FragmentActivity() {
                                 modifier = Modifier.padding(innerPadding)
                             )
                             AppTab.EXPENSES -> {
-                                var section by remember { mutableIntStateOf(0) }
                                 Column(modifier = Modifier.padding(innerPadding)) {
                                     SegmentedTabs(
                                         titles = listOf("Expenses", "Trips"),
-                                        selectedIndex = section,
-                                        onSelect = { section = it },
+                                        selectedIndex = serviceSection,
+                                        onSelect = { serviceSection = it },
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                     )
-                                    if (section == 0) {
+                                    if (serviceSection == 0) {
                                         ExpensesScreen(
                                             state = state,
                                             dateFormat = dateFormat,
@@ -338,21 +375,23 @@ class MainActivity : FragmentActivity() {
                                             onAddTripExpense = vm::addTripExpense,
                                             onLinkItems = vm::linkToTrip,
                                             onUnlink = vm::unlinkFromTrip,
+                                            autoOpenAdd = autoOpenTrip,
+                                            onAutoOpenHandled = { autoOpenTrip = false },
+                                            onDetailOpenChange = { tripDetailOpen = it },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
                                 }
                             }
                             AppTab.REMINDERS -> {
-                                var section by remember { mutableIntStateOf(0) }
                                 Column(modifier = Modifier.padding(innerPadding)) {
                                     SegmentedTabs(
                                         titles = listOf("Reminders", "Maintenance"),
-                                        selectedIndex = section,
-                                        onSelect = { section = it },
+                                        selectedIndex = remindersSection,
+                                        onSelect = { remindersSection = it },
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                     )
-                                    if (section == 0) {
+                                    if (remindersSection == 0) {
                                         RemindersScreen(
                                             state = state,
                                             dateFormat = dateFormat,
@@ -360,6 +399,8 @@ class MainActivity : FragmentActivity() {
                                             onUpdateReminder = vm::updateReminder,
                                             onCompleteReminder = vm::completeReminder,
                                             onDeleteReminder = vm::deleteReminder,
+                                            autoOpenAdd = autoOpenReminder,
+                                            onAutoOpenHandled = { autoOpenReminder = false },
                                             modifier = Modifier.weight(1f)
                                         )
                                     } else {
@@ -374,29 +415,30 @@ class MainActivity : FragmentActivity() {
                                             onDeleteCategory = vm::deleteMaintenanceCategory,
                                             onSetInterval = vm::setMaintenanceInterval,
                                             onResetInterval = vm::resetMaintenanceInterval,
+                                            autoOpenAdd = autoOpenMaintenance,
+                                            onAutoOpenHandled = { autoOpenMaintenance = false },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
                                 }
                             }
                             AppTab.VEHICLE -> {
-                                var section by remember { mutableIntStateOf(0) }
                                 val documentMessage by vm.documentMessage.collectAsState()
                                 Column(modifier = Modifier.padding(innerPadding)) {
                                     SegmentedTabs(
                                         titles = listOf("Vehicle", "Documents", "Value"),
-                                        selectedIndex = section,
-                                        onSelect = { section = it },
+                                        selectedIndex = garageSection,
+                                        onSelect = { garageSection = it },
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                     )
-                                    if (section == 2) {
+                                    if (garageSection == 2) {
                                         DepreciationScreen(
                                             state = state,
                                             onSave = vm::saveDepreciation,
                                             onReset = vm::resetDepreciation,
                                             modifier = Modifier.weight(1f)
                                         )
-                                    } else if (section == 1) {
+                                    } else if (garageSection == 1) {
                                         DocumentsScreen(
                                             state = state,
                                             dateFormat = dateFormat,
@@ -404,6 +446,8 @@ class MainActivity : FragmentActivity() {
                                             onMessageShown = vm::clearDocumentMessage,
                                             onSave = vm::saveDocument,
                                             onDelete = vm::deleteDocument,
+                                            autoOpenAdd = autoOpenDocument,
+                                            onAutoOpenHandled = { autoOpenDocument = false },
                                             modifier = Modifier.weight(1f)
                                         )
                                     } else

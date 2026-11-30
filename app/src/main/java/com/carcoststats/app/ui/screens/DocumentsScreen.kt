@@ -74,6 +74,8 @@ fun DocumentsScreen(
     onMessageShown: () -> Unit,
     onSave: (draft: VehicleDocument, pickedUri: Uri?, removeFile: Boolean) -> Unit,
     onDelete: (VehicleDocument) -> Unit,
+    autoOpenAdd: Boolean = false,
+    onAutoOpenHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -81,6 +83,12 @@ fun DocumentsScreen(
     var editing by remember { mutableStateOf<VehicleDocument?>(null) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<VehicleDocument?>(null) }
+    LaunchedEffect(autoOpenAdd) {
+        if (autoOpenAdd) {
+            creating = true
+            onAutoOpenHandled()
+        }
+    }
 
     LaunchedEffect(message) {
         if (message != null) {
@@ -93,15 +101,9 @@ fun DocumentsScreen(
     val shown = sorted.filter { filter == null || it.type == filter }
     val attention = documentsNeedingAttention(state.documents)
 
-    Scaffold(
+    LazyColumn(
         modifier = modifier.fillMaxSize(),
-        floatingActionButton = {
-            FloatingActionButton(onClick = { creating = true }) { Icon(Icons.Default.Add, contentDescription = "Add document") }
-        }
-    ) { inner ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(inner),
-            contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 88.dp),
+        contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -145,7 +147,6 @@ fun DocumentsScreen(
                     onDelete = { deleting = d }
                 )
             }
-        }
     }
 
     if (creating) {

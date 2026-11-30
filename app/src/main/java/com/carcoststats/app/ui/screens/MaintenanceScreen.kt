@@ -34,6 +34,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +72,8 @@ fun MaintenanceScreen(
     onDeleteCategory: (MaintenanceCategory) -> Unit,
     onSetInterval: (categoryId: Long, intervalKm: Int, intervalMonths: Int) -> Unit,
     onResetInterval: (categoryId: Long) -> Unit,
+    autoOpenAdd: Boolean = false,
+    onAutoOpenHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val cur = state.carProfile.currencySymbol
@@ -89,18 +92,16 @@ fun MaintenanceScreen(
     var editing by remember { mutableStateOf<MaintenanceRecord?>(null) }
     var deleting by remember { mutableStateOf<MaintenanceRecord?>(null) }
     var showManager by remember { mutableStateOf(false) }
-
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        floatingActionButton = {
-            FloatingActionButton(onClick = { logFor = -1L }) {
-                Icon(Icons.Default.Add, contentDescription = "Log service")
-            }
+    LaunchedEffect(autoOpenAdd) {
+        if (autoOpenAdd) {
+            logFor = -1L
+            onAutoOpenHandled()
         }
-    ) { inner ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(inner),
-            contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 88.dp),
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -199,7 +200,6 @@ fun MaintenanceScreen(
                     }
                 }
             }
-        }
     }
 
     logFor?.let { preselect ->
