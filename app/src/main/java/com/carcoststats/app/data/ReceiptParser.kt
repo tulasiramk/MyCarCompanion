@@ -160,24 +160,71 @@ object ReceiptParser {
 
     // -------------------------------------------------------------- merchants
 
-    private val NOT_A_NAME = Regex(
-    """(tax\s*invoice|invoice|receipt|cash\s*memo|bill|gstin|(^|[^A-Za-z0-9])gst([^A-Za-z0-9]|$)|(^|[^A-Za-z0-9])vat([^A-Za-z0-9]|$)|(^|[^A-Za-z0-9])tel([^A-Za-z0-9]|$)|phone|ph[:.]|(^|[^A-Za-z0-9])mob|www\.|http|@|customer|duplicate|original|thank|welcome|address|(^|[^A-Za-z0-9])date([^A-Za-z0-9]|$)|(^|[^A-Za-z0-9])time([^A-Za-z0-9]|$)|(^|[^A-Za-z0-9])no[.:]|(^|[^A-Za-z0-9])copy([^A-Za-z0-9]|$))""",
-    RegexOption.IGNORE_CASE
+    
+    private val NOT_A_NAME_PHRASES = listOf(
+        "tax invoice",
+        "invoice",
+        "receipt",
+        "cash memo",
+        "bill",
+        "gstin",
+        "phone",
+        "customer",
+        "duplicate",
+        "original",
+        "thank",
+        "welcome",
+        "address"
     )
+
+    private val NOT_A_NAME_WORDS = setOf(
+        "gst", "vat", "tel", "mob", "mobile",
+        "date", "time", "copy", "www", "http"
+    )
+
+    private fun isNotMerchantName(line: String): Boolean {
+        val lower = line.lowercase()
+
+        if ('@' in line) return true
+        if ("www." in lower || "http" in lower) return true
+        if ("ph:" in lower || "ph." in lower) return true
+
+        if (NOT_A_NAME_PHRASES.any { lower.contains(it) }) return true
+
+        val words = lower
+            .split { !it.isLetterOrDigit() }
+            .filter { it.isNotEmpty() }
+
+        if (words.any { it in NOT_A_NAME_WORDS }) return true
+
+        if (lower.startsWith("no:") || lower.startsWith("no.")) return true
+
+        return false
+    }
+
     fun findMerchants(text: String): List<String> {
-        val candidates = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(8)
+        val candidates = text.lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .take(8)
+
         val names = mutableListOf<String>()
+
         for (line in candidates) {
             val cleaned = line.trim { !it.isLetterOrDigit() }
             val letters = cleaned.count { it.isLetter() }
             val visible = cleaned.count { !it.isWhitespace() }
+
             if (letters < 3 || visible == 0 || letters * 2 < visible) continue
             if (cleaned.length > 40) continue
-            if (NOT_A_NAME.containsMatchIn(cleaned)) continue
+            if (isNotMerchantName(cleaned)) continue
+
             if (findDates(cleaned, LocalDate.of(2100, 1, 1)).isNotEmpty()) continue
+
             if (cleaned !in names) names += cleaned
             if (names.size == 3) break
         }
+
         return names
     }
 }
