@@ -191,9 +191,25 @@ object ReceiptParser {
 
         if (NOT_A_NAME_PHRASES.any { lower.contains(it) }) return true
 
-        val words = lower
-            .split { !it.isLetterOrDigit() }
-            .filter { it.isNotEmpty() }
+                val words = mutableListOf<String>()
+        val currentWord = StringBuilder()
+
+        for (ch in lower) {
+            if (ch.isLetterOrDigit()) {
+                currentWord.append(ch)
+            } else {
+                if (currentWord.isNotEmpty()) {
+                    words.add(currentWord.toString())
+                    currentWord.clear()
+                }
+            }
+        }
+
+        if (currentWord.isNotEmpty()) {
+            words.add(currentWord.toString())
+        }
+
+        if (words.any { it in NOT_A_NAME_WORDS }) return true
 
         if (words.any { it in NOT_A_NAME_WORDS }) return true
 
