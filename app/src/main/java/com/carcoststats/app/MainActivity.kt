@@ -272,9 +272,10 @@ class MainActivity : FragmentActivity() {
                             TopAppBar(
                                 title = { Text("My Car Companion", style = MaterialTheme.typography.titleLarge) },
                                 actions = {
-                                    if (state.vehicles.size > 1) {
+                                    val switcherVehicles = state.vehicles.filter { !it.isArchived || it.id == state.activeVehicleId }
+                                    if (switcherVehicles.size > 1) {
                                         VehicleSwitcher(
-                                            vehicles = state.vehicles,
+                                            vehicles = switcherVehicles,
                                             activeVehicleId = state.activeVehicleId,
                                             onSwitch = vm::switchVehicle
                                         )
@@ -334,6 +335,28 @@ class MainActivity : FragmentActivity() {
                                 range = heroRange,
                                 onRangeChange = vm::setHeroRange,
                                 backupWarning = backupWarning,
+                                onQuickAddFuel = {
+                                    currentTab = AppTab.FUEL
+                                    autoOpenFuel = true
+                                },
+                                onQuickAddExpense = {
+                                    currentTab = AppTab.EXPENSES
+                                    serviceSection = 0
+                                    autoOpenExpense = true
+                                },
+                                onQuickAddTrip = {
+                                    currentTab = AppTab.EXPENSES
+                                    serviceSection = 1
+                                    autoOpenTrip = true
+                                },
+                                onOpenReminders = {
+                                    currentTab = AppTab.REMINDERS
+                                    remindersSection = 0
+                                },
+                                onOpenBackupSettings = {
+                                    currentTab = AppTab.VEHICLE
+                                    garageSection = 0
+                                },
                                 modifier = Modifier.padding(innerPadding)
                             )
                             AppTab.FUEL -> FuelScreen(
@@ -466,6 +489,7 @@ class MainActivity : FragmentActivity() {
                                 onSetAppLockEnabled = vm::setAppLockEnabled,
                                 onExportPdf = vm::exportPdfReport,
                                 onSwitchVehicle = vm::switchVehicle,
+                                onSetVehicleArchived = vm::setVehicleArchived,
                                 onAddVehicle = vm::addVehicleByName,
                                 onSetThemeMode = vm::setThemeMode,
                                 onSetAutoBackupEnabled = vm::setAutoBackupEnabled,

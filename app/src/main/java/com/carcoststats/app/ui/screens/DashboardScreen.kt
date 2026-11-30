@@ -63,6 +63,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.layout.PaddingValues as BtnPaddingValues
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.data.CarCostDataState
 import com.carcoststats.app.data.DateFormatOption
@@ -110,6 +113,11 @@ fun DashboardScreen(
     range: DateRange,
     onRangeChange: (DateRange) -> Unit,
     backupWarning: String? = null,
+    onQuickAddFuel: () -> Unit = {},
+    onQuickAddExpense: () -> Unit = {},
+    onQuickAddTrip: () -> Unit = {},
+    onOpenReminders: () -> Unit = {},
+    onOpenBackupSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val stats = state.stats
@@ -138,7 +146,7 @@ fun DashboardScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        backupWarningItem(backupWarning)
+        backupWarningItem(backupWarning, onClick = onOpenBackupSettings)
 
         // Car header
         item {
@@ -218,6 +226,30 @@ fun DashboardScreen(
             }
         }
 
+        // Quick actions
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onQuickAddFuel,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = BtnPaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                ) { Text("+ Fuel", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                FilledTonalButton(
+                    onClick = onQuickAddExpense,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = BtnPaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                ) { Text("+ Expense", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                FilledTonalButton(
+                    onClick = onQuickAddTrip,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = BtnPaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                ) { Text("+ Trip", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+
         // Coming up: overdue / soon-due reminders at a glance
         val upcoming = upcomingReminders(state.reminders, stats.currentOdometerKm)
         if (upcoming.isNotEmpty()) {
@@ -228,7 +260,11 @@ fun DashboardScreen(
                         upcoming.forEach { u ->
                             val urgent = u.stage == ReminderStage.OVERDUE || u.stage == ReminderStage.TODAY
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(onClick = onOpenReminders)
+                                    .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -531,8 +567,8 @@ private fun StatTile(
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -622,35 +658,54 @@ private fun MonthlyChart(months: List<MonthlyCostSummary>, cur: String) {
             } else {
                 Text("Tap a bar for details • last ${months.size} months", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().height(chartHeight.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                months.forEachIndexed { i, m ->
-                    val a = if (selected == -1 || selected == i) 1f else 0.35f
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clickable { selected = if (selected == i) -1 else i },
-                        verticalArrangement = Arrangement.Bottom
-                    ) {
-                        if (m.maintenanceCost > 0) {
-                            val h = maxOf(chartHeight * (m.maintenanceCost / maxTotal).toFloat(), 2f)
-                            Box(modifier = Modifier.fillMaxWidth().height(h.dp).alpha(a).background(AmberAccent))
-                        }
-                        if (m.fuelCost > 0) {
-                            val h = maxOf(chartHeight * (m.fuelCost / maxTotal).toFloat(), 2f)
-                            Box(modifier = Modifier.fillMaxWidth().height(h.dp).alpha(a).background(TealSecondary))
+            val gridColor = MaterialTheme.colorScheme.outlineVariant
+            Box(modifier = Modifier.fillMaxWidth().height(chartHeight.dp)) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
+                        val y = size.height * frac
+                        drawLine(gridColor.copy(alpha = 0.6f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    months.forEachIndexed { i, m ->
+                        val a = if (selected == -1 || selected == i) 1f else 0.35f
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable { selected = if (selected == i) -1 else i },
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            if (m.maintenanceCost > 0) {
+                                val h = maxOf(chartHeight * (m.maintenanceCost / maxTotal).toFloat(), 2f)
+                                Box(modifier = Modifier.fillMaxWidth().height(h.dp).alpha(a).background(AmberAccent))
+                            }
+                            if (m.fuelCost > 0) {
+                                val h = maxOf(chartHeight * (m.fuelCost / maxTotal).toFloat(), 2f)
+                                Box(modifier = Modifier.fillMaxWidth().height(h.dp).alpha(a).background(TealSecondary))
+                            }
                         }
                     }
                 }
             }
+            val crossesYears = months.map { it.monthKey.take(4) }.distinct().size > 1
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                months.forEach { m ->
-                    Text(m.monthKey.takeLast(2), modifier = Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
+                months.forEachIndexed { idx, m ->
+                    val lbl = runCatching {
+                        val ym = YearMonth.parse(m.monthKey)
+                        val shortMon = ym.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                        if (crossesYears && (idx == 0 || ym.monthValue == 1)) "$shortMon '${ym.year % 100}" else shortMon
+                    }.getOrDefault(m.monthKey.takeLast(2))
+                    Text(lbl, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Clip)
                 }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Mid ${formatCurrency(maxTotal / 2, cur)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Max ${formatCurrency(maxTotal, cur)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 LegendDot(TealSecondary, "Fuel")
@@ -688,6 +743,11 @@ private fun EconomyChart(points: List<EconPoint>, dateFormat: DateFormatOption) 
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary
             )
+            val gridColor = MaterialTheme.colorScheme.outlineVariant
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Min ${String.format("%.1f", minV)} km/L", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Max ${String.format("%.1f", maxV)} km/L", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -705,6 +765,10 @@ private fun EconomyChart(points: List<EconPoint>, dateFormat: DateFormatOption) 
             ) {
                 val stepX = size.width / (n - 1)
                 fun yFor(v: Double): Float = size.height * (0.9f - 0.8f * ((v - minV) / range).toFloat())
+                listOf(0.1f, 0.5f, 0.9f).forEach { frac ->
+                    val y = size.height * frac
+                    drawLine(gridColor.copy(alpha = 0.55f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                }
                 val path = Path()
                 points.forEachIndexed { i, pt ->
                     val x = stepX * i
@@ -724,6 +788,10 @@ private fun EconomyChart(points: List<EconPoint>, dateFormat: DateFormatOption) 
                 )
                 drawCircle(color = lineColor, radius = 8.dp.toPx(), center = Offset(sx, yFor(points[si].value)))
                 drawCircle(color = Color.White, radius = 3.dp.toPx(), center = Offset(sx, yFor(points[si].value)))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatDate(points.first().date, dateFormat), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(formatDate(points.last().date, dateFormat), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text("Tap or drag along the line to inspect each tank", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

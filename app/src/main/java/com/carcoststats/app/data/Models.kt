@@ -97,7 +97,8 @@ data class CarProfile(
     val insuranceTermUnit: InsuranceTermUnit = InsuranceTermUnit.YEARS,
     val insuranceLastDate: String = "",
     val insuranceNextDueDate: String = "",
-    val insurancePremium: Double = 0.0
+    val insurancePremium: Double = 0.0,
+    val isArchived: Boolean = false
 ) {
     val totalPurchaseCost: Double
         get() = exShowroomPrice + registrationAndTax + initialInsurance + accessoriesCost

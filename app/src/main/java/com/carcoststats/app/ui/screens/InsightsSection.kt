@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.carcoststats.app.ui.theme.AmberAccent
 
 /** Compact, dismissible banner shown at the top of the Stats screen when backups need attention. */
-fun LazyListScope.backupWarningItem(message: String?) {
+fun LazyListScope.backupWarningItem(message: String?, onClick: (() -> Unit)? = null) {
     if (message == null) return
     item {
         var dismissed by rememberSaveable(message) { mutableStateOf(false) }
@@ -35,7 +36,9 @@ fun LazyListScope.backupWarningItem(message: String?) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = AmberAccent.copy(alpha = 0.14f)),
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             ) {
                 Row(
                     modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),

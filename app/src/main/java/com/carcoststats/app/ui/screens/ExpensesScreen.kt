@@ -350,6 +350,7 @@ private val QUICK_TITLES: Map<ExpenseCategory, List<String>> = mapOf(
 
 private fun money(v: Double) = String.format(java.util.Locale.US, "%.2f", v).removeSuffix(".00")
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddEditExpenseDialog(
     existing: ExpenseLog?,
@@ -382,14 +383,25 @@ private fun AddEditExpenseDialog(
     val youPay = if (bill != null) bill - claim else null
     val titleChips = (recentTitles[category].orEmpty() + QUICK_TITLES[category].orEmpty()).distinct().take(8)
 
-    AlertDialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Add expense" else "Edit expense") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                if (existing == null) "Add expense" else "Edit expense",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -492,26 +504,31 @@ private fun AddEditExpenseDialog(
                     onUseDate = { date = it },
                     onUseAmount = { billText = money(it) }
                 )
-                errorMsg?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
+            errorMsg?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
-        },
-        confirmButton = {
-            Button(onClick = {
-                val odo = odoText.trim().toIntOrNull() ?: 0
-                val effectiveTitle = title.trim().ifBlank { category.label }
-                if (!isValidIsoDate(date.trim())) {
-                    errorMsg = "Pick a valid date."
-                } else if (bill == null || bill <= 0) {
-                    errorMsg = "Enter the amount."
-                } else if (claim < 0 || claim > bill) {
-                    errorMsg = "The insurance claim cannot be more than the bill."
-                } else {
-                    onSave(date.trim(), odo, category, effectiveTitle, bill - claim, vendor.trim(), notes.trim(), receiptUri.trim(), claim)
-                }
-            }) { Text(if (existing == null) "Save" else "Update") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                Button(
+                    onClick = {
+                        val odo = odoText.trim().toIntOrNull() ?: 0
+                        val effectiveTitle = title.trim().ifBlank { category.label }
+                        if (!isValidIsoDate(date.trim())) {
+                            errorMsg = "Pick a valid date."
+                        } else if (bill == null || bill <= 0) {
+                            errorMsg = "Enter the amount."
+                        } else if (claim < 0 || claim > bill) {
+                            errorMsg = "The insurance claim cannot be more than the bill."
+                        } else {
+                            onSave(date.trim(), odo, category, effectiveTitle, bill - claim, vendor.trim(), notes.trim(), receiptUri.trim(), claim)
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (existing == null) "Save" else "Update") }
+            }
+        }
+    }
 }

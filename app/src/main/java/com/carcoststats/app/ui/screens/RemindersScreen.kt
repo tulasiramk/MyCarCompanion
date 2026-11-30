@@ -301,6 +301,7 @@ private fun StatusPill(dueDate: String, dueOdo: Int, currentOdo: Int) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReminderDialog(
     existing: ReminderItem?,
@@ -318,14 +319,25 @@ private fun ReminderDialog(
     var repeatMonthsText by remember { mutableStateOf(existing?.repeatEveryMonths?.takeIf { it > 0 }?.toString() ?: "") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Add Reminder" else "Edit Reminder") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                if (existing == null) "Add Reminder" else "Edit Reminder",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -389,30 +401,35 @@ private fun ReminderDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                errorMsg?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            errorMsg?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                Button(
+                    onClick = {
+                        if (title.isBlank()) {
+                            errorMsg = "Enter a reminder title."
+                        } else if (dueDate.isNotBlank() && !isValidIsoDate(dueDate.trim())) {
+                            errorMsg = "Date must be in YYYY-MM-DD format (or leave it empty)."
+                        } else {
+                            onSave(
+                                title.trim(),
+                                type,
+                                dueDate.trim(),
+                                dueOdoText.trim().toIntOrNull() ?: 0,
+                                notes.trim(),
+                                repeatKmText.trim().toIntOrNull() ?: 0,
+                                repeatMonthsText.trim().toIntOrNull() ?: 0
+                            )
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (existing == null) "Save" else "Update") }
             }
-        },
-        confirmButton = {
-            Button(onClick = {
-                if (title.isBlank()) {
-                    errorMsg = "Enter a reminder title."
-                } else if (dueDate.isNotBlank() && !isValidIsoDate(dueDate.trim())) {
-                    errorMsg = "Date must be in YYYY-MM-DD format (or leave it empty)."
-                } else {
-                    onSave(
-                        title.trim(),
-                        type,
-                        dueDate.trim(),
-                        dueOdoText.trim().toIntOrNull() ?: 0,
-                        notes.trim(),
-                        repeatKmText.trim().toIntOrNull() ?: 0,
-                        repeatMonthsText.trim().toIntOrNull() ?: 0
-                    )
-                }
-            }) { Text(if (existing == null) "Save" else "Update") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+        }
+    }
 }
 
 @Composable

@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.MonthlyFuel
@@ -68,26 +70,45 @@ fun MonthlyFuelChart(months: List<MonthlyFuel>, cur: String) {
             } else {
                 Text("Tap a bar for details \u2022 last ${months.size} months", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().height(110.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.Bottom
-            ) {
-                months.forEachIndexed { i, m ->
-                    val a = if (selected == -1 || selected == i) 1f else 0.35f
-                    Column(
-                        modifier = Modifier.weight(1f).fillMaxHeight().clickable { selected = if (selected == i) -1 else i },
-                        verticalArrangement = Arrangement.Bottom
-                    ) {
-                        val h = maxOf(110f * (m.cost / maxCost).toFloat(), 2f)
-                        Box(modifier = Modifier.fillMaxWidth().height(h.dp).alpha(a).background(TealSecondary))
+            val gridColor = MaterialTheme.colorScheme.outlineVariant
+            Box(modifier = Modifier.fillMaxWidth().height(110.dp)) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
+                        val y = size.height * frac
+                        drawLine(gridColor.copy(alpha = 0.6f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    months.forEachIndexed { i, m ->
+                        val a = if (selected == -1 || selected == i) 1f else 0.35f
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxHeight().clickable { selected = if (selected == i) -1 else i },
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            val h = maxOf(110f * (m.cost / maxCost).toFloat(), 2f)
+                            Box(modifier = Modifier.fillMaxWidth().height(h.dp).alpha(a).background(TealSecondary))
+                        }
                     }
                 }
             }
+            val crossesYears = months.map { it.month.take(4) }.distinct().size > 1
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                months.forEach { m ->
-                    Text(m.month.takeLast(2), modifier = Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall)
+                months.forEachIndexed { idx, m ->
+                    val lbl = runCatching {
+                        val ym = YearMonth.parse(m.month)
+                        val shortMon = ym.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                        if (crossesYears && (idx == 0 || ym.monthValue == 1)) "$shortMon '${ym.year % 100}" else shortMon
+                    }.getOrDefault(m.month.takeLast(2))
+                    Text(lbl, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Clip)
                 }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Mid ${formatCurrency(maxCost / 2, cur)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Max ${formatCurrency(maxCost, cur)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -110,6 +131,11 @@ fun FuelPriceChart(points: List<PricePoint>, cur: String, dateFormat: DateFormat
                 "${formatDate(p.date, dateFormat)} \u2022 ${formatCurrencyDecimal(p.pricePerLiter, cur)}/L",
                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary
             )
+            val gridColor = MaterialTheme.colorScheme.outlineVariant
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Min ${formatCurrencyDecimal(minV, cur)}/L", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Max ${formatCurrencyDecimal(maxV, cur)}/L", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Canvas(
                 modifier = Modifier.fillMaxWidth().height(110.dp)
                     .pointerInput(n) {
@@ -123,6 +149,10 @@ fun FuelPriceChart(points: List<PricePoint>, cur: String, dateFormat: DateFormat
             ) {
                 val stepX = size.width / (n - 1)
                 fun yFor(v: Double): Float = size.height * (0.9f - 0.8f * ((v - minV) / range).toFloat())
+                listOf(0.1f, 0.5f, 0.9f).forEach { frac ->
+                    val y = size.height * frac
+                    drawLine(gridColor.copy(alpha = 0.55f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                }
                 val path = Path()
                 points.forEachIndexed { i, pt ->
                     if (i == 0) path.moveTo(0f, yFor(pt.pricePerLiter)) else path.lineTo(stepX * i, yFor(pt.pricePerLiter))
@@ -131,10 +161,10 @@ fun FuelPriceChart(points: List<PricePoint>, cur: String, dateFormat: DateFormat
                 val si = selected.coerceIn(0, n - 1)
                 drawCircle(color = lineColor, radius = 7.dp.toPx(), center = Offset(stepX * si, yFor(points[si].pricePerLiter)))
             }
-            Text(
-                "Lowest ${formatCurrencyDecimal(minV, cur)} \u2022 highest ${formatCurrencyDecimal(maxV, cur)}",
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(formatDate(points.first().date, dateFormat), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(formatDate(points.last().date, dateFormat), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

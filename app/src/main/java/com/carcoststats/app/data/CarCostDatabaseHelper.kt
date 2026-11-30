@@ -34,7 +34,8 @@ class CarCostDatabaseHelper(context: Context) :
                 insurance_term_unit TEXT NOT NULL DEFAULT 'YEARS',
                 insurance_last_date TEXT NOT NULL DEFAULT '',
                 insurance_next_due_date TEXT NOT NULL DEFAULT '',
-                insurance_premium REAL NOT NULL DEFAULT 0
+                insurance_premium REAL NOT NULL DEFAULT 0,
+                is_archived INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -142,6 +143,7 @@ class CarCostDatabaseHelper(context: Context) :
         addColumnIfMissing(db, TABLE_CAR, "registration_and_tax", "REAL NOT NULL DEFAULT 0")
         addColumnIfMissing(db, TABLE_CAR, "initial_insurance", "REAL NOT NULL DEFAULT 0")
         addColumnIfMissing(db, TABLE_CAR, "accessories_cost", "REAL NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "is_archived", "INTEGER NOT NULL DEFAULT 0")
 
         addColumnIfMissing(db, TABLE_FUEL, "station", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, TABLE_FUEL, "notes", "TEXT NOT NULL DEFAULT ''")
@@ -258,7 +260,8 @@ class CarCostDatabaseHelper(context: Context) :
                         insuranceTermUnit = unit,
                         insuranceLastDate = c.str("insurance_last_date"),
                         insuranceNextDueDate = c.str("insurance_next_due_date"),
-                        insurancePremium = c.dbl("insurance_premium")
+                        insurancePremium = c.dbl("insurance_premium"),
+                        isArchived = c.int("is_archived") == 1
                     )
                 )
             }
@@ -291,12 +294,18 @@ class CarCostDatabaseHelper(context: Context) :
             put("insurance_last_date", profile.insuranceLastDate)
             put("insurance_next_due_date", profile.insuranceNextDueDate)
             put("insurance_premium", profile.insurancePremium)
+            put("is_archived", if (profile.isArchived) 1 else 0)
         }
         return writableDatabase.insertWithOnConflict(TABLE_CAR, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     fun insertNewVehicle(profile: CarProfile): Long {
         return saveCarProfile(profile.copy(id = 0L))
+    }
+
+    fun setVehicleArchived(vehicleId: Long, archived: Boolean) {
+        val cv = ContentValues().apply { put("is_archived", if (archived) 1 else 0) }
+        writableDatabase.update(TABLE_CAR, cv, "id = ?", arrayOf(vehicleId.toString()))
     }
 
     fun getFuelLogsForVehicle(vehicleId: Long): List<FuelLog> {

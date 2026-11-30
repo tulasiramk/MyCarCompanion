@@ -323,6 +323,7 @@ private fun FuelLogCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddEditFuelDialog(
     existing: FuelLog?,
@@ -345,14 +346,25 @@ private fun AddEditFuelDialog(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var shownWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
 
-    AlertDialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Log Fuel Fill-up" else "Edit Fuel Fill-up") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                if (existing == null) "Log Fuel Fill-up" else "Edit Fuel Fill-up",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DatePickerField(
                         value = date,
@@ -448,33 +460,37 @@ private fun AddEditFuelDialog(
                 errorMsg?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
-                shownWarnings.forEach {
-                    Text("Check: $it", color = AmberAccent, style = MaterialTheme.typography.bodySmall)
-                }
+            shownWarnings.forEach {
+                Text("Check: $it", color = AmberAccent, style = MaterialTheme.typography.bodySmall)
             }
-        },
-        confirmButton = {
-            Button(onClick = {
-                val odo = odoText.trim().toIntOrNull()
-                val liters = litersText.trim().toDoubleOrNull()
-                val cost = costText.trim().toDoubleOrNull()
-                if (!isValidIsoDate(date.trim())) {
-                    errorMsg = "Date must be in YYYY-MM-DD format."
-                } else if (odo == null || liters == null || liters <= 0 || cost == null || cost <= 0) {
-                    errorMsg = "Enter valid odometer, liters, and cost."
-                } else {
-                    errorMsg = null
-                    val others = allLogs.filter { it.id != existing?.id }
-                    val warnings = fuelEntryWarnings(others, date.trim(), odo, liters, cost, isFullTank, avgPrice)
-                    if (warnings.isNotEmpty() && warnings != shownWarnings) {
-                        // Show the warnings first; saving again with the same values confirms them.
-                        shownWarnings = warnings
-                    } else {
-                        onSave(date.trim(), odo, liters, cost, isFullTank, station.trim(), existing?.notes ?: "", receiptUri.trim())
-                    }
-                }
-            }) { Text(if (shownWarnings.isNotEmpty()) "Save anyway" else if (existing == null) "Save" else "Update") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                Button(
+                    onClick = {
+                        val odo = odoText.trim().toIntOrNull()
+                        val liters = litersText.trim().toDoubleOrNull()
+                        val cost = costText.trim().toDoubleOrNull()
+                        if (!isValidIsoDate(date.trim())) {
+                            errorMsg = "Date must be in YYYY-MM-DD format."
+                        } else if (odo == null || liters == null || liters <= 0 || cost == null || cost <= 0) {
+                            errorMsg = "Enter valid odometer, liters, and cost."
+                        } else {
+                            errorMsg = null
+                            val others = allLogs.filter { it.id != existing?.id }
+                            val warnings = fuelEntryWarnings(others, date.trim(), odo, liters, cost, isFullTank, avgPrice)
+                            if (warnings.isNotEmpty() && warnings != shownWarnings) {
+                                shownWarnings = warnings
+                            } else {
+                                onSave(date.trim(), odo, liters, cost, isFullTank, station.trim(), existing?.notes ?: "", receiptUri.trim())
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text(if (shownWarnings.isNotEmpty()) "Save anyway" else if (existing == null) "Save" else "Update") }
+            }
+        }
+    }
 }

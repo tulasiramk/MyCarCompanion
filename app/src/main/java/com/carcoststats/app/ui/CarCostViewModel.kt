@@ -341,6 +341,13 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { repository.switchVehicle(vehicleId) }
     }
 
+    fun setVehicleArchived(vehicleId: Long, archived: Boolean) {
+        viewModelScope.launch {
+            repository.setVehicleArchived(vehicleId, archived)
+            afterChange()
+        }
+    }
+
     fun addVehicle(profile: CarProfile) {
         viewModelScope.launch {
             repository.addVehicle(profile)

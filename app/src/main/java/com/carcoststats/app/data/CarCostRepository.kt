@@ -96,6 +96,22 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         refresh(vehicleId)
     }
 
+    suspend fun setVehicleArchived(vehicleId: Long, archived: Boolean) {
+        val nextActiveId = withContext(Dispatchers.IO) {
+            val all = dbHelper.getAllVehicles()
+            if (archived && all.count { !it.isArchived && it.id != vehicleId } == 0) {
+                return@withContext null
+            }
+            dbHelper.setVehicleArchived(vehicleId, archived)
+            if (archived && state.value.activeVehicleId == vehicleId) {
+                all.firstOrNull { !it.isArchived && it.id != vehicleId }?.id
+            } else {
+                state.value.activeVehicleId
+            }
+        }
+        if (nextActiveId != null) refresh(nextActiveId)
+    }
+
     suspend fun addVehicle(profile: CarProfile): Long {
         val newId = withContext(Dispatchers.IO) { dbHelper.insertNewVehicle(profile) }
         refresh(newId)

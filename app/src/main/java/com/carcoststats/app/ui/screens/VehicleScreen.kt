@@ -1,6 +1,8 @@
 package com.carcoststats.app.ui.screens
 
 import android.content.Intent
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -48,6 +50,7 @@ fun VehicleScreen(
     onSetAppLockEnabled: (Boolean) -> Unit,
     onExportPdf: ((Uri?) -> Unit) -> Unit,
     onSwitchVehicle: (Long) -> Unit,
+    onSetVehicleArchived: (Long, Boolean) -> Unit = { _, _ -> },
     onAddVehicle: (String) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onSetAutoBackupEnabled: (Boolean) -> Unit,
@@ -63,6 +66,7 @@ fun VehicleScreen(
     val context = LocalContext.current
     var showAddVehicleDialog by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showArchiveConfirm by remember { mutableStateOf(false) }
 
     val createBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
@@ -153,7 +157,8 @@ fun VehicleScreen(
         insuranceTermUnit = insTermUnit,
         insuranceLastDate = insLastDate.trim(),
         insuranceNextDueDate = insNextDate.trim(),
-        insurancePremium = insPremium.toDoubleOrNull() ?: 0.0
+        insurancePremium = insPremium.toDoubleOrNull() ?: 0.0,
+        isArchived = profile.isArchived
     )
 
     val liveProfile = buildCurrentProfile()
@@ -227,7 +232,11 @@ fun VehicleScreen(
                     }
                 }
                 Button(
-                    onClick = { onSaveProfile(buildCurrentProfile()); savedBanner = true },
+                    onClick = {
+                        onSaveProfile(buildCurrentProfile())
+                        savedBanner = true
+                        Toast.makeText(context, "Vehicle details saved", Toast.LENGTH_SHORT).show()
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Save Vehicle Details") }
             }
@@ -291,7 +300,11 @@ fun VehicleScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Button(
-                    onClick = { onSaveProfile(buildCurrentProfile()); savedBanner = true },
+                    onClick = {
+                        onSaveProfile(buildCurrentProfile())
+                        savedBanner = true
+                        Toast.makeText(context, "Purchase cost saved", Toast.LENGTH_SHORT).show()
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Save Purchase Cost") }
             }
@@ -391,7 +404,11 @@ fun VehicleScreen(
                     }
                 }
                 Button(
-                    onClick = { onSaveProfile(buildCurrentProfile()); savedBanner = true },
+                    onClick = {
+                        onSaveProfile(buildCurrentProfile())
+                        savedBanner = true
+                        Toast.makeText(context, "Loan & EMI saved", Toast.LENGTH_SHORT).show()
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Save Loan & EMI") }
             }
@@ -468,7 +485,11 @@ fun VehicleScreen(
                     )
                 }
                 Button(
-                    onClick = { onSaveProfile(buildCurrentProfile()); savedBanner = true },
+                    onClick = {
+                        onSaveProfile(buildCurrentProfile())
+                        savedBanner = true
+                        Toast.makeText(context, "Insurance details saved", Toast.LENGTH_SHORT).show()
+                    },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Save Insurance") }
             }
@@ -619,11 +640,102 @@ fun VehicleScreen(
                     }
                     Switch(checked = appLockEnabled, onCheckedChange = onSetAppLockEnabled)
                 }
-                OutlinedButton(onClick = { showClearConfirm = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Clear All Logs")
+            }
+        }
+
+        // Archived Vehicles (restore any archived vehicle)
+        val archivedVehicles = vehicles.filter { it.isArchived }
+        if (archivedVehicles.isNotEmpty()) {
+            item {
+                var expandArchived by remember { mutableStateOf(false) }
+                FolderCard(
+                    title = "Archived Vehicles (${archivedVehicles.size})",
+                    subtitle = "Hidden from switcher; all history preserved",
+                    expanded = expandArchived,
+                    onToggle = { expandArchived = !expandArchived }
+                ) {
+                    archivedVehicles.forEach { v ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(v.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                if (v.registrationNumber.isNotBlank()) {
+                                    Text(v.registrationNumber, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            OutlinedButton(onClick = { onSetVehicleArchived(v.id, false) }) {
+                                Text("Restore")
+                            }
+                        }
+                    }
                 }
             }
         }
+
+        // Danger Zone (separated from normal backup/export actions)
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.22f)
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Danger Zone",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        "Deletes fuel, expense, and reminder logs for ${liveProfile.name}. Vehicle profile, documents, and service history stay intact.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val canArchive = vehicles.count { !it.isArchived } > 1 && !profile.isArchived
+                    if (canArchive) {
+                        OutlinedButton(
+                            onClick = { showArchiveConfirm = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Archive Vehicle")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { showClearConfirm = true },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Clear All Logs")
+                    }
+                }
+            }
+        }
+    }
+
+    if (showArchiveConfirm) {
+        AlertDialog(
+            onDismissRequest = { showArchiveConfirm = false },
+            title = { Text("Archive ${liveProfile.name}?") },
+            text = {
+                Text("This hides ${liveProfile.name} from the top-bar vehicle switcher and switches to another active vehicle. All fuel, expense, trip, maintenance, and document records are preserved and can be restored anytime.")
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showArchiveConfirm = false
+                    onSetVehicleArchived(activeVehicleId, true)
+                }) { Text("Archive") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showArchiveConfirm = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showClearConfirm) {
@@ -637,7 +749,10 @@ fun VehicleScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { showClearConfirm = false; onClearAllLogs() }) { Text("Clear") }
+                Button(
+                    onClick = { showClearConfirm = false; onClearAllLogs() },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Clear Logs") }
             },
             dismissButton = { TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") } }
         )

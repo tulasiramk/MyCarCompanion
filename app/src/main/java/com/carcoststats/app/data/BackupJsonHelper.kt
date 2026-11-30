@@ -200,6 +200,7 @@ object BackupJsonHelper {
             put("insuranceLastDate", p.insuranceLastDate)
             put("insuranceNextDueDate", p.insuranceNextDueDate)
             put("insurancePremium", p.insurancePremium)
+            if (p.isArchived) put("isArchived", true)
         }
 
         val fuelArr = JSONArray()
@@ -404,7 +405,8 @@ object BackupJsonHelper {
             insuranceTermUnit = termUnit,
             insuranceLastDate = pObj.optString("insuranceLastDate", ""),
             insuranceNextDueDate = pObj.optString("insuranceNextDueDate", ""),
-            insurancePremium = pObj.optDouble("insurancePremium", 0.0)
+            insurancePremium = pObj.optDouble("insurancePremium", 0.0),
+            isArchived = pObj.optBoolean("isArchived", false)
         )
 
         val fuels = mutableListOf<FuelLog>()
