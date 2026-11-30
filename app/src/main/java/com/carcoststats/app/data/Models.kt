@@ -15,7 +15,11 @@ enum class ExpenseCategory(val label: String) {
     FINES("Fines / Challan"),
     FOOD("Food"),
     ACCOMMODATION("Accommodation"),
-    OTHER("Tax / Other")
+    OTHER("Tax / Other");
+
+    /** Categories where an insurance claim can reduce what the owner pays. */
+    val claimable: Boolean get() = this == REPAIR || this == SPARES || this == MAINTENANCE ||
+        this == SERVICE || this == ACCESSORIES || this == OTHER
 }
 
 enum class InsuranceTermUnit(val label: String) {
@@ -23,11 +27,35 @@ enum class InsuranceTermUnit(val label: String) {
     YEARS("Years")
 }
 
-enum class DateFormatOption(val label: String, val pattern: String) {
-    ISO_YYYY_MM_DD("YYYY-MM-DD", "yyyy-MM-dd"),
-    DMY_SLASH("DD/MM/YYYY", "dd/MM/yyyy"),
-    MDY_SLASH("MM/DD/YYYY", "MM/dd/yyyy"),
-    DMY_DASH("DD-MM-YYYY", "dd-MM-yyyy")
+/**
+ * Date display format, taken from the phone's region/language (no manual setting).
+ * e.g. India -> dd/MM/yyyy, USA -> MM/dd/yyyy, Germany -> dd.MM.yyyy, Sweden/Canada -> yyyy-MM-dd.
+ */
+class DateFormatOption private constructor(val pattern: String) {
+    val label: String get() = pattern.uppercase()
+
+    override fun equals(other: Any?) = other is DateFormatOption && other.pattern == pattern
+    override fun hashCode() = pattern.hashCode()
+
+    companion object {
+        private const val FALLBACK = "yyyy-MM-dd"
+
+        /** Format for the phone's current region. Always returns a usable 4-digit-year, zero-padded pattern. */
+        fun deviceDefault(locale: java.util.Locale = java.util.Locale.getDefault()): DateFormatOption {
+            val raw = runCatching {
+                java.time.format.DateTimeFormatterBuilder.getLocalizedDateTimePattern(
+                    java.time.format.FormatStyle.SHORT, null, java.time.chrono.IsoChronology.INSTANCE, locale
+                )
+            }.getOrNull() ?: return DateFormatOption(FALLBACK)
+            val normalised = raw
+                .replace(Regex("y+"), "yyyy")
+                .replace(Regex("d+"), "dd")
+                .replace(Regex("M+"), "MM")
+                .trim()
+            val ok = runCatching { java.time.format.DateTimeFormatter.ofPattern(normalised); true }.getOrDefault(false)
+            return DateFormatOption(if (ok && normalised.contains("yyyy")) normalised else FALLBACK)
+        }
+    }
 }
 
 enum class AppThemeMode(val label: String) {
@@ -166,8 +194,13 @@ data class ExpenseLog(
     val cost: Double,
     val vendor: String = "",
     val notes: String = "",
-    val receiptUri: String = ""
-)
+    val receiptUri: String = "",
+    /** Part of the bill paid by the insurer. [cost] is only what the owner paid (and is the running cost). */
+    val insuranceClaim: Double = 0.0
+) {
+    /** The full bill: what the owner paid plus what the insurer paid. */
+    val billAmount: Double get() = cost + insuranceClaim
+}
 
 data class ReminderItem(
     val id: Long = 0L,
@@ -218,6 +251,8 @@ data class DashboardStats(
     val totalFoodCost: Double = 0.0,
     val totalAccommodationCost: Double = 0.0,
     val totalEmiInterestCost: Double = 0.0,
+    /** Total the insurer paid on claims. Not part of running cost: it is money the owner did not spend. */
+    val totalInsuranceBenefit: Double = 0.0,
     val averageFuelEconomyKmPerL: Double = 0.0,
     val latestFuelEconomyKmPerL: Double? = null,
     val estimatedDepreciation: Double = 0.0,
@@ -226,14 +261,15 @@ data class DashboardStats(
     val monthlyBreakdown: List<MonthlyCostSummary> = emptyList(),
     val yearlyBreakdown: List<YearlyCostSummary> = emptyList()
 ) {
+    /** Running cost: fuel, service, repairs, insurance, tolls etc. Loan interest is NOT part of it. */
     val totalRunningCost: Double
         get() = totalFuelCost + totalServiceCost + totalMaintenanceCost + totalSparesCost +
             totalRepairCost + totalAccessoriesCost + totalInsuranceCost + totalOtherCost +
-            totalTollCost + totalParkingCost + totalFinesCost + totalFoodCost + totalAccommodationCost +
-            totalEmiInterestCost
+            totalTollCost + totalParkingCost + totalFinesCost + totalFoodCost + totalAccommodationCost
 
+    /** Everything you have paid to own the car: purchase + running cost + loan interest. */
     val totalOwnershipCost: Double
-        get() = totalPurchaseCost + totalRunningCost
+        get() = totalPurchaseCost + totalRunningCost + totalEmiInterestCost
 
     val fuelCostPerKm: Double
         get() = if (totalDistanceKm > 0) totalFuelCost / totalDistanceKm else 0.0

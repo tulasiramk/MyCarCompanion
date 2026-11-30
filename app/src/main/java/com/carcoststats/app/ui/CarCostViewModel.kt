@@ -63,14 +63,11 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
     private val _themeMode = MutableStateFlow(loadThemeMode())
     val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
 
-    private val _dateFormat = MutableStateFlow(loadDateFormat())
-    val dateFormat: StateFlow<DateFormatOption> = _dateFormat.asStateFlow()
+    /** Follows the phone's region; there is no manual date-format setting. */
+    val dateFormat: StateFlow<DateFormatOption> = MutableStateFlow(DateFormatOption.deviceDefault()).asStateFlow()
 
     private val _heroRange = MutableStateFlow(loadHeroRange())
     val heroRange: StateFlow<DateRange> = _heroRange.asStateFlow()
-
-    private val _includeEmiInterest = MutableStateFlow(prefs.getBoolean("include_emi_interest", true))
-    val includeEmiInterest: StateFlow<Boolean> = _includeEmiInterest.asStateFlow()
 
     private val _autoBackupEnabled = MutableStateFlow(prefs.getBoolean(BackupManager.KEY_ENABLED, false))
     val autoBackupEnabled: StateFlow<Boolean> = _autoBackupEnabled.asStateFlow()
@@ -103,8 +100,13 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
-        viewModelScope.launch { repository.refresh() }
-        Scheduler.ensureScheduled(appContext)
+        viewModelScope.launch {
+            runCatching { repository.refresh() }.onFailure { err ->
+                _backupStatus.value = "Your saved data could not be read (${err.message ?: err.javaClass.simpleName}). " +
+                    "Nothing was deleted. Restore a backup file below, or reinstall the previous version and export a backup first."
+            }
+        }
+        runCatching { Scheduler.ensureScheduled(appContext) }
     }
 
     override fun onCleared() {
@@ -115,11 +117,6 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
     private fun loadThemeMode(): AppThemeMode {
         val raw = prefs.getString("theme_mode", AppThemeMode.SYSTEM.name) ?: AppThemeMode.SYSTEM.name
         return runCatching { AppThemeMode.valueOf(raw) }.getOrDefault(AppThemeMode.SYSTEM)
-    }
-
-    private fun loadDateFormat(): DateFormatOption {
-        val raw = prefs.getString("date_format", DateFormatOption.ISO_YYYY_MM_DD.name) ?: DateFormatOption.ISO_YYYY_MM_DD.name
-        return runCatching { DateFormatOption.valueOf(raw) }.getOrDefault(DateFormatOption.ISO_YYYY_MM_DD)
     }
 
     private fun loadHeroRange(): DateRange {
@@ -138,19 +135,9 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         _themeMode.value = mode
     }
 
-    fun setDateFormat(option: DateFormatOption) {
-        prefs.edit().putString("date_format", option.name).apply()
-        _dateFormat.value = option
-    }
-
     fun setHeroRange(range: DateRange) {
         prefs.edit().putString("hero_date_range", range.name).apply()
         _heroRange.value = range
-    }
-
-    fun setIncludeEmiInterest(include: Boolean) {
-        prefs.edit().putBoolean("include_emi_interest", include).apply()
-        _includeEmiInterest.value = include
     }
 
     fun setAppLockEnabled(enabled: Boolean) {
@@ -189,6 +176,27 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         _backupStatus.value = "Auto-backup is on. Changes are saved to that file in the background."
     }
 
+    /** Makes [uri] the auto-backup target if the app holds write access to it. Returns false otherwise. */
+    private fun linkRestoredFile(uri: Uri): Boolean {
+        runCatching {
+            appContext.contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
+        val writable = appContext.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
+        if (!writable) return false
+        prefs.edit()
+            .putString(BackupManager.KEY_URI, uri.toString())
+            .putBoolean(BackupManager.KEY_ENABLED, true)
+            .remove(BackupManager.KEY_LAST_ERROR)
+            .apply()
+        _autoBackupUri.value = uri.toString()
+        _autoBackupEnabled.value = true
+        _lastBackupError.value = null
+        Scheduler.refreshBackupPeriodic(appContext)
+        return true
+    }
+
     fun exportBackupToUri(uri: Uri) {
         viewModelScope.launch {
             runCatching {
@@ -209,13 +217,26 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
      * Step 1 of a restore: read and validate the file without changing any data, then expose a
      * preview. Nothing is overwritten until [confirmRestore] is called.
      */
-    fun restoreBackupFromUri(uri: Uri) {
+    fun restoreBackupFromUri(uri: Uri) = startRestore(uri, linkAsAutoBackup = false)
+
+    /**
+     * First-start flow: the user picked an existing backup file (e.g. on Google Drive). After the restore
+     * is confirmed and applied, that same file becomes the auto-backup target.
+     */
+    fun restoreAndLinkBackup(uri: Uri) = startRestore(uri, linkAsAutoBackup = true)
+
+    /** File to link as the auto-backup target once its restore has succeeded. */
+    private var linkAfterRestore: Uri? = null
+
+    private fun startRestore(uri: Uri, linkAsAutoBackup: Boolean) {
+        linkAfterRestore = if (linkAsAutoBackup) uri else null
         viewModelScope.launch {
             _backupStatus.value = "Checking backup file..."
             runCatching { withContext(Dispatchers.IO) { BackupManager.inspect(appContext, uri) } }
                 .onSuccess { staged ->
                     if (!staged.validation.isValid) {
                         withContext(Dispatchers.IO) { BackupManager.discard(appContext) }
+                        linkAfterRestore = null
                         _backupStatus.value = "Restore cancelled. This backup is damaged and was not used: " +
                             staged.validation.errors.take(3).joinToString(" ")
                     } else {
@@ -228,6 +249,7 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 .onFailure { err ->
+                    linkAfterRestore = null
                     _backupStatus.value = "Restore failed: ${err.message}. Your data was not changed."
                 }
         }
@@ -235,6 +257,7 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
 
     fun cancelRestore() {
         _pendingRestore.value = null
+        linkAfterRestore = null
         viewModelScope.launch { withContext(Dispatchers.IO) { BackupManager.discard(appContext) } }
         _backupStatus.value = "Restore cancelled. Your data was not changed."
     }
@@ -243,6 +266,8 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
     fun confirmRestore(mode: RestoreMode) {
         val pending = _pendingRestore.value ?: return
         _pendingRestore.value = null
+        val linkUri = linkAfterRestore
+        linkAfterRestore = null
         viewModelScope.launch {
             _backupStatus.value = "Restoring..."
             val outcome = runCatching {
@@ -268,6 +293,15 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     val files = pending.staged.stagedReceiptCount
                     append(" and ${files - failedReceipts} attached file(s).")
                     if (failedReceipts > 0) append(" $failedReceipts file(s) could not be copied.")
+                }
+                // The file the user restored from keeps being updated automatically from now on
+                val linked = linkUri != null && linkRestoredFile(linkUri)
+                if (linkUri != null) {
+                    _backupStatus.value = _backupStatus.value + if (linked) {
+                        " Auto-backup is now on and keeps saving to that same file."
+                    } else {
+                        " That file can't be written to, so auto-backup is off. Choose a backup file in Car & Backup to turn it on."
+                    }
                 }
                 afterChange()
             }.onFailure { err ->
@@ -386,7 +420,8 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         cost: Double,
         vendor: String,
         notes: String,
-        receiptUri: String = ""
+        receiptUri: String = "",
+        insuranceClaim: Double = 0.0
     ) {
         viewModelScope.launch {
             repository.addExpenseLog(
@@ -398,7 +433,8 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     cost = cost,
                     vendor = vendor,
                     notes = notes,
-                    receiptUri = receiptUri
+                    receiptUri = receiptUri,
+                    insuranceClaim = insuranceClaim
                 )
             )
             afterChange()

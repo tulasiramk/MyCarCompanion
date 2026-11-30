@@ -42,7 +42,7 @@ import java.time.LocalDate
 fun ExpensesScreen(
     state: CarCostDataState,
     dateFormat: DateFormatOption,
-    onAddExpense: (date: String, odometerKm: Int, category: ExpenseCategory, title: String, cost: Double, vendor: String, notes: String, receiptUri: String) -> Unit,
+    onAddExpense: (date: String, odometerKm: Int, category: ExpenseCategory, title: String, cost: Double, vendor: String, notes: String, receiptUri: String, insuranceClaim: Double) -> Unit,
     onUpdateExpense: (ExpenseLog) -> Unit,
     onDeleteExpense: (Long) -> Unit,
     autoOpenAdd: Boolean = false,
@@ -56,6 +56,15 @@ fun ExpensesScreen(
     val cur = state.carProfile.currencySymbol
     var query by remember { mutableStateOf("") }
     var range by remember { mutableStateOf(DateRange.ALL) }
+    // Things entered before, offered as one-tap suggestions in the add dialog
+    val recentTitles = remember(state.expenseLogs) {
+        state.expenseLogs.groupBy { it.category }
+            .mapValues { (_, logs) -> logs.map { it.title }.filter { it.isNotBlank() }.distinct().take(5) }
+    }
+    val recentVendors = remember(state.expenseLogs) {
+        state.expenseLogs.map { it.vendor.trim() }.filter { it.isNotBlank() }.groupingBy { it }.eachCount()
+            .entries.sortedByDescending { it.value }.map { it.key }.take(6)
+    }
     LaunchedEffect(autoOpenAdd) {
         if (autoOpenAdd) {
             showAddDialog = true
@@ -172,9 +181,11 @@ fun ExpensesScreen(
             dateFormat = dateFormat,
             lastOdometer = state.stats.currentOdometerKm,
             initialCategory = selectedCategory ?: ExpenseCategory.SERVICE,
+            recentTitles = recentTitles,
+            recentVendors = recentVendors,
             onDismiss = { showAddDialog = false },
-            onSave = { date, odo, cat, title, cost, vendor, notes, receipt ->
-                onAddExpense(date, odo, cat, title, cost, vendor, notes, receipt)
+            onSave = { date, odo, cat, title, cost, vendor, notes, receipt, claim ->
+                onAddExpense(date, odo, cat, title, cost, vendor, notes, receipt, claim)
                 showAddDialog = false
             }
         )
@@ -187,8 +198,10 @@ fun ExpensesScreen(
             dateFormat = dateFormat,
             lastOdometer = state.stats.currentOdometerKm,
             initialCategory = expToEdit.category,
+            recentTitles = recentTitles,
+            recentVendors = recentVendors,
             onDismiss = { editingExpense = null },
-            onSave = { date, odo, cat, title, cost, vendor, notes, receipt ->
+            onSave = { date, odo, cat, title, cost, vendor, notes, receipt, claim ->
                 onUpdateExpense(
                     expToEdit.copy(
                         date = date,
@@ -198,7 +211,8 @@ fun ExpensesScreen(
                         cost = cost,
                         vendor = vendor,
                         notes = notes,
-                        receiptUri = receipt
+                        receiptUri = receipt,
+                        insuranceClaim = claim
                     )
                 )
                 editingExpense = null
@@ -268,6 +282,14 @@ private fun ExpenseLogCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (log.insuranceClaim > 0) {
+                        Text(
+                            "Bill ${formatCurrency(log.billAmount, cur)} • Insurance paid ${formatCurrency(log.insuranceClaim, cur)} • You paid ${formatCurrency(log.cost, cur)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TealSecondary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
@@ -308,6 +330,23 @@ private fun ExpenseLogCard(
     }
 }
 
+private val QUICK_TITLES: Map<ExpenseCategory, List<String>> = mapOf(
+    ExpenseCategory.SERVICE to listOf("Periodic service", "Oil change", "General service", "Wash & polish"),
+    ExpenseCategory.MAINTENANCE to listOf("Wheel alignment", "Tyre rotation", "Battery", "AC service"),
+    ExpenseCategory.SPARES to listOf("Brake pads", "Air filter", "Wiper blades", "Bulb", "Tyre"),
+    ExpenseCategory.REPAIR to listOf("Accident repair", "Dent & paint", "Clutch", "Suspension", "Windshield"),
+    ExpenseCategory.ACCESSORIES to listOf("Seat covers", "Floor mats", "Music system", "Dash cam"),
+    ExpenseCategory.INSURANCE to listOf("Insurance renewal"),
+    ExpenseCategory.TOLL to listOf("Toll"),
+    ExpenseCategory.PARKING to listOf("Parking"),
+    ExpenseCategory.FINES to listOf("Challan"),
+    ExpenseCategory.FOOD to listOf("Food"),
+    ExpenseCategory.ACCOMMODATION to listOf("Hotel"),
+    ExpenseCategory.OTHER to listOf("PUC", "Road tax", "Fastag recharge")
+)
+
+private fun money(v: Double) = String.format(java.util.Locale.US, "%.2f", v).removeSuffix(".00")
+
 @Composable
 private fun AddEditExpenseDialog(
     existing: ExpenseLog?,
@@ -315,22 +354,34 @@ private fun AddEditExpenseDialog(
     dateFormat: DateFormatOption,
     lastOdometer: Int,
     initialCategory: ExpenseCategory,
+    recentTitles: Map<ExpenseCategory, List<String>>,
+    recentVendors: List<String>,
     onDismiss: () -> Unit,
-    onSave: (String, Int, ExpenseCategory, String, Double, String, String, String) -> Unit
+    onSave: (String, Int, ExpenseCategory, String, Double, String, String, String, Double) -> Unit
 ) {
     var category by remember { mutableStateOf(existing?.category ?: initialCategory) }
     var date by remember { mutableStateOf(existing?.date ?: LocalDate.now().toString()) }
-    var odoText by remember { mutableStateOf(existing?.odometerKm?.let { if (it > 0) it.toString() else "" } ?: "") }
+    // New entries start from the last known odometer so only a small change is needed
+    var odoText by remember {
+        mutableStateOf(existing?.odometerKm?.let { if (it > 0) it.toString() else "" } ?: if (lastOdometer > 0) lastOdometer.toString() else "")
+    }
     var title by remember { mutableStateOf(existing?.title ?: "") }
-    var costText by remember { mutableStateOf(existing?.cost?.let { String.format("%.2f", it) } ?: "") }
+    // The amount typed is the full bill; what the owner pays is the bill minus the insurer's share
+    var billText by remember { mutableStateOf(existing?.let { money(it.billAmount) } ?: "") }
+    var claimText by remember { mutableStateOf(existing?.insuranceClaim?.takeIf { it > 0 }?.let { money(it) } ?: "") }
     var vendor by remember { mutableStateOf(existing?.vendor ?: "") }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
     var receiptUri by remember { mutableStateOf(existing?.receiptUri ?: "") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
+    val bill = billText.trim().toDoubleOrNull()
+    val claim = if (category.claimable) (claimText.trim().toDoubleOrNull() ?: 0.0) else 0.0
+    val youPay = if (bill != null) bill - claim else null
+    val titleChips = (recentTitles[category].orEmpty() + QUICK_TITLES[category].orEmpty()).distinct().take(8)
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Log Service / Spares / Repair" else "Edit Expense") },
+        title = { Text(if (existing == null) "Add expense" else "Edit expense") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -351,10 +402,20 @@ private fun AddEditExpenseDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Description (e.g., Oil Change, Insurance)") },
+                    label = { Text("What was it for?") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (titleChips.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        titleChips.forEach { t ->
+                            SuggestionChip(onClick = { title = t }, label = { Text(t) })
+                        }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DatePickerField(
                         value = date,
@@ -365,37 +426,68 @@ private fun AddEditExpenseDialog(
                     )
                     OutlinedTextField(
                         value = odoText,
-                        onValueChange = { odoText = it },
+                        onValueChange = { odoText = it.filter(Char::isDigit) },
                         label = { Text("Odo (km)") },
-                        placeholder = { if (existing == null && lastOdometer > 0) Text("Last: $lastOdometer") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = billText,
+                    onValueChange = { billText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = { Text(if (category.claimable) "Total bill ($currencySymbol)" else "Cost ($currencySymbol)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (category.claimable) {
                     OutlinedTextField(
-                        value = costText,
-                        onValueChange = { costText = it },
-                        label = { Text("Cost") },
+                        value = claimText,
+                        onValueChange = { claimText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Insurance claim paid by insurer (optional)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = vendor,
-                        onValueChange = { vendor = it },
-                        label = { Text("Workshop / Insurer") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
+                    if (claim > 0 && youPay != null) {
+                        Text(
+                            if (youPay >= 0) "You pay ${formatCurrency(youPay, currencySymbol)} (counted in running cost) \u2022 " +
+                                "Insurance benefit ${formatCurrency(claim, currencySymbol)}"
+                            else "Claim is more than the bill",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (youPay >= 0) TealSecondary else MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
+                OutlinedTextField(
+                    value = vendor,
+                    onValueChange = { vendor = it },
+                    label = { Text(if (category.claimable) "Workshop / Insurer" else "Vendor") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (recentVendors.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        recentVendors.forEach { v -> SuggestionChip(onClick = { vendor = v }, label = { Text(v) }) }
+                    }
+                }
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Notes (optional)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 ReceiptField(value = receiptUri, onValueChange = { receiptUri = it })
                 ReceiptScanPanel(
                     receiptPath = receiptUri, dateFormat = dateFormat, currencySymbol = currencySymbol,
                     onUseMerchant = { vendor = it },
                     onUseDate = { date = it },
-                    onUseAmount = { costText = String.format(java.util.Locale.US, "%.2f", it) }
+                    onUseAmount = { billText = money(it) }
                 )
                 errorMsg?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -405,13 +497,15 @@ private fun AddEditExpenseDialog(
         confirmButton = {
             Button(onClick = {
                 val odo = odoText.trim().toIntOrNull() ?: 0
-                val cost = costText.trim().toDoubleOrNull()
+                val effectiveTitle = title.trim().ifBlank { category.label }
                 if (!isValidIsoDate(date.trim())) {
-                    errorMsg = "Date must be in YYYY-MM-DD format."
-                } else if (title.isBlank() || cost == null || cost <= 0) {
-                    errorMsg = "Enter a description and valid cost."
+                    errorMsg = "Pick a valid date."
+                } else if (bill == null || bill <= 0) {
+                    errorMsg = "Enter the amount."
+                } else if (claim < 0 || claim > bill) {
+                    errorMsg = "The insurance claim cannot be more than the bill."
                 } else {
-                    onSave(date.trim(), odo, category, title.trim(), cost, vendor.trim(), notes.trim(), receiptUri.trim())
+                    onSave(date.trim(), odo, category, effectiveTitle, bill - claim, vendor.trim(), notes.trim(), receiptUri.trim(), claim)
                 }
             }) { Text(if (existing == null) "Save" else "Update") }
         },

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,7 +22,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -348,7 +349,6 @@ private fun RecordDialog(
     var odo by remember { mutableStateOf(if (initialOdo > 0) initialOdo.toString() else "") }
     var cost by remember { mutableStateOf(if (initialCost > 0) initialCost.toString().removeSuffix(".0") else "") }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
-    var menu by remember { mutableStateOf(false) }
     val valid = categories.any { it.id == categoryId } && isValidIsoDate(date)
 
     AlertDialog(
@@ -356,14 +356,13 @@ private fun RecordDialog(
         title = { Text(title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box {
-                    OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(categories.firstOrNull { it.id == categoryId }?.name ?: "Choose category")
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        categories.forEach { c ->
-                            DropdownMenuItem(text = { Text(c.name) }, onClick = { categoryId = c.id; menu = false })
-                        }
+                // One tap per service type instead of a dropdown
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    categories.forEach { c ->
+                        FilterChip(selected = categoryId == c.id, onClick = { categoryId = c.id }, label = { Text(c.name) })
                     }
                 }
                 DatePickerField(value = date, onValueChange = { date = it }, label = "Date", dateFormat = dateFormat, modifier = Modifier.fillMaxWidth())
@@ -373,7 +372,7 @@ private fun RecordDialog(
                 )
                 OutlinedTextField(
                     value = cost, onValueChange = { cost = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = { Text("Cost (optional, added to expenses)") },
+                    label = { Text("Amount you paid (optional, added to expenses)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())

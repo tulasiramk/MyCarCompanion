@@ -68,7 +68,8 @@ class CarCostDatabaseHelper(context: Context) :
                 cost REAL NOT NULL,
                 vendor TEXT NOT NULL,
                 notes TEXT NOT NULL,
-                receipt_uri TEXT NOT NULL DEFAULT ''
+                receipt_uri TEXT NOT NULL DEFAULT '',
+                insurance_claim REAL NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -92,15 +93,33 @@ class CarCostDatabaseHelper(context: Context) :
     }
 
     private fun addColumnIfMissing(db: SQLiteDatabase, table: String, column: String, definition: String) {
+        var tableExists = false
         db.rawQuery("PRAGMA table_info($table)", null).use { c ->
             while (c.moveToNext()) {
-                if (c.getString(c.getColumnIndexOrThrow("name")) == column) return
+                tableExists = true
+                if (c.str("name") == column) return
             }
         }
-        db.execSQL("ALTER TABLE $table ADD COLUMN $column $definition")
+        if (!tableExists) return
+        runCatching { db.execSQL("ALTER TABLE $table ADD COLUMN $column $definition") }
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+    private fun runSafely(db: SQLiteDatabase, statements: List<String>) {
+        statements.forEach { sql -> runCatching { db.execSQL(sql) } }
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = migrate(db)
+
+    /** A database written by a newer/other build of the app must never stop this one from opening. */
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = migrate(db)
+
+    /** Self-heals databases left in an older or half-migrated shape (migrate() is idempotent). */
+    override fun onOpen(db: SQLiteDatabase) {
+        super.onOpen(db)
+        if (!db.isReadOnly) runCatching { migrate(db) }
+    }
+
+    private fun migrate(db: SQLiteDatabase) {
         addColumnIfMissing(db, TABLE_CAR, "down_payment", "REAL NOT NULL DEFAULT 0")
         addColumnIfMissing(db, TABLE_CAR, "loan_principal", "REAL NOT NULL DEFAULT 0")
         addColumnIfMissing(db, TABLE_CAR, "annual_interest_rate", "REAL NOT NULL DEFAULT 0")
@@ -114,6 +133,25 @@ class CarCostDatabaseHelper(context: Context) :
         addColumnIfMissing(db, TABLE_CAR, "insurance_last_date", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, TABLE_CAR, "insurance_next_due_date", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, TABLE_CAR, "insurance_premium", "REAL NOT NULL DEFAULT 0")
+
+        addColumnIfMissing(db, TABLE_CAR, "purchase_date", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, TABLE_CAR, "registration_number", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, TABLE_CAR, "currency_symbol", "TEXT NOT NULL DEFAULT '\u20B9'")
+        addColumnIfMissing(db, TABLE_CAR, "initial_odometer_km", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "ex_showroom_price", "REAL NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "registration_and_tax", "REAL NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "initial_insurance", "REAL NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "accessories_cost", "REAL NOT NULL DEFAULT 0")
+
+        addColumnIfMissing(db, TABLE_FUEL, "station", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, TABLE_FUEL, "notes", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, TABLE_FUEL, "is_full_tank", "INTEGER NOT NULL DEFAULT 1")
+        addColumnIfMissing(db, TABLE_EXPENSE, "vendor", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, TABLE_EXPENSE, "notes", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, TABLE_EXPENSE, "title", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, TABLE_EXPENSE, "category", "TEXT NOT NULL DEFAULT 'OTHER'")
+        // v7: part of a bill paid by the insurer (the cost column stays what the owner paid)
+        addColumnIfMissing(db, TABLE_EXPENSE, "insurance_claim", "REAL NOT NULL DEFAULT 0")
 
         addColumnIfMissing(db, TABLE_FUEL, "vehicle_id", "INTEGER NOT NULL DEFAULT 1")
         addColumnIfMissing(db, TABLE_FUEL, "receipt_uri", "TEXT NOT NULL DEFAULT ''")
@@ -139,8 +177,28 @@ class CarCostDatabaseHelper(context: Context) :
         addColumnIfMissing(db, TABLE_REMINDER, "repeat_every_km", "INTEGER NOT NULL DEFAULT 0")
         addColumnIfMissing(db, TABLE_REMINDER, "repeat_every_months", "INTEGER NOT NULL DEFAULT 0")
 
-        // v6: maintenance tables (purely additive; existing tables and rows are untouched)
-        Schema.v6Statements().forEach { db.execSQL(it) }
+        // v6: maintenance tables (purely additive; existing tables and rows are untouched).
+        // Each statement is independent so one that cannot apply never blocks the rest; columns that an
+        // earlier work-in-progress build may have left out are added, then the statements run again.
+        runSafely(db, Schema.v6Statements())
+        addColumnIfMissing(db, Schema.TABLE_MAINT_CATEGORY, "key", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, Schema.TABLE_MAINT_CATEGORY, "default_interval_km", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, Schema.TABLE_MAINT_CATEGORY, "default_interval_months", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, Schema.TABLE_MAINT_RECORD, "odometer_km", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, Schema.TABLE_MAINT_RECORD, "notes", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, Schema.TABLE_MAINT_RECORD, "expense_id", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, Schema.TABLE_TRIP, "end_date", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, Schema.TABLE_TRIP, "start_odometer_km", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, Schema.TABLE_TRIP, "end_odometer_km", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, Schema.TABLE_TRIP, "notes", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "doc_number", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "issue_date", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "expiry_date", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "remind_days", "INTEGER NOT NULL DEFAULT 30")
+        addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "notes", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "file_path", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "file_name", "TEXT NOT NULL DEFAULT ''")
+        runSafely(db, Schema.v6Statements())
     }
 
     fun runInTransaction(block: () -> Unit) {
@@ -174,33 +232,33 @@ class CarCostDatabaseHelper(context: Context) :
         val list = mutableListOf<CarProfile>()
         readableDatabase.rawQuery("SELECT * FROM $TABLE_CAR ORDER BY id ASC", null).use { c ->
             while (c.moveToNext()) {
-                val unitStr = c.getString(c.getColumnIndexOrThrow("insurance_term_unit"))
+                val unitStr = c.str("insurance_term_unit")
                 val unit = runCatching { InsuranceTermUnit.valueOf(unitStr) }.getOrDefault(InsuranceTermUnit.YEARS)
                 list.add(
                     CarProfile(
-                        id = c.getLong(c.getColumnIndexOrThrow("id")),
-                        name = c.getString(c.getColumnIndexOrThrow("name")),
-                        registrationNumber = c.getString(c.getColumnIndexOrThrow("registration_number")),
-                        purchaseDate = c.getString(c.getColumnIndexOrThrow("purchase_date")),
-                        exShowroomPrice = c.getDouble(c.getColumnIndexOrThrow("ex_showroom_price")),
-                        registrationAndTax = c.getDouble(c.getColumnIndexOrThrow("registration_and_tax")),
-                        initialInsurance = c.getDouble(c.getColumnIndexOrThrow("initial_insurance")),
-                        accessoriesCost = c.getDouble(c.getColumnIndexOrThrow("accessories_cost")),
-                        initialOdometerKm = c.getInt(c.getColumnIndexOrThrow("initial_odometer_km")),
-                        currencySymbol = c.getString(c.getColumnIndexOrThrow("currency_symbol")),
-                        downPayment = c.getDouble(c.getColumnIndexOrThrow("down_payment")),
-                        loanPrincipal = c.getDouble(c.getColumnIndexOrThrow("loan_principal")),
-                        annualInterestRate = c.getDouble(c.getColumnIndexOrThrow("annual_interest_rate")),
-                        monthlyEmi = c.getDouble(c.getColumnIndexOrThrow("monthly_emi")),
-                        emiMonthsTotal = c.getInt(c.getColumnIndexOrThrow("emi_months_total")),
-                        emiMonthsPaid = c.getInt(c.getColumnIndexOrThrow("emi_months_paid")),
-                        estimatedResaleValue = c.getDouble(c.getColumnIndexOrThrow("estimated_resale_value")),
-                        insuranceProvider = c.getString(c.getColumnIndexOrThrow("insurance_provider")),
-                        insuranceTermValue = c.getInt(c.getColumnIndexOrThrow("insurance_term_value")).coerceAtLeast(1),
+                        id = c.lng("id"),
+                        name = c.str("name"),
+                        registrationNumber = c.str("registration_number"),
+                        purchaseDate = c.str("purchase_date"),
+                        exShowroomPrice = c.dbl("ex_showroom_price"),
+                        registrationAndTax = c.dbl("registration_and_tax"),
+                        initialInsurance = c.dbl("initial_insurance"),
+                        accessoriesCost = c.dbl("accessories_cost"),
+                        initialOdometerKm = c.int("initial_odometer_km"),
+                        currencySymbol = c.str("currency_symbol"),
+                        downPayment = c.dbl("down_payment"),
+                        loanPrincipal = c.dbl("loan_principal"),
+                        annualInterestRate = c.dbl("annual_interest_rate"),
+                        monthlyEmi = c.dbl("monthly_emi"),
+                        emiMonthsTotal = c.int("emi_months_total"),
+                        emiMonthsPaid = c.int("emi_months_paid"),
+                        estimatedResaleValue = c.dbl("estimated_resale_value"),
+                        insuranceProvider = c.str("insurance_provider"),
+                        insuranceTermValue = c.int("insurance_term_value").coerceAtLeast(1),
                         insuranceTermUnit = unit,
-                        insuranceLastDate = c.getString(c.getColumnIndexOrThrow("insurance_last_date")),
-                        insuranceNextDueDate = c.getString(c.getColumnIndexOrThrow("insurance_next_due_date")),
-                        insurancePremium = c.getDouble(c.getColumnIndexOrThrow("insurance_premium"))
+                        insuranceLastDate = c.str("insurance_last_date"),
+                        insuranceNextDueDate = c.str("insurance_next_due_date"),
+                        insurancePremium = c.dbl("insurance_premium")
                     )
                 )
             }
@@ -250,16 +308,16 @@ class CarCostDatabaseHelper(context: Context) :
             while (c.moveToNext()) {
                 list.add(
                     FuelLog(
-                        id = c.getLong(c.getColumnIndexOrThrow("id")),
-                        vehicleId = c.getLong(c.getColumnIndexOrThrow("vehicle_id")),
-                        date = c.getString(c.getColumnIndexOrThrow("date")),
-                        odometerKm = c.getInt(c.getColumnIndexOrThrow("odometer_km")),
-                        liters = c.getDouble(c.getColumnIndexOrThrow("liters")),
-                        totalCost = c.getDouble(c.getColumnIndexOrThrow("total_cost")),
-                        isFullTank = c.getInt(c.getColumnIndexOrThrow("is_full_tank")) == 1,
-                        station = c.getString(c.getColumnIndexOrThrow("station")),
-                        notes = c.getString(c.getColumnIndexOrThrow("notes")),
-                        receiptUri = c.getString(c.getColumnIndexOrThrow("receipt_uri"))
+                        id = c.lng("id"),
+                        vehicleId = c.lng("vehicle_id"),
+                        date = c.str("date"),
+                        odometerKm = c.int("odometer_km"),
+                        liters = c.dbl("liters"),
+                        totalCost = c.dbl("total_cost"),
+                        isFullTank = c.int("is_full_tank") == 1,
+                        station = c.str("station"),
+                        notes = c.str("notes"),
+                        receiptUri = c.str("receipt_uri")
                     )
                 )
             }
@@ -308,20 +366,21 @@ class CarCostDatabaseHelper(context: Context) :
             arrayOf(vehicleId.toString())
         ).use { c ->
             while (c.moveToNext()) {
-                val catName = c.getString(c.getColumnIndexOrThrow("category"))
+                val catName = c.str("category")
                 val category = runCatching { ExpenseCategory.valueOf(catName) }.getOrDefault(ExpenseCategory.OTHER)
                 list.add(
                     ExpenseLog(
-                        id = c.getLong(c.getColumnIndexOrThrow("id")),
-                        vehicleId = c.getLong(c.getColumnIndexOrThrow("vehicle_id")),
-                        date = c.getString(c.getColumnIndexOrThrow("date")),
-                        odometerKm = c.getInt(c.getColumnIndexOrThrow("odometer_km")),
+                        id = c.lng("id"),
+                        vehicleId = c.lng("vehicle_id"),
+                        date = c.str("date"),
+                        odometerKm = c.int("odometer_km"),
                         category = category,
-                        title = c.getString(c.getColumnIndexOrThrow("title")),
-                        cost = c.getDouble(c.getColumnIndexOrThrow("cost")),
-                        vendor = c.getString(c.getColumnIndexOrThrow("vendor")),
-                        notes = c.getString(c.getColumnIndexOrThrow("notes")),
-                        receiptUri = c.getString(c.getColumnIndexOrThrow("receipt_uri"))
+                        title = c.str("title"),
+                        cost = c.dbl("cost"),
+                        vendor = c.str("vendor"),
+                        notes = c.str("notes"),
+                        receiptUri = c.str("receipt_uri"),
+                        insuranceClaim = c.dbl("insurance_claim")
                     )
                 )
             }
@@ -340,6 +399,7 @@ class CarCostDatabaseHelper(context: Context) :
             put("vendor", log.vendor)
             put("notes", log.notes)
             put("receipt_uri", log.receiptUri)
+            put("insurance_claim", log.insuranceClaim)
         }
         return writableDatabase.insert(TABLE_EXPENSE, null, cv)
     }
@@ -354,6 +414,7 @@ class CarCostDatabaseHelper(context: Context) :
             put("vendor", log.vendor)
             put("notes", log.notes)
             put("receipt_uri", log.receiptUri)
+            put("insurance_claim", log.insuranceClaim)
         }
         writableDatabase.update(TABLE_EXPENSE, cv, "id = ?", arrayOf(log.id.toString()))
     }
@@ -370,19 +431,19 @@ class CarCostDatabaseHelper(context: Context) :
             arrayOf(vehicleId.toString())
         ).use { c ->
             while (c.moveToNext()) {
-                val typeStr = c.getString(c.getColumnIndexOrThrow("type"))
+                val typeStr = c.str("type")
                 val rType = runCatching { ReminderType.valueOf(typeStr) }.getOrDefault(ReminderType.OTHER)
                 list.add(
                     ReminderItem(
-                        id = c.getLong(c.getColumnIndexOrThrow("id")),
-                        vehicleId = c.getLong(c.getColumnIndexOrThrow("vehicle_id")),
-                        title = c.getString(c.getColumnIndexOrThrow("title")),
+                        id = c.lng("id"),
+                        vehicleId = c.lng("vehicle_id"),
+                        title = c.str("title"),
                         type = rType,
-                        dueDate = c.getString(c.getColumnIndexOrThrow("due_date")),
-                        dueOdometerKm = c.getInt(c.getColumnIndexOrThrow("due_odometer_km")),
-                        notes = c.getString(c.getColumnIndexOrThrow("notes")),
-                        repeatEveryKm = c.getInt(c.getColumnIndexOrThrow("repeat_every_km")),
-                        repeatEveryMonths = c.getInt(c.getColumnIndexOrThrow("repeat_every_months"))
+                        dueDate = c.str("due_date"),
+                        dueOdometerKm = c.int("due_odometer_km"),
+                        notes = c.str("notes"),
+                        repeatEveryKm = c.int("repeat_every_km"),
+                        repeatEveryMonths = c.int("repeat_every_months")
                     )
                 )
             }
@@ -442,11 +503,11 @@ class CarCostDatabaseHelper(context: Context) :
             while (c.moveToNext()) {
                 list.add(
                     MaintenanceCategory(
-                        id = c.getLong(c.getColumnIndexOrThrow("id")),
-                        key = c.getString(c.getColumnIndexOrThrow("key")),
-                        name = c.getString(c.getColumnIndexOrThrow("name")),
-                        defaultIntervalKm = c.getInt(c.getColumnIndexOrThrow("default_interval_km")),
-                        defaultIntervalMonths = c.getInt(c.getColumnIndexOrThrow("default_interval_months"))
+                        id = c.lng("id"),
+                        key = c.str("key"),
+                        name = c.str("name"),
+                        defaultIntervalKm = c.int("default_interval_km"),
+                        defaultIntervalMonths = c.int("default_interval_months")
                     )
                 )
             }
@@ -491,10 +552,10 @@ class CarCostDatabaseHelper(context: Context) :
             while (c.moveToNext()) {
                 list.add(
                     MaintenanceInterval(
-                        vehicleId = c.getLong(c.getColumnIndexOrThrow("vehicle_id")),
-                        categoryId = c.getLong(c.getColumnIndexOrThrow("category_id")),
-                        intervalKm = c.getInt(c.getColumnIndexOrThrow("interval_km")),
-                        intervalMonths = c.getInt(c.getColumnIndexOrThrow("interval_months"))
+                        vehicleId = c.lng("vehicle_id"),
+                        categoryId = c.lng("category_id"),
+                        intervalKm = c.int("interval_km"),
+                        intervalMonths = c.int("interval_months")
                     )
                 )
             }
@@ -528,13 +589,13 @@ class CarCostDatabaseHelper(context: Context) :
             while (c.moveToNext()) {
                 list.add(
                     MaintenanceRecord(
-                        id = c.getLong(c.getColumnIndexOrThrow("id")),
-                        vehicleId = c.getLong(c.getColumnIndexOrThrow("vehicle_id")),
-                        categoryId = c.getLong(c.getColumnIndexOrThrow("category_id")),
-                        date = c.getString(c.getColumnIndexOrThrow("date")),
-                        odometerKm = c.getInt(c.getColumnIndexOrThrow("odometer_km")),
-                        notes = c.getString(c.getColumnIndexOrThrow("notes")),
-                        expenseId = c.getLong(c.getColumnIndexOrThrow("expense_id"))
+                        id = c.lng("id"),
+                        vehicleId = c.lng("vehicle_id"),
+                        categoryId = c.lng("category_id"),
+                        date = c.str("date"),
+                        odometerKm = c.int("odometer_km"),
+                        notes = c.str("notes"),
+                        expenseId = c.lng("expense_id")
                     )
                 )
             }
@@ -566,18 +627,18 @@ class CarCostDatabaseHelper(context: Context) :
         if (id <= 0) return null
         readableDatabase.rawQuery("SELECT * FROM $TABLE_EXPENSE WHERE id = ?", arrayOf(id.toString())).use { c ->
             if (!c.moveToFirst()) return null
-            val catName = c.getString(c.getColumnIndexOrThrow("category"))
+            val catName = c.str("category")
             return ExpenseLog(
-                id = c.getLong(c.getColumnIndexOrThrow("id")),
-                vehicleId = c.getLong(c.getColumnIndexOrThrow("vehicle_id")),
-                date = c.getString(c.getColumnIndexOrThrow("date")),
-                odometerKm = c.getInt(c.getColumnIndexOrThrow("odometer_km")),
+                id = c.lng("id"),
+                vehicleId = c.lng("vehicle_id"),
+                date = c.str("date"),
+                odometerKm = c.int("odometer_km"),
                 category = runCatching { ExpenseCategory.valueOf(catName) }.getOrDefault(ExpenseCategory.OTHER),
-                title = c.getString(c.getColumnIndexOrThrow("title")),
-                cost = c.getDouble(c.getColumnIndexOrThrow("cost")),
-                vendor = c.getString(c.getColumnIndexOrThrow("vendor")),
-                notes = c.getString(c.getColumnIndexOrThrow("notes")),
-                receiptUri = c.getString(c.getColumnIndexOrThrow("receipt_uri"))
+                title = c.str("title"),
+                cost = c.dbl("cost"),
+                vendor = c.str("vendor"),
+                notes = c.str("notes"),
+                receiptUri = c.str("receipt_uri")
             )
         }
     }
@@ -593,14 +654,14 @@ class CarCostDatabaseHelper(context: Context) :
             while (c.moveToNext()) {
                 list.add(
                     Trip(
-                        id = c.getLong(c.getColumnIndexOrThrow("id")),
-                        vehicleId = c.getLong(c.getColumnIndexOrThrow("vehicle_id")),
-                        name = c.getString(c.getColumnIndexOrThrow("name")),
-                        startDate = c.getString(c.getColumnIndexOrThrow("start_date")),
-                        endDate = c.getString(c.getColumnIndexOrThrow("end_date")),
-                        startOdometerKm = c.getInt(c.getColumnIndexOrThrow("start_odometer_km")),
-                        endOdometerKm = c.getInt(c.getColumnIndexOrThrow("end_odometer_km")),
-                        notes = c.getString(c.getColumnIndexOrThrow("notes"))
+                        id = c.lng("id"),
+                        vehicleId = c.lng("vehicle_id"),
+                        name = c.str("name"),
+                        startDate = c.str("start_date"),
+                        endDate = c.str("end_date"),
+                        startOdometerKm = c.int("start_odometer_km"),
+                        endOdometerKm = c.int("end_odometer_km"),
+                        notes = c.str("notes")
                     )
                 )
             }
@@ -679,18 +740,18 @@ class CarCostDatabaseHelper(context: Context) :
             while (c.moveToNext()) {
                 list.add(
                     VehicleDocument(
-                        id = c.getLong(c.getColumnIndexOrThrow("id")),
-                        vehicleId = c.getLong(c.getColumnIndexOrThrow("vehicle_id")),
-                        type = runCatching { DocumentType.valueOf(c.getString(c.getColumnIndexOrThrow("type"))) }
+                        id = c.lng("id"),
+                        vehicleId = c.lng("vehicle_id"),
+                        type = runCatching { DocumentType.valueOf(c.str("type")) }
                             .getOrDefault(DocumentType.OTHER),
-                        title = c.getString(c.getColumnIndexOrThrow("title")),
-                        number = c.getString(c.getColumnIndexOrThrow("doc_number")),
-                        issueDate = c.getString(c.getColumnIndexOrThrow("issue_date")),
-                        expiryDate = c.getString(c.getColumnIndexOrThrow("expiry_date")),
-                        remindDaysBefore = c.getInt(c.getColumnIndexOrThrow("remind_days")),
-                        notes = c.getString(c.getColumnIndexOrThrow("notes")),
-                        filePath = c.getString(c.getColumnIndexOrThrow("file_path")),
-                        fileName = c.getString(c.getColumnIndexOrThrow("file_name"))
+                        title = c.str("title"),
+                        number = c.str("doc_number"),
+                        issueDate = c.str("issue_date"),
+                        expiryDate = c.str("expiry_date"),
+                        remindDaysBefore = c.int("remind_days"),
+                        notes = c.str("notes"),
+                        filePath = c.str("file_path"),
+                        fileName = c.str("file_name")
                     )
                 )
             }
@@ -737,14 +798,14 @@ class CarCostDatabaseHelper(context: Context) :
         ).use { c ->
             if (!c.moveToFirst()) return null
             return DepreciationAssumptions(
-                method = runCatching { DepreciationMethod.valueOf(c.getString(c.getColumnIndexOrThrow("method"))) }
+                method = runCatching { DepreciationMethod.valueOf(c.str("method")) }
                     .getOrDefault(DepreciationMethod.DECLINING_BALANCE),
-                firstYearDropPercent = c.getDouble(c.getColumnIndexOrThrow("first_year_percent")),
-                annualRatePercent = c.getDouble(c.getColumnIndexOrThrow("annual_percent")),
-                floorPercent = c.getDouble(c.getColumnIndexOrThrow("floor_percent")),
-                resaleHaircutPercent = c.getDouble(c.getColumnIndexOrThrow("resale_haircut_percent")),
-                expectedKmPerYear = c.getInt(c.getColumnIndexOrThrow("expected_km_per_year")),
-                extraKmPenaltyPercentPer10k = c.getDouble(c.getColumnIndexOrThrow("extra_km_penalty_percent"))
+                firstYearDropPercent = c.dbl("first_year_percent"),
+                annualRatePercent = c.dbl("annual_percent"),
+                floorPercent = c.dbl("floor_percent"),
+                resaleHaircutPercent = c.dbl("resale_haircut_percent"),
+                expectedKmPerYear = c.int("expected_km_per_year"),
+                extraKmPenaltyPercentPer10k = c.dbl("extra_km_penalty_percent")
             ).sanitized()
         }
     }
@@ -776,4 +837,22 @@ class CarCostDatabaseHelper(context: Context) :
         private const val TABLE_EXPENSE = "expense_logs"
         private const val TABLE_REMINDER = "reminders"
     }
+}
+
+// Readers that survive NULLs and columns an older database never had (they give "" / 0 instead of crashing).
+private fun android.database.Cursor.str(col: String): String {
+    val i = getColumnIndex(col)
+    return if (i < 0 || isNull(i)) "" else getString(i) ?: ""
+}
+private fun android.database.Cursor.int(col: String): Int {
+    val i = getColumnIndex(col)
+    return if (i < 0 || isNull(i)) 0 else runCatching { getInt(i) }.getOrDefault(0)
+}
+private fun android.database.Cursor.lng(col: String): Long {
+    val i = getColumnIndex(col)
+    return if (i < 0 || isNull(i)) 0L else runCatching { getLong(i) }.getOrDefault(0L)
+}
+private fun android.database.Cursor.dbl(col: String): Double {
+    val i = getColumnIndex(col)
+    return if (i < 0 || isNull(i)) 0.0 else runCatching { getDouble(i) }.getOrDefault(0.0)
 }

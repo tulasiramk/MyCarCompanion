@@ -32,7 +32,7 @@ fun DatePickerField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
-    dateFormat: DateFormatOption = DateFormatOption.ISO_YYYY_MM_DD,
+    dateFormat: DateFormatOption = DateFormatOption.deviceDefault(),
     modifier: Modifier = Modifier
 ) {
     var showPicker by remember { mutableStateOf(false) }

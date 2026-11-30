@@ -59,12 +59,12 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
 
         val fuelWithEconomy = computeFuelEconomy(rawFuel)
         val stats = computeStats(active, fuelWithEconomy, expenses)
-        val maintRecords = dbHelper.getMaintenanceRecords(active.id)
+        val maintRecords = safe(emptyList()) { dbHelper.getMaintenanceRecords(active.id) }
         val readings = rawFuel.map { it.date to it.odometerKm } +
             expenses.map { it.date to it.odometerKm } +
             maintRecords.map { it.date to it.odometerKm }
         val fuelSummaries = if (vehicles.size > 1) {
-            vehicles.map { v -> vehicleFuelSummary(v.id, v.name, dbHelper.getFuelLogsForVehicle(v.id)) }
+            safe(emptyList()) { vehicles.map { v -> vehicleFuelSummary(v.id, v.name, dbHelper.getFuelLogsForVehicle(v.id)) } }
         } else emptyList()
 
         _state.value = CarCostDataState(
@@ -76,18 +76,21 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
             expenseLogs = expenses,
             reminders = reminders,
             stats = stats,
-            maintenanceCategories = dbHelper.getMaintenanceCategories(),
-            maintenanceIntervals = dbHelper.getMaintenanceIntervals(active.id),
+            maintenanceCategories = safe(emptyList()) { dbHelper.getMaintenanceCategories() },
+            maintenanceIntervals = safe(emptyList()) { dbHelper.getMaintenanceIntervals(active.id) },
             maintenanceRecords = maintRecords,
             kmPerDay = averageKmPerDay(readings),
-            trips = dbHelper.getTrips(active.id),
-            tripLinks = dbHelper.getTripLinks(active.id),
-            documents = dbHelper.getDocuments(active.id) + dbHelper.getDocuments(0L),
-            depreciation = dbHelper.getDepreciation(active.id) ?: DepreciationAssumptions(),
-            hasCustomDepreciation = dbHelper.getDepreciation(active.id) != null,
+            trips = safe(emptyList()) { dbHelper.getTrips(active.id) },
+            tripLinks = safe(emptyList()) { dbHelper.getTripLinks(active.id) },
+            documents = safe(emptyList()) { dbHelper.getDocuments(active.id) + dbHelper.getDocuments(0L) },
+            depreciation = safe(null) { dbHelper.getDepreciation(active.id) } ?: DepreciationAssumptions(),
+            hasCustomDepreciation = safe(null) { dbHelper.getDepreciation(active.id) } != null,
             vehicleFuelSummaries = fuelSummaries
         )
     }
+
+    /** Optional sections (service, trips, documents...) must never stop the core data from loading. */
+    private fun <T> safe(default: T, block: () -> T): T = runCatching(block).getOrDefault(default)
 
     suspend fun switchVehicle(vehicleId: Long) {
         refresh(vehicleId)
@@ -671,6 +674,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         val foodCost = expenses.filter { it.category == ExpenseCategory.FOOD }.sumOf { it.cost }
         val accommodationCost = expenses.filter { it.category == ExpenseCategory.ACCOMMODATION }.sumOf { it.cost }
 
+        val insuranceBenefit = expenses.sumOf { it.insuranceClaim }
         val emiInterestCost = profile.calculateEmiInterestPaid()
         val remainingBalance = profile.calculateRemainingLoanBalance()
 
@@ -754,6 +758,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
             totalFoodCost = foodCost,
             totalAccommodationCost = accommodationCost,
             totalEmiInterestCost = emiInterestCost,
+            totalInsuranceBenefit = insuranceBenefit,
             averageFuelEconomyKmPerL = avgEconomy,
             latestFuelEconomyKmPerL = latestEconomy,
             estimatedDepreciation = depreciation,

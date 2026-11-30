@@ -21,16 +21,26 @@ import com.carcoststats.app.data.CarProfile
 import com.carcoststats.app.data.DateFormatOption
 import java.time.LocalDate
 
+/** Like OpenDocument, but also asks for lasting write access so the chosen file can be used for auto-backup. */
+private class OpenBackupDocument : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(context: android.content.Context, input: Array<String>): android.content.Intent =
+        super.createIntent(context, input).addFlags(
+            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        )
+}
+
 @Composable
 fun FirstVehicleOnboardingScreen(
-    dateFormat: DateFormatOption = DateFormatOption.ISO_YYYY_MM_DD,
+    dateFormat: DateFormatOption = DateFormatOption.deviceDefault(),
     backupStatus: String?,
     onCreateVehicle: (CarProfile) -> Unit,
     onRestoreBackupUri: (Uri) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val openBackupLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
+        OpenBackupDocument()
     ) { uri -> uri?.let(onRestoreBackupUri) }
 
     var name by remember { mutableStateOf("") }
@@ -63,7 +73,7 @@ fun FirstVehicleOnboardingScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Welcome to My Car Companion", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    "Add your first vehicle to start tracking fuel, service, spares, repairs, EMI interest, and insurance.",
+                    "Add your first vehicle to start tracking fuel, service, spares, repairs, loan EMIs, and insurance.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -185,15 +195,22 @@ fun FirstVehicleOnboardingScreen(
         }
 
         item {
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(
                 onClick = { openBackupLauncher.launch(arrayOf("application/json", "*/*")) },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Or Restore Existing Backup File")
             }
+            Text(
+                "The file you pick (e.g. from Google Drive) is also set up as your automatic backup file.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             backupStatus?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
+          }
         }
     }
 }

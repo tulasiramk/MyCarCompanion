@@ -230,6 +230,7 @@ object BackupJsonHelper {
                 put("vendor", e.vendor)
                 put("notes", e.notes)
                 put("receiptUri", e.receiptUri)
+                put("insuranceClaim", e.insuranceClaim)
             })
         }
 
@@ -439,7 +440,8 @@ object BackupJsonHelper {
                     cost = e.optDouble("cost", 0.0),
                     vendor = e.optString("vendor", ""),
                     notes = e.optString("notes", ""),
-                    receiptUri = e.optString("receiptUri", "")
+                    receiptUri = e.optString("receiptUri", ""),
+                    insuranceClaim = e.optDouble("insuranceClaim", 0.0).let { if (it.isNaN()) 0.0 else it }
                 )
             )
         }

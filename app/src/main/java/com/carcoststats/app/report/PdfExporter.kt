@@ -31,8 +31,11 @@ object PdfExporter {
 
         b.line("Summary", b.heading, 18f)
         b.kv("Purchase cost", formatCurrency(s.totalPurchaseCost, cur))
-        b.kv("Running cost (incl. EMI interest)", formatCurrency(s.totalRunningCost, cur))
-        b.kv("Total cost of ownership", formatCurrency(s.totalOwnershipCost, cur))
+        b.kv("Running cost", formatCurrency(s.totalRunningCost, cur))
+        if (s.totalInsuranceBenefit > 0) b.kv("Insurance benefit (paid by insurer)", formatCurrency(s.totalInsuranceBenefit, cur))
+        if (s.totalEmiInterestCost > 0) b.kv("Loan interest", formatCurrency(s.totalEmiInterestCost, cur))
+        if (s.remainingLoanBalance > 0) b.kv("Remaining loan balance", formatCurrency(s.remainingLoanBalance, cur))
+        b.kv("Total cost of ownership (purchase + running + interest)", formatCurrency(s.totalOwnershipCost, cur))
         b.kv("Running cost per km", formatCurrencyDecimal(s.runningCostPerKm, cur))
         b.kv("Total cost per km", formatCurrencyDecimal(s.totalCostPerKm, cur))
         if (s.averageFuelEconomyKmPerL > 0) b.kv("Average fuel economy", String.format("%.2f km/L", s.averageFuelEconomyKmPerL))
@@ -51,8 +54,7 @@ object PdfExporter {
             "Toll" to s.totalTollCost,
             "Parking" to s.totalParkingCost,
             "Fines" to s.totalFinesCost,
-            "Tax / Other" to s.totalOtherCost,
-            "EMI interest" to s.totalEmiInterestCost
+            "Tax / Other" to s.totalOtherCost
         ).filter { it.second > 0 }.forEach { (label, amount) -> b.kv(label, formatCurrency(amount, cur)) }
         b.gap(8f)
 

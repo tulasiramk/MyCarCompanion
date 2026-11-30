@@ -39,8 +39,6 @@ fun VehicleScreen(
     profile: CarProfile,
     themeMode: AppThemeMode,
     dateFormat: DateFormatOption,
-    includeEmiInterest: Boolean,
-    onSetIncludeEmiInterest: (Boolean) -> Unit,
     autoBackupEnabled: Boolean,
     autoBackupUri: String?,
     backupStatus: String?,
@@ -52,7 +50,6 @@ fun VehicleScreen(
     onSwitchVehicle: (Long) -> Unit,
     onAddVehicle: (String) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
-    onSetDateFormat: (DateFormatOption) -> Unit,
     onSetAutoBackupEnabled: (Boolean) -> Unit,
     onRegisterAutoBackupUri: (Uri) -> Unit,
     onSaveProfile: (CarProfile) -> Unit,
@@ -324,7 +321,7 @@ fun VehicleScreen(
             val remBalance = liveProfile.calculateRemainingLoanBalance()
             FolderCard(
                 title = "Loan & EMI",
-                subtitle = "Interest Paid: ${formatCurrency(interestPaid, cur)} (added to Expenses)",
+                subtitle = "Remaining: ${formatCurrency(remBalance, cur)} \u2022 Interest paid: ${formatCurrency(interestPaid, cur)}",
                 expanded = expandEmiFolder,
                 onToggle = { expandEmiFolder = !expandEmiFolder }
             ) {
@@ -399,24 +396,17 @@ fun VehicleScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            "EMI Interest Paid (${liveProfile.emiMonthsPaid} EMIs): ${formatCurrency(interestPaid, cur)} • Added to Total Expense",
+                            "EMI Interest Paid (${liveProfile.emiMonthsPaid} EMIs): ${formatCurrency(interestPaid, cur)} • Counted in total ownership cost only",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            "Remaining Loan Principal: ${formatCurrency(remBalance, cur)}",
-                            style = MaterialTheme.typography.bodySmall
+                            "Remaining Loan Balance: ${formatCurrency(remBalance, cur)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Include EMI interest in running cost", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Switch(checked = includeEmiInterest, onCheckedChange = onSetIncludeEmiInterest)
                 }
                 Button(
                     onClick = { onSaveProfile(buildCurrentProfile()); savedBanner = true },
@@ -502,11 +492,11 @@ fun VehicleScreen(
             }
         }
 
-        // Folder 5: App Appearance & Date Format
+        // Folder 5: App Appearance
         item {
             FolderCard(
-                title = "App Appearance & Date Format",
-                subtitle = "${themeMode.label} Theme • ${dateFormat.label}",
+                title = "App Appearance",
+                subtitle = "${themeMode.label} Theme",
                 expanded = expandAppearanceFolder,
                 onToggle = { expandAppearanceFolder = !expandAppearanceFolder }
             ) {
@@ -517,19 +507,6 @@ fun VehicleScreen(
                             selected = themeMode == mode,
                             onClick = { onSetThemeMode(mode) },
                             label = { Text(mode.label) }
-                        )
-                    }
-                }
-                Text("Date Format", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    DateFormatOption.entries.forEach { opt ->
-                        FilterChip(
-                            selected = dateFormat == opt,
-                            onClick = { onSetDateFormat(opt) },
-                            label = { Text(opt.label) }
                         )
                     }
                 }

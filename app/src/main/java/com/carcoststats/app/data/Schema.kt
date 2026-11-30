@@ -7,7 +7,7 @@ package com.carcoststats.app.data
  * Kept free of Android classes so the migration can be unit-tested against a real SQLite engine.
  */
 object Schema {
-    const val VERSION = 6
+    const val VERSION = 7
 
     const val TABLE_MAINT_CATEGORY = "maintenance_category"
     const val TABLE_MAINT_INTERVAL = "maintenance_interval"

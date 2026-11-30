@@ -109,7 +109,6 @@ fun DashboardScreen(
     dateFormat: DateFormatOption,
     range: DateRange,
     onRangeChange: (DateRange) -> Unit,
-    includeEmiInterest: Boolean,
     backupWarning: String? = null,
     modifier: Modifier = Modifier
 ) {
@@ -127,12 +126,11 @@ fun DashboardScreen(
     }
     val fuelTotal = periodFuel.sumOf { it.totalCost }
     val otherTotal = periodExpenses.sumOf { it.cost }
-    val emiInterest = if (includeEmiInterest && range == DateRange.ALL) stats.totalEmiInterestCost else 0.0
-    val periodTotal = fuelTotal + otherTotal + emiInterest
+    val periodTotal = fuelTotal + otherTotal
     val entryCount = periodFuel.size + periodExpenses.size
 
-    val slices = remember(periodFuel, periodExpenses, emiInterest) {
-        buildSlices(periodFuel.map { EntryLine(it.date, it.station.ifBlank { "Fuel fill-up" }, it.totalCost) }, periodExpenses, emiInterest)
+    val slices = remember(periodFuel, periodExpenses) {
+        buildSlices(periodFuel.map { EntryLine(it.date, it.station.ifBlank { "Fuel fill-up" }, it.totalCost) }, periodExpenses)
     }
 
     LazyColumn(
@@ -215,9 +213,8 @@ fun DashboardScreen(
             val tileFg = MaterialTheme.colorScheme.onSurface
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("Fuel", formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 1 }
-                StatTile("Service & other", formatCurrency(otherTotal + emiInterest, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 0 }
-                val adjustedRunning = if (includeEmiInterest) stats.runningCostPerKm else if (stats.totalDistanceKm > 0) (stats.totalRunningCost - stats.totalEmiInterestCost).coerceAtLeast(0.0) / stats.totalDistanceKm else 0.0
-                StatTile("Running / km", formatCurrencyDecimal(adjustedRunning, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
+                StatTile("Service & other", formatCurrency(otherTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 0 }
+                StatTile("Running / km", formatCurrencyDecimal(stats.runningCostPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
             }
         }
 
@@ -382,6 +379,46 @@ fun DashboardScreen(
                     }
                 }
                 item {
+                    ExpandCard("Total ownership cost", formatCurrency(stats.totalOwnershipCost, cur), startExpanded = true) {
+                        val purchaseParts = listOf(
+                            "Ex-showroom price" to profile.exShowroomPrice,
+                            "Registration & tax" to profile.registrationAndTax,
+                            "Initial insurance" to profile.initialInsurance,
+                            "Accessories" to profile.accessoriesCost
+                        ).filter { it.second > 0 }
+                        KeyValue("Purchase cost", formatCurrency(stats.totalPurchaseCost, cur), bold = true)
+                        if (purchaseParts.size > 1 || (purchaseParts.size == 1 && purchaseParts[0].second != stats.totalPurchaseCost)) {
+                            purchaseParts.forEach { (label, amount) -> KeyValue("   $label", formatCurrency(amount, cur)) }
+                        }
+                        KeyValue("Running cost", formatCurrency(stats.totalRunningCost, cur), bold = true)
+                        listOf(
+                            "Fuel" to stats.totalFuelCost,
+                            "Service" to stats.totalServiceCost,
+                            "Maintenance" to stats.totalMaintenanceCost,
+                            "Spares" to stats.totalSparesCost,
+                            "Repair" to stats.totalRepairCost,
+                            "Accessories" to stats.totalAccessoriesCost,
+                            "Insurance" to stats.totalInsuranceCost,
+                            "Toll" to stats.totalTollCost,
+                            "Parking" to stats.totalParkingCost,
+                            "Fines / Challan" to stats.totalFinesCost,
+                            "Food" to stats.totalFoodCost,
+                            "Accommodation" to stats.totalAccommodationCost,
+                            "Tax / Other" to stats.totalOtherCost
+                        ).filter { it.second > 0 }.forEach { (label, amount) -> KeyValue("   $label", formatCurrency(amount, cur)) }
+                        if (stats.totalEmiInterestCost > 0) {
+                            KeyValue("Loan interest", formatCurrency(stats.totalEmiInterestCost, cur), bold = true)
+                        }
+                        HorizontalDivider()
+                        KeyValue("Total cost of ownership", formatCurrency(stats.totalOwnershipCost, cur), bold = true)
+                        if (stats.totalInsuranceBenefit > 0) {
+                            HorizontalDivider()
+                            KeyValue("Insurance benefit (paid by insurer, not in the costs above)", formatCurrency(stats.totalInsuranceBenefit, cur), bold = true)
+                            KeyValue("Total bills incl. insurer's share", formatCurrency(stats.totalOwnershipCost + stats.totalInsuranceBenefit, cur))
+                        }
+                    }
+                }
+                item {
                     ExpandCard("Cost per km", "Running ${formatCurrencyDecimal(stats.runningCostPerKm, cur)} / km", startExpanded = true) {
                         val maxV = maxOf(stats.totalCostPerKm, stats.costPerKmAfterDepreciation, stats.runningCostPerKm, 0.0001)
                         CostBar("Running cost", stats.runningCostPerKm, maxV, TealSecondary, cur)
@@ -396,7 +433,7 @@ fun DashboardScreen(
                     item {
                         val total = profile.emiMonthsTotal.coerceAtLeast(1)
                         val frac = (profile.emiMonthsPaid.toFloat() / total).coerceIn(0f, 1f)
-                        ExpandCard("Loan & EMI", "${profile.emiMonthsPaid}/${profile.emiMonthsTotal} EMIs paid", startExpanded = true) {
+                        ExpandCard("Loan & EMI", "${profile.emiMonthsPaid}/${profile.emiMonthsTotal} EMIs paid \u2022 ${formatCurrency(stats.remainingLoanBalance, cur)} left", startExpanded = true) {
                             LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().height(8.dp))
                             KeyValue("Remaining loan balance", formatCurrency(stats.remainingLoanBalance, cur), bold = true)
                             KeyValue("Monthly EMI", formatCurrency(profile.effectiveMonthlyEmi, cur))
@@ -450,8 +487,7 @@ private fun categoryColor(cat: ExpenseCategory): Color = CategoryColors.of(cat)
 
 private fun buildSlices(
     fuelEntries: List<EntryLine>,
-    expenses: List<com.carcoststats.app.data.ExpenseLog>,
-    emiInterest: Double
+    expenses: List<com.carcoststats.app.data.ExpenseLog>
 ): List<Slice> {
     val out = mutableListOf<Slice>()
     val fuelSum = fuelEntries.sumOf { it.amount }
@@ -468,7 +504,6 @@ private fun buildSlices(
             )
         }
     }
-    if (emiInterest > 0) out.add(Slice("EMI interest", emiInterest, CategoryColors.EmiInterest, emptyList(), "Interest portion of your loan EMIs"))
     return out.sortedByDescending { it.amount }
 }
 
