@@ -47,21 +47,21 @@ private data class ClassificationRow(
 )
 
 private val GUIDE_ROWS = listOf(
-    ClassificationRow("Fuel", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
-    ClassificationRow("Maintenance", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
-    ClassificationRow("Periodic Service", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
-    ClassificationRow("Repairs", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
-    ClassificationRow("Spare Parts", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
-    ClassificationRow("Purchase Cost", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.EXCLUDED)
-    ClassificationRow("Depreciation", CellKind.EXCLUDED, CellKind.EXCLUDED, CellKind.INCLUDED)
-    ClassificationRow("Loan Principal", CellKind.EXCLUDED, CellKind.CASH_FLOW, CellKind.EXCLUDED)
-    ClassificationRow("Loan Interest", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
-    ClassificationRow("Insurance", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
-    ClassificationRow("Road Tax", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
-    ClassificationRow("Registration", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
-    ClassificationRow("Parking", CellKind.OPTIONAL, CellKind.INCLUDED, CellKind.INCLUDED)
-    ClassificationRow("Tolls", CellKind.OPTIONAL, CellKind.INCLUDED, CellKind.INCLUDED)
-    ClassificationRow("Accessories", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
+    ClassificationRow("Fuel", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
+    ClassificationRow("Maintenance", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
+    ClassificationRow("Periodic Service", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
+    ClassificationRow("Repairs", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
+    ClassificationRow("Spare Parts", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
+    ClassificationRow("Purchase Cost", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.EXCLUDED),
+    ClassificationRow("Depreciation", CellKind.EXCLUDED, CellKind.EXCLUDED, CellKind.INCLUDED),
+    ClassificationRow("Loan Principal", CellKind.EXCLUDED, CellKind.CASH_FLOW, CellKind.EXCLUDED),
+    ClassificationRow("Loan Interest", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
+    ClassificationRow("Insurance", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
+    ClassificationRow("Road Tax", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
+    ClassificationRow("Registration", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
+    ClassificationRow("Parking", CellKind.OPTIONAL, CellKind.INCLUDED, CellKind.INCLUDED),
+    ClassificationRow("Tolls", CellKind.OPTIONAL, CellKind.INCLUDED, CellKind.INCLUDED),
+    ClassificationRow("Accessories", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
     ClassificationRow("Resale Value", CellKind.EXCLUDED, CellKind.DEDUCT, CellKind.IN_DEPRECIATION)
 )
 
