@@ -1,11 +1,14 @@
 package com.carcoststats.app
 
+import com.carcoststats.app.data.AppColorScheme
 import com.carcoststats.app.data.CarProfile
 import com.carcoststats.app.data.DepreciationAssumptions
 import com.carcoststats.app.data.DepreciationMethod
 import com.carcoststats.app.data.ageLabel
 import com.carcoststats.app.data.calendarAgeLabel
+import com.carcoststats.app.data.InsuranceTermUnit
 import com.carcoststats.app.data.depreciationBasePrice
+import com.carcoststats.app.data.monthlyInsuranceValue
 import com.carcoststats.app.data.estimateDepreciation
 import com.carcoststats.app.data.estimatedValueAt
 import com.carcoststats.app.data.projectValues
@@ -166,11 +169,24 @@ class DepreciationTest {
         assertEquals(1.0, vehicleAgeYears("2025-11-29", today)!!, 0.01)
     }
 
-    @Test fun priceBasisIsExShowroomPriceWhenKnown() {
-        val withEx = CarProfile(exShowroomPrice = 900_000.0, registrationAndTax = 100_000.0, initialInsurance = 40_000.0)
-        assertEquals(900_000.0, depreciationBasePrice(withEx), 0.0)
-        val onlyTotals = CarProfile(exShowroomPrice = 0.0, registrationAndTax = 100_000.0, accessoriesCost = 20_000.0)
-        assertEquals(120_000.0, depreciationBasePrice(onlyTotals), 0.0)
+    @Test fun priceBasisIncludesExShowroomRegistrationAndMonthlyInsurance() {
+        val withRenewal = CarProfile(
+            exShowroomPrice = 900_000.0,
+            registrationAndTax = 100_000.0,
+            insurancePremium = 24_000.0,
+            insuranceTermValue = 1,
+            insuranceTermUnit = InsuranceTermUnit.YEARS
+        )
+        assertEquals(2_000.0, monthlyInsuranceValue(withRenewal), 0.01)
+        assertEquals(1_002_000.0, depreciationBasePrice(withRenewal), 0.01)
+
+        val withInitialOnly = CarProfile(
+            exShowroomPrice = 900_000.0,
+            registrationAndTax = 100_000.0,
+            initialInsurance = 24_000.0
+        )
+        assertEquals(2_000.0, monthlyInsuranceValue(withInitialOnly), 0.01)
+        assertEquals(1_002_000.0, depreciationBasePrice(withInitialOnly), 0.01)
     }
 
     // ---- chart data ----
@@ -199,5 +215,28 @@ class DepreciationTest {
         assertEquals(estimatedValueAt(base, 3.0, declining), later, 0.01)
         assertEquals(now, valueInYears(base, 2.0, 0.0, declining, 20_000, 12_000.0), 0.01)
         assertNotNull(later)
+    }
+
+    @Test fun priceBasisCanExcludeRegistrationAndInsurance() {
+        val profile = CarProfile(
+            exShowroomPrice = 900_000.0,
+            registrationAndTax = 100_000.0,
+            insurancePremium = 24_000.0
+        )
+        assertEquals(900_000.0, depreciationBasePrice(profile, includeRegAndInsurance = false), 0.01)
+    }
+
+    @Test fun colorSchemeFallbackAndLocaleUsDecimalFormatting() {
+        val fallback = runCatching { AppColorScheme.valueOf("NON_EXISTENT") }
+            .getOrDefault(AppColorScheme.SLATE_BLUE)
+        assertEquals(AppColorScheme.SLATE_BLUE, fallback)
+
+        val prev = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.GERMANY)
+            assertEquals("45.50", String.format(java.util.Locale.US, "%.2f", 45.5))
+        } finally {
+            java.util.Locale.setDefault(prev)
+        }
     }
 }

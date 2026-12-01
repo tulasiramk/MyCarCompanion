@@ -64,6 +64,15 @@ enum class AppThemeMode(val label: String) {
     DARK("Dark")
 }
 
+enum class AppColorScheme(val label: String) {
+    SLATE_BLUE("Slate Blue"),
+    EMERALD("Emerald"),
+    INDIGO("Indigo"),
+    AMBER("Amber"),
+    ROSE("Rose"),
+    DYNAMIC("Wallpaper")
+}
+
 enum class ReminderType(val label: String) {
     SERVICE("Service"),
     INSURANCE("Insurance"),

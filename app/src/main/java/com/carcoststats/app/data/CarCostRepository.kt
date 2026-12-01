@@ -362,11 +362,6 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         refresh()
     }
 
-    suspend fun clearAllLogs() {
-        withContext(Dispatchers.IO) { dbHelper.clearLogsForVehicle(currentVehicleId) }
-        refresh(currentVehicleId)
-    }
-
     /**
      * Applies a validated backup inside one database transaction: if anything fails the transaction
      * rolls back and the existing data is untouched. [RestoreMode.REPLACE] swaps everything for the
@@ -728,9 +723,15 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
             0.0
         }
 
+        val totalOwnershipForDep = profile.totalPurchaseCost + totalFuelCost + totalExpenseCost + emiInterestCost
         val depreciation = if (profile.estimatedResaleValue > 0 && profile.totalPurchaseCost > 0) {
             (profile.totalPurchaseCost - profile.estimatedResaleValue).coerceAtLeast(0.0)
-        } else 0.0
+        } else {
+            val base = depreciationBasePrice(profile)
+            val assump = dbHelper.getDepreciation(vehicleId) ?: DepreciationAssumptions()
+            estimateDepreciation(base, profile.purchaseDate, assump, totalDistance, totalOwnershipForDep)
+                ?.depreciationAmount ?: 0.0
+        }
 
         val monthlyMap = mutableMapOf<String, Pair<Double, Double>>()
         fuelLogs.forEach { item ->

@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.data.AppThemeMode
 import com.carcoststats.app.data.CarProfile
+import com.carcoststats.app.data.monthlyInsuranceValue
 import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.DateRange
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -143,6 +144,10 @@ fun VehicleScreen(
                         if (liveProfile.registrationNumber.isNotBlank()) add("Registration" to liveProfile.registrationNumber)
                         if (liveProfile.purchaseDate.isNotBlank()) add("Purchased" to formatDate(liveProfile.purchaseDate, dateFormat))
                         if (liveProfile.totalPurchaseCost > 0) add("On-road cost" to formatCurrency(liveProfile.totalPurchaseCost, cur))
+                        val insPerMonth = monthlyInsuranceValue(liveProfile)
+                        if (insPerMonth > 0) {
+                            add("Insurance / month" to formatCurrencyDecimal(insPerMonth, cur))
+                        }
                         if (liveProfile.insuranceNextDueDate.isNotBlank()) {
                             add("Insurance due" to formatDate(liveProfile.insuranceNextDueDate, dateFormat))
                         }

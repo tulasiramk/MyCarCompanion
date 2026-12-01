@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -107,6 +108,7 @@ class MainActivity : FragmentActivity() {
             val vm: CarCostViewModel = viewModel()
             val state by vm.uiState.collectAsState()
             val themeMode by vm.themeMode.collectAsState()
+            val colorScheme by vm.colorScheme.collectAsState()
             val dateFormat by vm.dateFormat.collectAsState()
             val heroRange by vm.heroRange.collectAsState()
             val autoBackupEnabled by vm.autoBackupEnabled.collectAsState()
@@ -164,7 +166,7 @@ class MainActivity : FragmentActivity() {
                 else -> null
             }
 
-            CarCostStatsTheme(darkTheme = useDarkTheme) {
+            CarCostStatsTheme(darkTheme = useDarkTheme, colorScheme = colorScheme) {
                 var currentTab by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
                 var serviceSection by rememberSaveable { mutableIntStateOf(0) }
                 var remindersSection by rememberSaveable { mutableIntStateOf(0) }
@@ -426,7 +428,7 @@ class MainActivity : FragmentActivity() {
                                         selected = currentTab == tab,
                                         onClick = { currentTab = tab; showSettings = false; speedDialOpen = false },
                                         icon = { Icon(if (currentTab == tab) tab.iconSelected else tab.icon, contentDescription = tab.label) },
-                                        label = { Text(tab.label, maxLines = 1) }
+                                        label = { Text(tab.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp)) }
                                     )
                                 }
                             }
@@ -441,6 +443,7 @@ class MainActivity : FragmentActivity() {
                                 activeVehicleId = state.activeVehicleId,
                                 profile = state.carProfile,
                                 themeMode = themeMode,
+                                colorScheme = colorScheme,
                                 autoBackupEnabled = autoBackupEnabled,
                                 autoBackupUri = autoBackupUri,
                                 backupStatus = backupStatus,
@@ -451,6 +454,7 @@ class MainActivity : FragmentActivity() {
                                 onExportPdf = vm::exportPdfReport,
                                 onSetVehicleArchived = vm::setVehicleArchived,
                                 onSetThemeMode = vm::setThemeMode,
+                                onSetColorScheme = vm::setColorScheme,
                                 onSetAutoBackupEnabled = vm::setAutoBackupEnabled,
                                 onRegisterAutoBackupUri = vm::registerAutoBackupUri,
                                 onExportBackupUri = vm::exportBackupToUri,

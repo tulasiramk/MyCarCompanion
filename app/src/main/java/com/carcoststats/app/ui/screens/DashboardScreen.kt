@@ -260,7 +260,7 @@ fun DashboardScreen(
         item {
             val tileBg = MaterialTheme.colorScheme.surface
             val tileFg = MaterialTheme.colorScheme.onSurface
-            val showTrueCost = profile.estimatedResaleValue > 0 && stats.estimatedDepreciation > 0 && stats.totalDistanceKm > 0
+            val showTrueCost = stats.estimatedDepreciation > 0 && stats.totalDistanceKm > 0
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("Fuel", formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 1 }
                 StatTile("Service & other", formatCurrency(otherTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 0 }
@@ -498,14 +498,20 @@ fun DashboardScreen(
                     }
                 }
                 item {
-                    if (profile.estimatedResaleValue > 0) {
-                        val cash = profile.estimatedResaleValue - stats.remainingLoanBalance
+                    val effectiveResale = if (profile.estimatedResaleValue > 0) {
+                        profile.estimatedResaleValue
+                    } else if (stats.estimatedDepreciation > 0 && profile.totalPurchaseCost > 0) {
+                        (profile.totalPurchaseCost - stats.estimatedDepreciation).coerceAtLeast(0.0)
+                    } else 0.0
+                    if (effectiveResale > 0) {
+                        val cash = effectiveResale - stats.remainingLoanBalance
+                        val suffix = if (profile.estimatedResaleValue > 0) "" else " (model estimate)"
                         ExpandCard("If you sold today", "Cash after closing loan ${formatCurrency(cash, cur)}") {
-                            KeyValue("Estimated resale value", formatCurrency(profile.estimatedResaleValue, cur))
+                            KeyValue("Estimated resale value$suffix", formatCurrency(effectiveResale, cur))
                             if (stats.remainingLoanBalance > 0) KeyValue("Loan to close", formatCurrency(stats.remainingLoanBalance, cur))
                             KeyValue("Cash in hand", formatCurrency(cash, cur), bold = true)
                             KeyValue("Depreciation so far", formatCurrency(stats.estimatedDepreciation, cur))
-                            KeyValue("Net cost of owning", formatCurrency(stats.totalOwnershipCost - profile.estimatedResaleValue, cur), bold = true)
+                            KeyValue("Net cost of owning", formatCurrency(stats.totalOwnershipCost - effectiveResale, cur), bold = true)
                         }
                     } else {
                         Text(

@@ -2,10 +2,10 @@ package com.carcoststats.app.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -40,7 +39,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import com.carcoststats.app.data.AppColorScheme
 import com.carcoststats.app.data.AppThemeMode
+import com.carcoststats.app.ui.theme.swatchColorFor
 import com.carcoststats.app.data.CarProfile
 import com.carcoststats.app.data.DateRange
 
@@ -48,12 +56,14 @@ import com.carcoststats.app.data.DateRange
  * App-level settings: appearance, backup and data, app lock and archived vehicles.
  * Opened from the gear icon in the top bar; vehicle details stay in Garage.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     vehicles: List<CarProfile>,
     activeVehicleId: Long,
     profile: CarProfile,
     themeMode: AppThemeMode,
+    colorScheme: AppColorScheme,
     autoBackupEnabled: Boolean,
     autoBackupUri: String?,
     backupStatus: String?,
@@ -64,6 +74,7 @@ fun SettingsScreen(
     onExportPdf: (DateRange, (Uri?) -> Unit) -> Unit,
     onSetVehicleArchived: (Long, Boolean) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
+    onSetColorScheme: (AppColorScheme) -> Unit,
     onSetAutoBackupEnabled: (Boolean) -> Unit,
     onRegisterAutoBackupUri: (Uri) -> Unit,
     onExportBackupUri: (Uri, String?) -> Unit,
@@ -112,7 +123,7 @@ fun SettingsScreen(
         item {
             FolderCard(
                 title = "App Appearance",
-                subtitle = "${themeMode.label} Theme",
+                subtitle = "${themeMode.label} • ${colorScheme.label}",
                 expanded = expandAppearanceFolder,
                 onToggle = { expandAppearanceFolder = !expandAppearanceFolder }
             ) {
@@ -123,6 +134,24 @@ fun SettingsScreen(
                             selected = themeMode == mode,
                             onClick = { onSetThemeMode(mode) },
                             label = { Text(mode.label) }
+                        )
+                    }
+                }
+                Text("Colour Scheme", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppColorScheme.entries.filter { it != AppColorScheme.DYNAMIC || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }.forEach { scheme ->
+                        FilterChip(
+                            selected = colorScheme == scheme,
+                            onClick = { onSetColorScheme(scheme) },
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(swatchColorFor(scheme))
+                                )
+                            },
+                            label = { Text(scheme.label) }
                         )
                     }
                 }

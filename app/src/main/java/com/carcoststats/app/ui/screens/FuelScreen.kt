@@ -350,9 +350,9 @@ private fun AddEditFuelDialog(
 ) {
     var date by remember { mutableStateOf(existing?.date ?: LocalDate.now().toString()) }
     var odoText by remember { mutableStateOf(existing?.odometerKm?.toString() ?: "") }
-    var litersText by remember { mutableStateOf(existing?.liters?.let { String.format("%.2f", it) } ?: "") }
-    var pricePerLText by remember { mutableStateOf(existing?.let { if (it.liters > 0) String.format("%.2f", it.pricePerLiter) else "" } ?: "") }
-    var costText by remember { mutableStateOf(existing?.totalCost?.let { String.format("%.2f", it) } ?: "") }
+    var litersText by remember { mutableStateOf(existing?.liters?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "") }
+    var pricePerLText by remember { mutableStateOf(existing?.let { if (it.liters > 0) String.format(java.util.Locale.US, "%.2f", it.pricePerLiter) else "" } ?: "") }
+    var costText by remember { mutableStateOf(existing?.totalCost?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "") }
     var station by remember { mutableStateOf(existing?.station ?: "") }
     var receiptUri by remember { mutableStateOf(existing?.receiptUri ?: "") }
     var isFullTank by remember { mutableStateOf(existing?.isFullTank ?: true) }
@@ -404,7 +404,7 @@ private fun AddEditFuelDialog(
                             val l = v.toDoubleOrNull()
                             val p = pricePerLText.toDoubleOrNull()
                             if (l != null && p != null && l > 0 && p > 0) {
-                                costText = String.format("%.2f", l * p)
+                                costText = String.format(java.util.Locale.US, "%.2f", l * p)
                             }
                         },
                         label = { Text("Liters") },
@@ -419,7 +419,7 @@ private fun AddEditFuelDialog(
                             val l = litersText.toDoubleOrNull()
                             val p = v.toDoubleOrNull()
                             if (l != null && p != null && l > 0 && p > 0) {
-                                costText = String.format("%.2f", l * p)
+                                costText = String.format(java.util.Locale.US, "%.2f", l * p)
                             }
                         },
                         label = { Text("Cost/L") },
@@ -434,7 +434,7 @@ private fun AddEditFuelDialog(
                             val l = litersText.toDoubleOrNull()
                             val c = v.toDoubleOrNull()
                             if (l != null && c != null && l > 0 && c > 0) {
-                                pricePerLText = String.format("%.2f", c / l)
+                                pricePerLText = String.format(java.util.Locale.US, "%.2f", c / l)
                             }
                         },
                         label = { Text("Total") },

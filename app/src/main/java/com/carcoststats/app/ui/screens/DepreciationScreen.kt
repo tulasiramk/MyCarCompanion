@@ -19,7 +19,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +41,7 @@ import com.carcoststats.app.data.CarCostDataState
 import com.carcoststats.app.data.DepreciationAssumptions
 import com.carcoststats.app.data.DepreciationMethod
 import com.carcoststats.app.data.depreciationBasePrice
+import com.carcoststats.app.data.monthlyInsuranceValue
 import com.carcoststats.app.data.estimateDepreciation
 import com.carcoststats.app.data.projectValues
 import com.carcoststats.app.data.valueInYears
@@ -57,10 +60,15 @@ fun DepreciationScreen(
     val profile = state.carProfile
     val cur = profile.currencySymbol
     val a = state.depreciation
-    val base = depreciationBasePrice(profile)
+    val context = LocalContext.current
+    val depPrefs = remember(context) { context.getSharedPreferences("car_cost_prefs", android.content.Context.MODE_PRIVATE) }
+    var includeRegAndIns by remember(profile.id) {
+        mutableStateOf(depPrefs.getBoolean("dep_include_reg_ins_${profile.id}", true))
+    }
+    val base = depreciationBasePrice(profile, includeRegAndIns)
     val kmDriven = state.stats.totalDistanceKm
     val kmPerYear = state.kmPerDay?.times(365.0) ?: a.expectedKmPerYear.toDouble()
-    val estimate = remember(profile, a, kmDriven, state.stats.totalOwnershipCost) {
+    val estimate = remember(profile, a, kmDriven, state.stats.totalOwnershipCost, includeRegAndIns) {
         estimateDepreciation(base, profile.purchaseDate, a, kmDriven, state.stats.totalOwnershipCost)
     }
 
@@ -81,7 +89,7 @@ fun DepreciationScreen(
             item {
                 FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "To estimate the value, add the ex-showroom price and a valid purchase date in the Vehicle tab.",
+                        "To estimate the value, add the ex-showroom price or registration charges and a valid purchase date in the Vehicle tab.",
                         modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -93,7 +101,11 @@ fun DepreciationScreen(
                         Text("Estimated value", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(formatCurrency(estimate.currentValue, cur), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                         Text("Vehicle age: ${estimate.ageLabel}", style = MaterialTheme.typography.bodySmall)
-                        Line("Purchase price (ex-showroom basis)", formatCurrency(estimate.basePrice, cur))
+                        Line(if (includeRegAndIns) "Purchase basis (ex-showroom + reg. + ins./mo)" else "Purchase basis (ex-showroom only)", formatCurrency(estimate.basePrice, cur))
+                        val insPerMonth = monthlyInsuranceValue(profile)
+                        if (includeRegAndIns && insPerMonth > 0) {
+                            Line("Insurance / month included", formatCurrencyDecimal(insPerMonth, cur))
+                        }
                         Line("Estimated resale value*", formatCurrency(estimate.resaleEstimate, cur), bold = true)
                         Line("Depreciation so far", "${formatCurrency(estimate.depreciationAmount, cur)} (${"%.1f".format(estimate.depreciationPercent)}%)")
                         estimate.effectiveAnnualPercent?.let { Line("Works out to per year", "${"%.1f".format(it)}%") }
@@ -153,6 +165,31 @@ fun DepreciationScreen(
             }
         }
 
+        item {
+            FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Include registration & insurance/mo", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Adds registration charges and monthly insurance to the depreciation base price.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = includeRegAndIns,
+                        onCheckedChange = { checked ->
+                            includeRegAndIns = checked
+                            depPrefs.edit().putBoolean("dep_include_reg_ins_${profile.id}", checked).apply()
+                        }
+                    )
+                }
+            }
+        }
         item { AssumptionsEditor(a, state.hasCustomDepreciation, onSave, onReset) }
     }
 }

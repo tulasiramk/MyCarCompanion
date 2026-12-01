@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.carcoststats.app.data.AppColorScheme
 import com.carcoststats.app.data.AppThemeMode
 import com.carcoststats.app.data.BackupManager
 import com.carcoststats.app.data.BackupPasswordRequiredException
@@ -63,6 +64,9 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
 
     private val _themeMode = MutableStateFlow(loadThemeMode())
     val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
+
+    private val _colorScheme = MutableStateFlow(loadColorScheme())
+    val colorScheme: StateFlow<AppColorScheme> = _colorScheme.asStateFlow()
 
     /** Follows the phone's region; there is no manual date-format setting. */
     val dateFormat: StateFlow<DateFormatOption> = MutableStateFlow(DateFormatOption.deviceDefault()).asStateFlow()
@@ -131,6 +135,11 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         return runCatching { AppThemeMode.valueOf(raw) }.getOrDefault(AppThemeMode.SYSTEM)
     }
 
+    private fun loadColorScheme(): AppColorScheme {
+        val raw = prefs.getString("color_scheme", AppColorScheme.SLATE_BLUE.name) ?: AppColorScheme.SLATE_BLUE.name
+        return runCatching { AppColorScheme.valueOf(raw) }.getOrDefault(AppColorScheme.SLATE_BLUE)
+    }
+
     private fun loadHeroRange(): DateRange {
         val raw = prefs.getString("hero_date_range", DateRange.THIS_YEAR.name) ?: DateRange.THIS_YEAR.name
         return runCatching { DateRange.valueOf(raw) }.getOrDefault(DateRange.THIS_YEAR)
@@ -145,6 +154,11 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
     fun setThemeMode(mode: AppThemeMode) {
         prefs.edit().putString("theme_mode", mode.name).apply()
         _themeMode.value = mode
+    }
+
+    fun setColorScheme(scheme: AppColorScheme) {
+        prefs.edit().putString("color_scheme", scheme.name).apply()
+        _colorScheme.value = scheme
     }
 
     private fun loadMonthlyBudgets(): Map<Long, Double> {
@@ -761,13 +775,6 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     }
                 )
             }
-        }
-    }
-
-    fun clearAllLogs() {
-        viewModelScope.launch {
-            repository.clearAllLogs()
-            afterChange()
         }
     }
 

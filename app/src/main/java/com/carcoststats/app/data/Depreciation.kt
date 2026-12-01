@@ -40,9 +40,29 @@ data class DepreciationAssumptions(
     )
 }
 
-/** Price the depreciation is measured from: ex-showroom price (registration, insurance and accessories are not recovered on sale). */
-fun depreciationBasePrice(profile: CarProfile): Double =
-    if (profile.exShowroomPrice > 0) profile.exShowroomPrice else profile.totalPurchaseCost
+/** Monthly insurance cost derived from renewal premium (or initial insurance over 12 months if renewal is unset). */
+fun monthlyInsuranceValue(profile: CarProfile): Double {
+    val termMonths = (if (profile.insuranceTermUnit == InsuranceTermUnit.YEARS) {
+        profile.insuranceTermValue * 12
+    } else {
+        profile.insuranceTermValue
+    }).coerceAtLeast(1)
+    return when {
+        profile.insurancePremium > 0 -> profile.insurancePremium / termMonths
+        profile.initialInsurance > 0 -> profile.initialInsurance / 12.0
+        else -> 0.0
+    }
+}
+
+/** Price the depreciation is measured from: ex-showroom price + registration charges + monthly insurance value. */
+fun depreciationBasePrice(profile: CarProfile, includeRegAndInsurance: Boolean = true): Double {
+    val base = if (includeRegAndInsurance) {
+        profile.exShowroomPrice + profile.registrationAndTax + monthlyInsuranceValue(profile)
+    } else {
+        profile.exShowroomPrice
+    }
+    return if (base > 0) base else profile.totalPurchaseCost
+}
 
 fun vehicleAgeYears(purchaseDate: String, today: LocalDate = LocalDate.now()): Double? {
     val date = runCatching { LocalDate.parse(purchaseDate) }.getOrNull() ?: return null

@@ -55,7 +55,7 @@ object PdfExporter {
         }
         b.kv("Running cost per km (lifetime)", formatCurrencyDecimal(s.runningCostPerKm, cur))
         b.kv("Total cost per km (lifetime)", formatCurrencyDecimal(s.totalCostPerKm, cur))
-        if (s.estimatedDepreciation > 0 && p.estimatedResaleValue > 0) {
+        if (s.estimatedDepreciation > 0) {
             b.kv("Estimated depreciation (estimate only)", formatCurrency(s.estimatedDepreciation, cur))
             b.kv("Running cost + depreciation per km", formatCurrencyDecimal(s.costPerKmAfterDepreciation, cur))
         }
