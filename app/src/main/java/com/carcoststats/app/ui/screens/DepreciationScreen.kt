@@ -42,7 +42,6 @@ import com.carcoststats.app.data.CarCostDataState
 import com.carcoststats.app.data.DepreciationAssumptions
 import com.carcoststats.app.data.DepreciationMethod
 import com.carcoststats.app.data.depreciationBasePrice
-import com.carcoststats.app.data.monthlyInsuranceValue
 import com.carcoststats.app.data.estimateDepreciation
 import com.carcoststats.app.data.projectValues
 import com.carcoststats.app.data.valueInYears
@@ -63,13 +62,13 @@ fun DepreciationScreen(
     val a = state.depreciation
     val context = LocalContext.current
     val depPrefs = remember(context) { context.getSharedPreferences("car_cost_prefs", android.content.Context.MODE_PRIVATE) }
-    var includeRegAndIns by remember(profile.id) {
-        mutableStateOf(depPrefs.getBoolean("dep_include_reg_ins_${profile.id}", true))
+    var includeRegistration by remember(profile.id) {
+        mutableStateOf(depPrefs.getBoolean("dep_include_reg_${profile.id}", true))
     }
-    val base = depreciationBasePrice(profile, includeRegAndIns)
+    val base = depreciationBasePrice(profile, includeRegistration)
     val kmDriven = state.stats.totalDistanceKm
     val kmPerYear = state.kmPerDay?.times(365.0) ?: a.expectedKmPerYear.toDouble()
-    val estimate = remember(profile, a, kmDriven, state.stats.totalOwnershipCost, includeRegAndIns) {
+    val estimate = remember(profile, a, kmDriven, state.stats.totalOwnershipCost, includeRegistration) {
         estimateDepreciation(base, profile.purchaseDate, a, kmDriven, state.stats.totalOwnershipCost)
     }
 
@@ -102,11 +101,7 @@ fun DepreciationScreen(
                         Text("Estimated value", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(formatCurrency(estimate.currentValue, cur), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                         Text("Vehicle age: ${estimate.ageLabel}", style = MaterialTheme.typography.bodySmall)
-                        Line(if (includeRegAndIns) "Purchase basis (ex-showroom + reg. + ins./mo)" else "Purchase basis (ex-showroom only)", formatCurrency(estimate.basePrice, cur))
-                        val insPerMonth = monthlyInsuranceValue(profile)
-                        if (includeRegAndIns && insPerMonth > 0) {
-                            Line("Insurance / month included", formatCurrencyDecimal(insPerMonth, cur))
-                        }
+                        Line(if (includeRegistration) "Purchase basis (ex-showroom + reg.)" else "Purchase basis (ex-showroom only)", formatCurrency(estimate.basePrice, cur))
                         Line("Estimated resale value*", formatCurrency(estimate.resaleEstimate, cur), bold = true)
                         Line("Depreciation so far", "${formatCurrency(estimate.depreciationAmount, cur)} (${"%.1f".format(estimate.depreciationPercent)}%)")
                         estimate.effectiveAnnualPercent?.let { Line("Works out to per year", "${"%.1f".format(it)}%") }
@@ -174,18 +169,18 @@ fun DepreciationScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("Include registration & insurance/mo", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Include registration charges", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Adds registration charges and monthly insurance to the depreciation base price.",
+                            "Adds registration charges and road tax to the depreciation base price.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Switch(
-                        checked = includeRegAndIns,
+                        checked = includeRegistration,
                         onCheckedChange = { checked ->
-                            includeRegAndIns = checked
-                            depPrefs.edit().putBoolean("dep_include_reg_ins_${profile.id}", checked).apply()
+                            includeRegistration = checked
+                            depPrefs.edit().putBoolean("dep_include_reg_${profile.id}", checked).apply()
                         }
                     )
                 }

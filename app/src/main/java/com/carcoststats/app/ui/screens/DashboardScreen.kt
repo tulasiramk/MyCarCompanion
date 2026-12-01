@@ -205,11 +205,12 @@ fun DashboardScreen(
         // Hero card: the period's spend, how it compares, and the car's odometer in one place
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                val fg = MaterialTheme.colorScheme.onPrimary
+                val fg = MaterialTheme.colorScheme.onPrimaryContainer
                 var menuOpen by remember { mutableStateOf(false) }
                 Column(modifier = Modifier.padding(start = 20.dp, top = 12.dp, end = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(
@@ -217,13 +218,13 @@ fun DashboardScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Spent", style = MaterialTheme.typography.labelLarge, color = fg.copy(alpha = 0.85f))
+                        Text("Spent", style = MaterialTheme.typography.labelSmall, color = fg)
                         Box {
                             androidx.compose.material3.TextButton(
                                 onClick = { menuOpen = true },
                                 colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = fg)
                             ) {
-                                Text(range.label, style = MaterialTheme.typography.labelLarge)
+                                Text(range.label, style = MaterialTheme.typography.labelMedium)
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Icon(Icons.Default.ExpandMore, contentDescription = "Change period", modifier = Modifier.size(18.dp))
                             }
@@ -244,13 +245,13 @@ fun DashboardScreen(
                             "${if (up) "\u25B2" else "\u25BC"} ${String.format("%.0f", kotlin.math.abs(periodChange))}% vs previous period",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = fg.copy(alpha = 0.9f)
+                            color = fg
                         )
                     }
                     Text(
                         "$entryCount entries \u2022 Odo ${formatKm(stats.currentOdometerKm)} \u2022 Driven ${formatKm(stats.totalDistanceKm)}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = fg.copy(alpha = 0.8f)
+                        color = fg
                     )
                 }
             }

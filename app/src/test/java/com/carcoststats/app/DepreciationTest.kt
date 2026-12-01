@@ -169,24 +169,17 @@ class DepreciationTest {
         assertEquals(1.0, vehicleAgeYears("2025-11-29", today)!!, 0.01)
     }
 
-    @Test fun priceBasisIncludesExShowroomRegistrationAndMonthlyInsurance() {
+    @Test fun priceBasisIncludesExShowroomAndRegistrationWithoutInsurance() {
         val withRenewal = CarProfile(
             exShowroomPrice = 900_000.0,
             registrationAndTax = 100_000.0,
             insurancePremium = 24_000.0,
+            initialInsurance = 40_000.0,
             insuranceTermValue = 1,
             insuranceTermUnit = InsuranceTermUnit.YEARS
         )
         assertEquals(2_000.0, monthlyInsuranceValue(withRenewal), 0.01)
-        assertEquals(1_002_000.0, depreciationBasePrice(withRenewal), 0.01)
-
-        val withInitialOnly = CarProfile(
-            exShowroomPrice = 900_000.0,
-            registrationAndTax = 100_000.0,
-            initialInsurance = 24_000.0
-        )
-        assertEquals(2_000.0, monthlyInsuranceValue(withInitialOnly), 0.01)
-        assertEquals(1_002_000.0, depreciationBasePrice(withInitialOnly), 0.01)
+        assertEquals(1_000_000.0, depreciationBasePrice(withRenewal), 0.01)
     }
 
     // ---- chart data ----
@@ -217,13 +210,13 @@ class DepreciationTest {
         assertNotNull(later)
     }
 
-    @Test fun priceBasisCanExcludeRegistrationAndInsurance() {
+    @Test fun priceBasisCanExcludeRegistration() {
         val profile = CarProfile(
             exShowroomPrice = 900_000.0,
             registrationAndTax = 100_000.0,
             insurancePremium = 24_000.0
         )
-        assertEquals(900_000.0, depreciationBasePrice(profile, includeRegAndInsurance = false), 0.01)
+        assertEquals(900_000.0, depreciationBasePrice(profile, includeRegistration = false), 0.01)
     }
 
     @Test fun colorSchemeFallbackAndLocaleUsDecimalFormatting() {

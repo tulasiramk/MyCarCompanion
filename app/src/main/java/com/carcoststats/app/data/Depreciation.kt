@@ -54,10 +54,10 @@ fun monthlyInsuranceValue(profile: CarProfile): Double {
     }
 }
 
-/** Price the depreciation is measured from: ex-showroom price + registration charges + monthly insurance value. */
-fun depreciationBasePrice(profile: CarProfile, includeRegAndInsurance: Boolean = true): Double {
-    val base = if (includeRegAndInsurance) {
-        profile.exShowroomPrice + profile.registrationAndTax + monthlyInsuranceValue(profile)
+/** Price the depreciation is measured from: ex-showroom price + registration charges (or ex-showroom only). */
+fun depreciationBasePrice(profile: CarProfile, includeRegistration: Boolean = true): Double {
+    val base = if (includeRegistration) {
+        profile.exShowroomPrice + profile.registrationAndTax
     } else {
         profile.exShowroomPrice
     }
