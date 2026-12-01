@@ -109,6 +109,7 @@ class MainActivity : FragmentActivity() {
             val state by vm.uiState.collectAsState()
             val themeMode by vm.themeMode.collectAsState()
             val colorScheme by vm.colorScheme.collectAsState()
+            val textSize by vm.textSize.collectAsState()
             val dateFormat by vm.dateFormat.collectAsState()
             val heroRange by vm.heroRange.collectAsState()
             val autoBackupEnabled by vm.autoBackupEnabled.collectAsState()
@@ -166,7 +167,7 @@ class MainActivity : FragmentActivity() {
                 else -> null
             }
 
-            CarCostStatsTheme(darkTheme = useDarkTheme, colorScheme = colorScheme) {
+            CarCostStatsTheme(darkTheme = useDarkTheme, colorScheme = colorScheme, textSize = textSize) {
                 var currentTab by rememberSaveable { mutableStateOf(AppTab.DASHBOARD) }
                 var serviceSection by rememberSaveable { mutableIntStateOf(0) }
                 var remindersSection by rememberSaveable { mutableIntStateOf(0) }
@@ -444,6 +445,7 @@ class MainActivity : FragmentActivity() {
                                 profile = state.carProfile,
                                 themeMode = themeMode,
                                 colorScheme = colorScheme,
+                                textSize = textSize,
                                 autoBackupEnabled = autoBackupEnabled,
                                 autoBackupUri = autoBackupUri,
                                 backupStatus = backupStatus,
@@ -455,6 +457,7 @@ class MainActivity : FragmentActivity() {
                                 onSetVehicleArchived = vm::setVehicleArchived,
                                 onSetThemeMode = vm::setThemeMode,
                                 onSetColorScheme = vm::setColorScheme,
+                                onSetTextSize = vm::setTextSize,
                                 onSetAutoBackupEnabled = vm::setAutoBackupEnabled,
                                 onRegisterAutoBackupUri = vm::registerAutoBackupUri,
                                 onExportBackupUri = vm::exportBackupToUri,

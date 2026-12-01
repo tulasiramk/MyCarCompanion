@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.carcoststats.app.data.AppColorScheme
+import com.carcoststats.app.data.AppTextSize
 import com.carcoststats.app.data.AppThemeMode
 import com.carcoststats.app.data.BackupManager
 import com.carcoststats.app.data.BackupPasswordRequiredException
@@ -67,6 +68,9 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
 
     private val _colorScheme = MutableStateFlow(loadColorScheme())
     val colorScheme: StateFlow<AppColorScheme> = _colorScheme.asStateFlow()
+
+    private val _textSize = MutableStateFlow(loadTextSize())
+    val textSize: StateFlow<AppTextSize> = _textSize.asStateFlow()
 
     /** Follows the phone's region; there is no manual date-format setting. */
     val dateFormat: StateFlow<DateFormatOption> = MutableStateFlow(DateFormatOption.deviceDefault()).asStateFlow()
@@ -140,6 +144,11 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         return runCatching { AppColorScheme.valueOf(raw) }.getOrDefault(AppColorScheme.SLATE_BLUE)
     }
 
+    private fun loadTextSize(): AppTextSize {
+        val raw = prefs.getString("text_size", AppTextSize.STANDARD.name) ?: AppTextSize.STANDARD.name
+        return runCatching { AppTextSize.valueOf(raw) }.getOrDefault(AppTextSize.STANDARD)
+    }
+
     private fun loadHeroRange(): DateRange {
         val raw = prefs.getString("hero_date_range", DateRange.THIS_YEAR.name) ?: DateRange.THIS_YEAR.name
         return runCatching { DateRange.valueOf(raw) }.getOrDefault(DateRange.THIS_YEAR)
@@ -159,6 +168,11 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
     fun setColorScheme(scheme: AppColorScheme) {
         prefs.edit().putString("color_scheme", scheme.name).apply()
         _colorScheme.value = scheme
+    }
+
+    fun setTextSize(size: AppTextSize) {
+        prefs.edit().putString("text_size", size.name).apply()
+        _textSize.value = size
     }
 
     private fun loadMonthlyBudgets(): Map<Long, Double> {

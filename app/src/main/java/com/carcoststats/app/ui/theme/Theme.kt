@@ -19,6 +19,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.platform.LocalContext
 import com.carcoststats.app.data.AppColorScheme
+import com.carcoststats.app.data.AppTextSize
 import com.carcoststats.app.data.ExpenseCategory
 
 // ---- Brand colours (names kept so existing screens keep compiling) ----
@@ -111,19 +112,22 @@ private val DarkColors = darkColorScheme(
     outlineVariant = Color(0xFF2A3956)
 )
 
-private val AppTypography = Typography(
-    headlineLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, lineHeight = 40.sp, letterSpacing = (-0.5).sp),
-    headlineMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 26.sp, lineHeight = 34.sp, letterSpacing = (-0.3).sp),
-    titleLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 28.sp),
-    titleMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp, letterSpacing = 0.1.sp),
-    titleSmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
-    bodyLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
-    bodySmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
-    labelLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
-    labelMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.3.sp),
-    labelSmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.3.sp)
-)
+private fun appTypography(textSize: AppTextSize): Typography {
+    val s = textSize.scale
+    return Typography(
+        headlineLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = (32f * s).sp, lineHeight = (40f * s).sp, letterSpacing = (-0.5).sp, fontFeatureSettings = "tnum"),
+        headlineMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = (26f * s).sp, lineHeight = (34f * s).sp, letterSpacing = (-0.3).sp, fontFeatureSettings = "tnum"),
+        titleLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = (22f * s).sp, lineHeight = (28f * s).sp),
+        titleMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = (18f * s).sp, lineHeight = (24f * s).sp, letterSpacing = 0.1.sp),
+        titleSmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = (16f * s).sp, lineHeight = (22f * s).sp, letterSpacing = 0.1.sp, fontFeatureSettings = "tnum"),
+        bodyLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = (16f * s).sp, lineHeight = (24f * s).sp),
+        bodyMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = (15f * s).sp, lineHeight = (22f * s).sp, fontFeatureSettings = "tnum"),
+        bodySmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = (13f * s).sp, lineHeight = (19f * s).sp, fontFeatureSettings = "tnum"),
+        labelLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = (14f * s).sp, lineHeight = (20f * s).sp),
+        labelMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = (13f * s).sp, lineHeight = (18f * s).sp, letterSpacing = 0.3.sp),
+        labelSmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = (12f * s).sp, lineHeight = (16f * s).sp, letterSpacing = 0.3.sp)
+    )
+}
 
 private val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -221,6 +225,7 @@ private fun colorSchemeFor(scheme: AppColorScheme, darkTheme: Boolean): ColorSch
 fun CarCostStatsTheme(
     darkTheme: Boolean = false,
     colorScheme: AppColorScheme = AppColorScheme.SLATE_BLUE,
+    textSize: AppTextSize = AppTextSize.STANDARD,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -231,7 +236,7 @@ fun CarCostStatsTheme(
     }
     MaterialTheme(
         colorScheme = resolvedScheme,
-        typography = AppTypography,
+        typography = appTypography(textSize),
         shapes = AppShapes,
         content = content
     )

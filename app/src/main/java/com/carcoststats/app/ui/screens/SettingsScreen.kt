@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import com.carcoststats.app.data.AppColorScheme
+import com.carcoststats.app.data.AppTextSize
 import com.carcoststats.app.data.AppThemeMode
 import com.carcoststats.app.ui.theme.swatchColorFor
 import com.carcoststats.app.data.CarProfile
@@ -64,6 +65,7 @@ fun SettingsScreen(
     profile: CarProfile,
     themeMode: AppThemeMode,
     colorScheme: AppColorScheme,
+    textSize: AppTextSize,
     autoBackupEnabled: Boolean,
     autoBackupUri: String?,
     backupStatus: String?,
@@ -75,6 +77,7 @@ fun SettingsScreen(
     onSetVehicleArchived: (Long, Boolean) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onSetColorScheme: (AppColorScheme) -> Unit,
+    onSetTextSize: (AppTextSize) -> Unit,
     onSetAutoBackupEnabled: (Boolean) -> Unit,
     onRegisterAutoBackupUri: (Uri) -> Unit,
     onExportBackupUri: (Uri, String?) -> Unit,
@@ -123,7 +126,7 @@ fun SettingsScreen(
         item {
             FolderCard(
                 title = "App Appearance",
-                subtitle = "${themeMode.label} • ${colorScheme.label}",
+                subtitle = "${themeMode.label} • ${colorScheme.label} • ${textSize.label}",
                 expanded = expandAppearanceFolder,
                 onToggle = { expandAppearanceFolder = !expandAppearanceFolder }
             ) {
@@ -152,6 +155,16 @@ fun SettingsScreen(
                                 )
                             },
                             label = { Text(scheme.label) }
+                        )
+                    }
+                }
+                Text("Text Size", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppTextSize.entries.forEach { sizeOption ->
+                        FilterChip(
+                            selected = textSize == sizeOption,
+                            onClick = { onSetTextSize(sizeOption) },
+                            label = { Text(sizeOption.label) }
                         )
                     }
                 }

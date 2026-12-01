@@ -73,6 +73,11 @@ enum class AppColorScheme(val label: String) {
     DYNAMIC("Wallpaper")
 }
 
+enum class AppTextSize(val label: String, val scale: Float) {
+    STANDARD("Standard", 1.0f),
+    LARGE("Large", 1.12f)
+}
+
 enum class ReminderType(val label: String) {
     SERVICE("Service"),
     INSURANCE("Insurance"),
