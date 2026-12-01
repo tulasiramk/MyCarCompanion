@@ -1,26 +1,20 @@
 package com.carcoststats.app.ui.screens
 
 import com.carcoststats.app.data.DateFormatOption
+import com.carcoststats.app.data.VehicleCostStandard
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-fun formatCurrency(amount: Double, symbol: String = "₹"): String {
-    val nf = NumberFormat.getNumberInstance(Locale("en", "IN")).apply {
-        maximumFractionDigits = 0
-        minimumFractionDigits = 0
-    }
-    return "$symbol${nf.format(amount)}"
-}
+fun formatCurrency(amount: Double, symbol: String = "₹"): String =
+    VehicleCostStandard.formatInr(amount, symbol)
 
-fun formatCurrencyDecimal(amount: Double, symbol: String = "₹"): String {
-    val nf = NumberFormat.getNumberInstance(Locale("en", "IN")).apply {
-        maximumFractionDigits = 2
-        minimumFractionDigits = 2
-    }
-    return "$symbol${nf.format(amount)}"
-}
+fun formatCurrencyDecimal(amount: Double, symbol: String = "₹"): String =
+    VehicleCostStandard.formatInrDecimal(amount, symbol)
+
+fun formatPerKm(value: Double?, symbol: String = "₹"): String =
+    VehicleCostStandard.formatPerKm(value, symbol)
 
 fun formatKm(km: Int): String {
     val nf = NumberFormat.getNumberInstance(Locale("en", "IN"))

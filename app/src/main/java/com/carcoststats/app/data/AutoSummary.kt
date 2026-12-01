@@ -94,8 +94,8 @@ fun buildAutoSummaryRows(state: CarCostDataState, today: LocalDate = LocalDate.n
     rows += AutoRow("Fuel economy: $economy", "Avg price: $price \u2022 Fuel/km: ${formatCurrencyDecimal(stats.fuelCostPerKm, cur)}")
 
     rows += AutoRow(
-        "Total cost: ${formatCurrency(stats.totalOwnershipCost, cur)}",
-        "Running: ${formatCurrency(stats.totalRunningCost, cur)} (${formatCurrencyDecimal(stats.runningCostPerKm, cur)}/km)"
+        "${VehicleCostStandard.TCO_SHORT}: ${formatCurrency(stats.tco, cur)} • ${VehicleCostStandard.NET_OWNERSHIP_COST}: ${formatCurrency(stats.netOwnershipCost, cur)}",
+        "${VehicleCostStandard.RUNNING_COST}: ${formatCurrency(stats.totalRunningCost, cur)} (${VehicleCostStandard.formatPerKm(stats.costSummary?.runningCostPerKm, cur)})"
     )
 
     summarizeAllTrips(state.trips, state.tripLinks, state.fuelLogs.map { it.log }, state.expenseLogs).firstOrNull()?.let { t ->

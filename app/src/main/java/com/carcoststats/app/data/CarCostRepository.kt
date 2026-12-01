@@ -1,5 +1,6 @@
 package com.carcoststats.app.data
 
+import android.content.SharedPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +36,7 @@ data class CarCostDataState(
         get() = maxOf(stats.currentOdometerKm, maintenanceRecords.maxOfOrNull { it.odometerKm } ?: 0)
 }
 
-class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
+class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val prefs: SharedPreferences? = null) {
 
     private val _state = MutableStateFlow(CarCostDataState())
     val state: StateFlow<CarCostDataState> = _state.asStateFlow()
@@ -681,6 +682,17 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         return result
     }
 
+    fun readCostOptions(vehicleId: Long): VehicleCostOptions {
+        val p = prefs ?: return VehicleCostOptions()
+        return VehicleCostOptions(
+            includeParkingInRunning = p.getBoolean("cost_parking_in_running", true),
+            includeTollsInRunning = p.getBoolean("cost_tolls_in_running", true),
+            includeOpportunityCost = p.getBoolean("cost_opp_enabled_$vehicleId", false),
+            opportunityCostRatePercent = p.getFloat("cost_opp_rate_$vehicleId", 7.0f).toDouble(),
+            includeRegistrationInDepreciation = p.getBoolean("dep_include_reg_$vehicleId", true)
+        )
+    }
+
     private fun computeStats(
         profile: CarProfile,
         fuelLogs: List<FuelLogWithEconomy>,
@@ -723,15 +735,18 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
             0.0
         }
 
-        val totalOwnershipForDep = profile.totalPurchaseCost + totalFuelCost + expenses.sumOf { it.cost } + emiInterestCost
-        val depreciation = if (profile.estimatedResaleValue > 0 && profile.totalPurchaseCost > 0) {
-            (profile.totalPurchaseCost - profile.estimatedResaleValue).coerceAtLeast(0.0)
-        } else {
-            val base = depreciationBasePrice(profile)
-            val assump = dbHelper.getDepreciation(profile.id) ?: DepreciationAssumptions()
-            estimateDepreciation(base, profile.purchaseDate, assump, totalDistance, totalOwnershipForDep)
-                ?.depreciationAmount ?: 0.0
-        }
+        val costOptions = readCostOptions(profile.id)
+        val assump = dbHelper.getDepreciation(profile.id) ?: DepreciationAssumptions()
+        val costSummary = VehicleCostCalculator.calculate(
+            profile = profile,
+            fuelLogs = fuelLogs.map { it.log },
+            expenseLogs = expenses,
+            assumptions = assump,
+            options = costOptions,
+            range = DateRange.ALL
+        )
+        val depreciation = costSummary.depreciation
+        val effectiveResale = costSummary.resaleValue
 
         val monthlyMap = mutableMapOf<String, Pair<Double, Double>>()
         fuelLogs.forEach { item ->
@@ -803,10 +818,12 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
             averageFuelEconomyKmPerL = avgEconomy,
             latestFuelEconomyKmPerL = latestEconomy,
             estimatedDepreciation = depreciation,
+            estimatedResaleValue = effectiveResale,
             totalLoanPaid = profile.totalLoanPaid,
             remainingLoanBalance = remainingBalance,
             monthlyBreakdown = monthlyBreakdown,
-            yearlyBreakdown = yearlyBreakdown
+            yearlyBreakdown = yearlyBreakdown,
+            costSummary = costSummary
         )
     }
 

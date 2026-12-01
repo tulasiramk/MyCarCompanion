@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.carcoststats.app.data.AppColorScheme
 import com.carcoststats.app.data.AppTextSize
+import com.carcoststats.app.data.VehicleCostOptions
 import com.carcoststats.app.data.AppThemeMode
 import com.carcoststats.app.data.BackupManager
 import com.carcoststats.app.data.BackupPasswordRequiredException
@@ -60,7 +61,7 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
 
     private val appContext = application.applicationContext
     private val prefs = application.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
-    private val repository = CarCostRepository(CarCostDatabaseHelper(application))
+    private val repository = CarCostRepository(CarCostDatabaseHelper(application), prefs)
     val uiState: StateFlow<CarCostDataState> = repository.state
 
     private val _themeMode = MutableStateFlow(loadThemeMode())
@@ -158,6 +159,20 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
     private fun afterChange() {
         BackupManager.onDataChanged(appContext)
         Scheduler.checkRemindersSoon(appContext)
+    }
+
+    fun getCostOptions(vehicleId: Long = uiState.value.activeVehicleId): VehicleCostOptions =
+        repository.readCostOptions(vehicleId)
+
+    fun updateCostOptions(vehicleId: Long, options: VehicleCostOptions) {
+        prefs.edit()
+            .putBoolean("cost_parking_in_running", options.includeParkingInRunning)
+            .putBoolean("cost_tolls_in_running", options.includeTollsInRunning)
+            .putBoolean("cost_opp_enabled_$vehicleId", options.includeOpportunityCost)
+            .putFloat("cost_opp_rate_$vehicleId", options.opportunityCostRatePercent.toFloat())
+            .putBoolean("dep_include_reg_$vehicleId", options.includeRegistrationInDepreciation)
+            .apply()
+        viewModelScope.launch { repository.refresh(vehicleId) }
     }
 
     fun setThemeMode(mode: AppThemeMode) {

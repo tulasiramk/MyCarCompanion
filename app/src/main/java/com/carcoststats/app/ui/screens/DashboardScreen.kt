@@ -85,6 +85,9 @@ import com.carcoststats.app.data.ExpenseCategory
 import com.carcoststats.app.data.MonthlyCostSummary
 import com.carcoststats.app.data.ReminderStage
 import com.carcoststats.app.data.fillsWithoutOdometer
+import com.carcoststats.app.data.VehicleCostCalculator
+import com.carcoststats.app.data.VehicleCostOptions
+import com.carcoststats.app.data.VehicleCostStandard
 import com.carcoststats.app.data.fuelCostPerKm
 import com.carcoststats.app.data.monthlyFuelSpend
 import com.carcoststats.app.data.priceTrend
@@ -153,6 +156,16 @@ fun DashboardScreen(
     val otherTotal = periodExpenses.sumOf { it.cost }
     val periodTotal = fuelTotal + otherTotal
     val entryCount = periodFuel.size + periodExpenses.size
+    val periodSummary = remember(state, range, costOptions) {
+        VehicleCostCalculator.calculate(
+            profile = profile,
+            fuelLogs = state.fuelLogs.map { it.log },
+            expenseLogs = state.expenseLogs,
+            assumptions = state.depreciation,
+            options = costOptions,
+            range = range
+        )
+    }
 
     val slices = remember(periodFuel, periodExpenses) {
         buildSlices(periodFuel.map { EntryLine(it.date, it.station.ifBlank { "Fuel fill-up" }, it.totalCost) }, periodExpenses)
@@ -261,14 +274,14 @@ fun DashboardScreen(
         item {
             val tileBg = MaterialTheme.colorScheme.surface
             val tileFg = MaterialTheme.colorScheme.onSurface
-            val showTrueCost = stats.estimatedDepreciation > 0 && stats.totalDistanceKm > 0
+            val showTrueCost = periodSummary.depreciation > 0
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("Fuel", formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 1 }
                 StatTile("Service & other", formatCurrency(otherTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 0 }
                 if (showTrueCost) {
-                    StatTile("True cost / km", formatCurrencyDecimal(stats.costPerKmAfterDepreciation, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
+                    StatTile(VehicleCostStandard.TRUE_COST_PER_KM, formatPerKm(periodSummary.trueCostPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
                 } else {
-                    StatTile("Running / km", formatCurrencyDecimal(stats.runningCostPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
+                    StatTile(VehicleCostStandard.RUNNING_COST_PER_KM, formatPerKm(periodSummary.runningCostPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
                 }
             }
         }
@@ -429,60 +442,54 @@ fun DashboardScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val bg = MaterialTheme.colorScheme.surfaceVariant
                         val fg = MaterialTheme.colorScheme.onSurfaceVariant
-                        StatTile("Purchase", formatCurrency(stats.totalPurchaseCost, cur), bg, fg, Modifier.weight(1f))
-                        StatTile("Running", formatCurrency(stats.totalRunningCost, cur), bg, fg, Modifier.weight(1f))
-                        StatTile("Total", formatCurrency(stats.totalOwnershipCost, cur), bg, fg, Modifier.weight(1f))
+                        StatTile(VehicleCostStandard.RUNNING_COST, formatCurrency(periodSummary.runningCost, cur), bg, fg, Modifier.weight(1f))
+                        StatTile(VehicleCostStandard.TCO_SHORT, formatCurrency(periodSummary.tco, cur), bg, fg, Modifier.weight(1f))
+                        StatTile(VehicleCostStandard.TRUE_COST, formatCurrency(periodSummary.trueCost, cur), bg, fg, Modifier.weight(1f))
                     }
                 }
                 item {
-                    ExpandCard("Total ownership cost", formatCurrency(stats.totalOwnershipCost, cur), startExpanded = true) {
+                    ExpandCard(VehicleCostStandard.TCO, formatCurrency(periodSummary.tco, cur), startExpanded = true) {
                         val purchaseParts = listOf(
                             "Ex-showroom price" to profile.exShowroomPrice,
                             "Registration & tax" to profile.registrationAndTax,
                             "Initial insurance" to profile.initialInsurance,
                             "Accessories" to profile.accessoriesCost
                         ).filter { it.second > 0 }
-                        KeyValue("Purchase cost", formatCurrency(stats.totalPurchaseCost, cur), bold = true)
-                        if (purchaseParts.size > 1 || (purchaseParts.size == 1 && purchaseParts[0].second != stats.totalPurchaseCost)) {
+                        KeyValue("Purchase cost (reference)", formatCurrency(periodSummary.purchaseCost, cur), bold = true)
+                        if (purchaseParts.size > 1 || (purchaseParts.size == 1 && purchaseParts[0].second != periodSummary.purchaseCost)) {
                             purchaseParts.forEach { (label, amount) -> KeyValue("   $label", formatCurrency(amount, cur)) }
                         }
-                        KeyValue("Running cost", formatCurrency(stats.totalRunningCost, cur), bold = true)
-                        listOf(
-                            "Fuel" to stats.totalFuelCost,
-                            "Service" to stats.totalServiceCost,
-                            "Maintenance" to stats.totalMaintenanceCost,
-                            "Spares" to stats.totalSparesCost,
-                            "Repair" to stats.totalRepairCost,
-                            "Accessories" to stats.totalAccessoriesCost,
-                            "Insurance" to stats.totalInsuranceCost,
-                            "Toll" to stats.totalTollCost,
-                            "Parking" to stats.totalParkingCost,
-                            "Fines / Challan" to stats.totalFinesCost,
-                            "Food" to stats.totalFoodCost,
-                            "Accommodation" to stats.totalAccommodationCost,
-                            "Tax / Other" to stats.totalOtherCost
-                        ).filter { it.second > 0 }.forEach { (label, amount) -> KeyValue("   $label", formatCurrency(amount, cur)) }
-                        if (stats.totalEmiInterestCost > 0) {
-                            KeyValue("Loan interest", formatCurrency(stats.totalEmiInterestCost, cur), bold = true)
-                        }
+                        KeyValue(VehicleCostStandard.RUNNING_COST, formatCurrency(periodSummary.runningCost, cur), bold = true)
+                        KeyValue("Depreciation", formatCurrency(periodSummary.depreciation, cur))
+                        if (periodSummary.loanInterest > 0) KeyValue("Loan interest", formatCurrency(periodSummary.loanInterest, cur))
+                        if (periodSummary.insuranceCost > 0) KeyValue("Insurance", formatCurrency(periodSummary.insuranceCost, cur))
+                        if (periodSummary.roadTaxAndOtherCost > 0) KeyValue("Road Tax / Other", formatCurrency(periodSummary.roadTaxAndOtherCost, cur))
+                        if (periodSummary.accessoriesCost > 0) KeyValue("Accessories", formatCurrency(periodSummary.accessoriesCost, cur))
+                        if (periodSummary.otherOwnershipExpenses > 0) KeyValue("Fines / Other ownership", formatCurrency(periodSummary.otherOwnershipExpenses, cur))
+                        if (periodSummary.opportunityCost > 0) KeyValue("Opportunity Cost of Capital", formatCurrency(periodSummary.opportunityCost, cur))
                         HorizontalDivider()
-                        KeyValue("Total cost of ownership", formatCurrency(stats.totalOwnershipCost, cur), bold = true)
+                        KeyValue(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(periodSummary.netOwnershipCost, cur), bold = true)
+                        KeyValue(VehicleCostStandard.TCO, formatCurrency(periodSummary.tco, cur), bold = true)
+                        KeyValue(VehicleCostStandard.TRUE_COST, formatCurrency(periodSummary.trueCost, cur), bold = true)
                         if (stats.totalInsuranceBenefit > 0) {
                             HorizontalDivider()
                             KeyValue("Insurance benefit (paid by insurer, not in the costs above)", formatCurrency(stats.totalInsuranceBenefit, cur), bold = true)
-                            KeyValue("Total bills incl. insurer's share", formatCurrency(stats.totalOwnershipCost + stats.totalInsuranceBenefit, cur))
+                            KeyValue("Total bills incl. insurer's share", formatCurrency(periodSummary.tco + stats.totalInsuranceBenefit, cur))
                         }
                     }
                 }
                 item {
-                    ExpandCard("Cost per km", "Running ${formatCurrencyDecimal(stats.runningCostPerKm, cur)} / km", startExpanded = true) {
-                        val maxV = maxOf(stats.totalCostPerKm, stats.costPerKmAfterDepreciation, stats.runningCostPerKm, 0.0001)
-                        CostBar("Running cost", stats.runningCostPerKm, maxV, TealSecondary, cur)
-                        if (profile.estimatedResaleValue > 0) {
-                            CostBar("Running + depreciation", stats.costPerKmAfterDepreciation, maxV, AmberAccent, cur)
-                        }
-                        CostBar("Everything incl. purchase", stats.totalCostPerKm, maxV, MaterialTheme.colorScheme.primary, cur)
-                        KeyValue("Total cost of ownership", formatCurrency(stats.totalOwnershipCost, cur), bold = true)
+                    ExpandCard("Per-KM Cost Breakdown", "${VehicleCostStandard.RUNNING_COST_PER_KM}: ${formatPerKm(periodSummary.runningCostPerKm, cur)}", startExpanded = true) {
+                        val rKm = periodSummary.runningCostPerKm ?: 0.0
+                        val nKm = periodSummary.netOwnershipCostPerKm ?: 0.0
+                        val tKm = periodSummary.tcoPerKm ?: 0.0
+                        val trKm = periodSummary.trueCostPerKm ?: 0.0
+                        val maxV = maxOf(rKm, nKm, tKm, trKm, 0.0001)
+                        CostBar(VehicleCostStandard.RUNNING_COST_PER_KM, rKm, maxV, TealSecondary, cur)
+                        CostBar(VehicleCostStandard.NET_OWNERSHIP_COST_PER_KM, nKm, maxV, MaterialTheme.colorScheme.secondary, cur)
+                        CostBar(VehicleCostStandard.TCO_PER_KM, tKm, maxV, AmberAccent, cur)
+                        CostBar(VehicleCostStandard.TRUE_COST_PER_KM, trKm, maxV, MaterialTheme.colorScheme.primary, cur)
+                        KeyValue("Distance (${range.label})", if (periodSummary.distanceKm > 0) formatKm(periodSummary.distanceKm) else "N/A")
                     }
                 }
                 if (profile.loanPrincipal > 0) {
@@ -499,11 +506,7 @@ fun DashboardScreen(
                     }
                 }
                 item {
-                    val effectiveResale = if (profile.estimatedResaleValue > 0) {
-                        profile.estimatedResaleValue
-                    } else if (stats.estimatedDepreciation > 0 && profile.totalPurchaseCost > 0) {
-                        (profile.totalPurchaseCost - stats.estimatedDepreciation).coerceAtLeast(0.0)
-                    } else 0.0
+                    val effectiveResale = stats.estimatedResaleValue
                     if (effectiveResale > 0) {
                         val cash = effectiveResale - stats.remainingLoanBalance
                         val suffix = if (profile.estimatedResaleValue > 0) "" else " (model estimate)"
@@ -512,7 +515,7 @@ fun DashboardScreen(
                             if (stats.remainingLoanBalance > 0) KeyValue("Loan to close", formatCurrency(stats.remainingLoanBalance, cur))
                             KeyValue("Cash in hand", formatCurrency(cash, cur), bold = true)
                             KeyValue("Depreciation so far", formatCurrency(stats.estimatedDepreciation, cur))
-                            KeyValue("Net cost of owning", formatCurrency(stats.totalOwnershipCost - effectiveResale, cur), bold = true)
+                            KeyValue(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(stats.netOwnershipCost, cur), bold = true)
                         }
                     } else {
                         Text(

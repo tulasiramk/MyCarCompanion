@@ -16,7 +16,11 @@ import com.carcoststats.app.data.DateRange
 import com.carcoststats.app.data.ExpenseCategory
 import com.carcoststats.app.data.inDateRange
 import com.carcoststats.app.data.summarizeAllTrips
+import com.carcoststats.app.data.VehicleCostCalculator
+import com.carcoststats.app.data.VehicleCostOptions
+import com.carcoststats.app.data.VehicleCostStandard
 import com.carcoststats.app.ui.screens.formatCurrency
+import com.carcoststats.app.ui.screens.formatPerKm
 import com.carcoststats.app.ui.screens.formatCurrencyDecimal
 import com.carcoststats.app.ui.screens.formatKm
 import java.io.File
@@ -42,22 +46,34 @@ object PdfExporter {
         b.line("${p.name}$reg  •  Period: ${range.label}", b.bold, 16f)
         b.line("Generated ${LocalDate.now()}   |   Odometer ${formatKm(s.currentOdometerKm)}   |   Driven ${formatKm(s.totalDistanceKm)}", b.text, 22f)
 
+        val costSummary = VehicleCostCalculator.calculate(
+            profile = p,
+            fuelLogs = state.fuelLogs.map { it.log },
+            expenseLogs = state.expenseLogs,
+            assumptions = state.depreciation,
+            options = VehicleCostOptions(),
+            range = range
+        )
         b.line("Summary (${range.label})", b.heading, 18f)
         b.kv("Period spend (fuel + expenses)", formatCurrency(periodTotal, cur))
         b.kv("Period fuel spend", formatCurrency(fuelTotal, cur))
         b.kv("Period service & other spend", formatCurrency(otherTotal, cur))
+        b.kv(VehicleCostStandard.RUNNING_COST, formatCurrency(costSummary.runningCost, cur))
+        b.kv(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(costSummary.netOwnershipCost, cur))
+        b.kv(VehicleCostStandard.TCO, formatCurrency(costSummary.tco, cur))
+        b.kv(VehicleCostStandard.TRUE_COST, formatCurrency(costSummary.trueCost, cur))
+        b.kv(VehicleCostStandard.RUNNING_COST_PER_KM, formatPerKm(costSummary.runningCostPerKm, cur))
+        b.kv(VehicleCostStandard.NET_OWNERSHIP_COST_PER_KM, formatPerKm(costSummary.netOwnershipCostPerKm, cur))
+        b.kv(VehicleCostStandard.TCO_PER_KM, formatPerKm(costSummary.tcoPerKm, cur))
+        b.kv(VehicleCostStandard.TRUE_COST_PER_KM, formatPerKm(costSummary.trueCostPerKm, cur))
         if (range == DateRange.ALL) {
             b.kv("Purchase cost", formatCurrency(s.totalPurchaseCost, cur))
             if (s.totalInsuranceBenefit > 0) b.kv("Insurance benefit (paid by insurer)", formatCurrency(s.totalInsuranceBenefit, cur))
             if (s.totalEmiInterestCost > 0) b.kv("Loan interest", formatCurrency(s.totalEmiInterestCost, cur))
             if (s.remainingLoanBalance > 0) b.kv("Remaining loan balance", formatCurrency(s.remainingLoanBalance, cur))
-            b.kv("Total cost of ownership", formatCurrency(s.totalOwnershipCost, cur))
         }
-        b.kv("Running cost per km (lifetime)", formatCurrencyDecimal(s.runningCostPerKm, cur))
-        b.kv("Total cost per km (lifetime)", formatCurrencyDecimal(s.totalCostPerKm, cur))
-        if (s.estimatedDepreciation > 0) {
-            b.kv("Estimated depreciation (estimate only)", formatCurrency(s.estimatedDepreciation, cur))
-            b.kv("Running cost + depreciation per km", formatCurrencyDecimal(s.costPerKmAfterDepreciation, cur))
+        if (costSummary.depreciation > 0) {
+            b.kv("Depreciation", formatCurrency(costSummary.depreciation, cur))
         }
         if (s.averageFuelEconomyKmPerL > 0) b.kv("Average fuel economy", String.format("%.2f km/L", s.averageFuelEconomyKmPerL))
         if (s.avgPricePerLiter > 0) b.kv("Average fuel price", formatCurrencyDecimal(s.avgPricePerLiter, cur) + "/L")

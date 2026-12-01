@@ -271,31 +271,61 @@ data class DashboardStats(
     val averageFuelEconomyKmPerL: Double = 0.0,
     val latestFuelEconomyKmPerL: Double? = null,
     val estimatedDepreciation: Double = 0.0,
+    val estimatedResaleValue: Double = 0.0,
     val totalLoanPaid: Double = 0.0,
     val remainingLoanBalance: Double = 0.0,
     val monthlyBreakdown: List<MonthlyCostSummary> = emptyList(),
-    val yearlyBreakdown: List<YearlyCostSummary> = emptyList()
+    val yearlyBreakdown: List<YearlyCostSummary> = emptyList(),
+    val costSummary: VehicleCostSummary? = null
 ) {
-    /** Running cost: fuel, service, repairs, insurance, tolls etc. Loan interest is NOT part of it. */
+    /** Running Cost: Fuel + Maintenance + Periodic Service + Repairs + Spare Parts (+ optional Parking & Tolls). */
     val totalRunningCost: Double
-        get() = totalFuelCost + totalServiceCost + totalMaintenanceCost + totalSparesCost +
-            totalRepairCost + totalAccessoriesCost + totalInsuranceCost + totalOtherCost +
-            totalTollCost + totalParkingCost + totalFinesCost + totalFoodCost + totalAccommodationCost
+        get() = costSummary?.runningCost ?: (
+            totalFuelCost + totalServiceCost + totalMaintenanceCost + totalSparesCost +
+                totalRepairCost + totalTollCost + totalParkingCost
+            )
 
-    /** Everything you have paid to own the car: purchase + running cost + loan interest. */
+    /** Gross acquisition + financing + operating + ownership expenses before resale deduction. */
     val totalOwnershipCost: Double
-        get() = totalPurchaseCost + totalRunningCost + totalEmiInterestCost
+        get() = totalPurchaseCost + totalEmiInterestCost + totalRunningCost +
+            totalInsuranceCost + totalOtherCost + totalAccessoriesCost +
+            totalFinesCost + totalFoodCost + totalAccommodationCost
+
+    /** Net Ownership Cost = Purchase Cost + Loan Interest + Running Cost + Ownership Extras - Resale Value. */
+    val netOwnershipCost: Double
+        get() = costSummary?.netOwnershipCost ?: (totalOwnershipCost - estimatedResaleValue)
+
+    /** Total Cost of Ownership (TCO) = Depreciation + Loan Interest + Running Cost + Ownership Extras. */
+    val tco: Double
+        get() = costSummary?.tco ?: (
+            estimatedDepreciation + totalEmiInterestCost + totalRunningCost +
+                totalInsuranceCost + totalOtherCost + totalAccessoriesCost +
+                totalFinesCost + totalFoodCost + totalAccommodationCost
+            )
+
+    /** True Cost of Ownership = TCO + Optional Opportunity Cost of Capital. */
+    val trueCost: Double
+        get() = costSummary?.trueCost ?: tco
 
     val fuelCostPerKm: Double
         get() = if (totalDistanceKm > 0) totalFuelCost / totalDistanceKm else 0.0
 
     val runningCostPerKm: Double
-        get() = if (totalDistanceKm > 0) totalRunningCost / totalDistanceKm else 0.0
+        get() = costSummary?.runningCostPerKm ?: (if (totalDistanceKm > 0) totalRunningCost / totalDistanceKm else 0.0)
+
+    val netOwnershipCostPerKm: Double?
+        get() = costSummary?.netOwnershipCostPerKm ?: (if (totalDistanceKm > 0) netOwnershipCost / totalDistanceKm else null)
+
+    val tcoPerKm: Double?
+        get() = costSummary?.tcoPerKm ?: (if (totalDistanceKm > 0) tco / totalDistanceKm else null)
 
     val totalCostPerKm: Double
         get() = if (totalDistanceKm > 0) totalOwnershipCost / totalDistanceKm else 0.0
 
-    /** Running cost plus depreciation (purchase price minus resale value) per km driven. */
+    /** True Cost / KM = True Cost of Ownership / Total KM Driven. */
     val costPerKmAfterDepreciation: Double
-        get() = if (totalDistanceKm > 0) (totalRunningCost + estimatedDepreciation) / totalDistanceKm else 0.0
+        get() = costSummary?.trueCostPerKm ?: (if (totalDistanceKm > 0) trueCost / totalDistanceKm else 0.0)
+
+    val trueCostPerKmOrNull: Double?
+        get() = costSummary?.trueCostPerKm ?: (if (totalDistanceKm > 0) trueCost / totalDistanceKm else null)
 }

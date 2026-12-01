@@ -15,6 +15,25 @@ class OwnershipAndDateTest {
     }
 
     @Test
+    fun runningCostExcludesInsuranceTaxAccessoriesWhileTcoAndTrueCostIncludeThem() {
+        val s = DashboardStats(
+            totalDistanceKm = 10_000,
+            totalPurchaseCost = 1_000_000.0,
+            totalFuelCost = 40_000.0,
+            totalInsuranceCost = 15_000.0,
+            totalFinesCost = 2_000.0,
+            totalOtherCost = 3_000.0,
+            totalAccessoriesCost = 25_000.0,
+            totalEmiInterestCost = 50_000.0,
+            estimatedDepreciation = 100_000.0
+        )
+        assertEquals(40_000.0, s.totalRunningCost, 0.001)
+        assertEquals(1_135_000.0, s.totalOwnershipCost, 0.001)
+        assertEquals(235_000.0, s.tco, 0.001)
+        assertEquals(23.5, s.costPerKmAfterDepreciation, 0.001)
+    }
+
+    @Test
     fun dateFormatFollowsRegion() {
         assertEquals("dd/MM/yyyy", DateFormatOption.deviceDefault(Locale("en", "IN")).pattern)
         assertEquals("MM/dd/yyyy", DateFormatOption.deviceDefault(Locale("en", "US")).pattern)

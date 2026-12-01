@@ -39,6 +39,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.data.CarCostDataState
+import com.carcoststats.app.data.DateRange
+import com.carcoststats.app.data.VehicleCostCalculator
+import com.carcoststats.app.data.VehicleCostOptions
+import com.carcoststats.app.data.VehicleCostStandard
 import com.carcoststats.app.data.DepreciationAssumptions
 import com.carcoststats.app.data.DepreciationMethod
 import com.carcoststats.app.data.depreciationBasePrice
@@ -55,20 +59,28 @@ fun DepreciationScreen(
     state: CarCostDataState,
     onSave: (DepreciationAssumptions) -> Unit,
     onReset: () -> Unit,
+    costOptions: VehicleCostOptions = VehicleCostOptions(),
+    onUpdateCostOptions: (VehicleCostOptions) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val profile = state.carProfile
     val cur = profile.currencySymbol
     val a = state.depreciation
-    val context = LocalContext.current
-    val depPrefs = remember(context) { context.getSharedPreferences("car_cost_prefs", android.content.Context.MODE_PRIVATE) }
-    var includeRegistration by remember(profile.id) {
-        mutableStateOf(depPrefs.getBoolean("dep_include_reg_${profile.id}", true))
-    }
-    val base = depreciationBasePrice(profile, includeRegistration)
+    var localOptions by remember(profile.id, costOptions) { mutableStateOf(costOptions) }
+    val base = depreciationBasePrice(profile, localOptions.includeRegistrationInDepreciation)
     val kmDriven = state.stats.totalDistanceKm
     val kmPerYear = state.kmPerDay?.times(365.0) ?: a.expectedKmPerYear.toDouble()
-    val estimate = remember(profile, a, kmDriven, state.stats.totalOwnershipCost, includeRegistration) {
+    val summary = remember(state, a, localOptions) {
+        VehicleCostCalculator.calculate(
+            profile = profile,
+            fuelLogs = state.fuelLogs.map { it.log },
+            expenseLogs = state.expenseLogs,
+            assumptions = a,
+            options = localOptions,
+            range = DateRange.ALL
+        )
+    }
+    val estimate = remember(profile, a, kmDriven, summary, localOptions.includeRegistrationInDepreciation) {
         estimateDepreciation(base, profile.purchaseDate, a, kmDriven, state.stats.totalOwnershipCost)
     }
 
@@ -101,13 +113,18 @@ fun DepreciationScreen(
                         Text("Estimated value", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(formatCurrency(estimate.currentValue, cur), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                         Text("Vehicle age: ${estimate.ageLabel}", style = MaterialTheme.typography.bodySmall)
-                        Line(if (includeRegistration) "Purchase basis (ex-showroom + reg.)" else "Purchase basis (ex-showroom only)", formatCurrency(estimate.basePrice, cur))
+                        Line(if (localOptions.includeRegistrationInDepreciation) "Purchase basis (ex-showroom + reg.)" else "Purchase basis (ex-showroom only)", formatCurrency(estimate.basePrice, cur))
                         Line("Estimated resale value*", formatCurrency(estimate.resaleEstimate, cur), bold = true)
                         Line("Depreciation so far", "${formatCurrency(estimate.depreciationAmount, cur)} (${"%.1f".format(estimate.depreciationPercent)}%)")
                         estimate.effectiveAnnualPercent?.let { Line("Works out to per year", "${"%.1f".format(it)}%") }
-                        Line("Total ownership cost so far", formatCurrency(estimate.totalOwnershipCost, cur))
-                        Line("Net cost of owning (after resale)", formatCurrency(estimate.netOwnershipCost, cur), bold = true)
-                        estimate.netCostPerKm?.let { Line("Net cost per km", formatCurrencyDecimal(it, cur)) }
+                        Line(VehicleCostStandard.RUNNING_COST, formatCurrency(summary.runningCost, cur))
+                        Line(VehicleCostStandard.RUNNING_COST_PER_KM, formatPerKm(summary.runningCostPerKm, cur))
+                        Line(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(summary.netOwnershipCost, cur), bold = true)
+                        Line(VehicleCostStandard.NET_OWNERSHIP_COST_PER_KM, formatPerKm(summary.netOwnershipCostPerKm, cur))
+                        Line(VehicleCostStandard.TCO, formatCurrency(summary.tco, cur), bold = true)
+                        Line(VehicleCostStandard.TCO_PER_KM, formatPerKm(summary.tcoPerKm, cur))
+                        Line(VehicleCostStandard.TRUE_COST, formatCurrency(summary.trueCost, cur), bold = true)
+                        Line(VehicleCostStandard.TRUE_COST_PER_KM, formatPerKm(summary.trueCostPerKm, cur))
                         Text(
                             "*Estimated value less ${"%.0f".format(a.resaleHaircutPercent)}% for dealer margin and negotiation.",
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -162,31 +179,16 @@ fun DepreciationScreen(
         }
 
         item {
-            FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("Include registration charges", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Adds registration charges and road tax to the depreciation base price.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = includeRegistration,
-                        onCheckedChange = { checked ->
-                            includeRegistration = checked
-                            depPrefs.edit().putBoolean("dep_include_reg_${profile.id}", checked).apply()
-                        }
-                    )
+            CostOptionsCard(
+                options = localOptions,
+                onChange = { updated ->
+                    localOptions = updated
+                    onUpdateCostOptions(updated)
                 }
-            }
+            )
         }
         item { AssumptionsEditor(a, state.hasCustomDepreciation, onSave, onReset) }
+        item { CostClassificationGuideCard() }
     }
 }
 
@@ -321,3 +323,70 @@ private fun NumberField(label: String, value: String, decimal: Boolean = true, o
 }
 
 private fun trimNumber(v: Double): String = if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
+
+@Composable
+private fun CostOptionsCard(
+    options: VehicleCostOptions,
+    onChange: (VehicleCostOptions) -> Unit
+) {
+    var rateText by remember(options.opportunityCostRatePercent) {
+        mutableStateOf(trimNumber(options.opportunityCostRatePercent))
+    }
+    FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Cost Calculation Options", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            OptionSwitchRow(
+                title = "Include registration charges in depreciation",
+                subtitle = "Adds registration charges and road tax to the depreciation base price.",
+                checked = options.includeRegistrationInDepreciation,
+                onCheckedChange = { onChange(options.copy(includeRegistrationInDepreciation = it)) }
+            )
+            OptionSwitchRow(
+                title = "Include Parking in Running Cost",
+                subtitle = "When off, parking is counted in Ownership, TCO, and True Cost only.",
+                checked = options.includeParkingInRunning,
+                onCheckedChange = { onChange(options.copy(includeParkingInRunning = it)) }
+            )
+            OptionSwitchRow(
+                title = "Include Tolls in Running Cost",
+                subtitle = "When off, tolls are counted in Ownership, TCO, and True Cost only.",
+                checked = options.includeTollsInRunning,
+                onCheckedChange = { onChange(options.copy(includeTollsInRunning = it)) }
+            )
+            OptionSwitchRow(
+                title = "Include Opportunity Cost of Capital",
+                subtitle = "Optional annual return on invested capital added only to True Cost of Ownership.",
+                checked = options.includeOpportunityCost,
+                onCheckedChange = { onChange(options.copy(includeOpportunityCost = it)) }
+            )
+            if (options.includeOpportunityCost) {
+                NumberField("Opportunity cost rate (% per year)", rateText) { v ->
+                    rateText = v
+                    v.toDoubleOrNull()?.takeIf { it in 0.0..50.0 }?.let { r ->
+                        onChange(options.copy(opportunityCostRatePercent = r))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptionSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
