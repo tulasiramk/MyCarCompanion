@@ -40,7 +40,12 @@ fun buildAutoSummaryRows(state: CarCostDataState, today: LocalDate = LocalDate.n
     val cur = profile.currencySymbol
     val rows = mutableListOf<AutoRow>()
 
-    rows += AutoRow("${profile.name} \u2022 Odo: ${formatKm(state.odometerKm)}", "Driven: ${formatKm(stats.totalDistanceKm)}")
+    // One count of everything that needs attention (reminders, service, documents, insurance)
+    val attentionCount = state.attentionItems(today).size
+    rows += AutoRow(
+        "${profile.name} \u2022 Odo: ${formatKm(state.odometerKm)}",
+        "Driven: ${formatKm(stats.totalDistanceKm)}" + if (attentionCount > 0) " \u2022 $attentionCount need attention" else ""
+    )
 
     // Next service: only for categories where a service has been logged, so nothing is guessed
     buildMaintenanceStatuses(
