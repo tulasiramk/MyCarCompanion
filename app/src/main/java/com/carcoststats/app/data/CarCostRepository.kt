@@ -723,7 +723,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
             0.0
         }
 
-        val totalOwnershipForDep = profile.totalPurchaseCost + totalFuelCost + totalExpenseCost + emiInterestCost
+        val totalOwnershipForDep = profile.totalPurchaseCost + totalFuelCost + expenses.sumOf { it.cost } + emiInterestCost
         val depreciation = if (profile.estimatedResaleValue > 0 && profile.totalPurchaseCost > 0) {
             (profile.totalPurchaseCost - profile.estimatedResaleValue).coerceAtLeast(0.0)
         } else {
