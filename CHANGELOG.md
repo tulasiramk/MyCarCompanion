@@ -12,6 +12,7 @@ Same application ID and signing identity: installs over 1.5.1 and keeps your dat
 - **Trip mode**: the ongoing trip is shown on Home, with a switch to file new fuel and expense entries under it automatically.
 - **Lists**: Fuel and Expenses are grouped by month with each month's total; empty screens have an "Add first..." button.
 - **PDF report**: now also includes service history, document list (no document numbers) and the depreciation estimate.
+- **Tests**: repaired `V151FeaturesTest` (it did not compile: missing constructor arguments, mangled string quotes, renamed date-range values, raw control characters), so `testDebugUnitTest` can run again.
 
 ## 1.5.1
 
