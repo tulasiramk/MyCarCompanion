@@ -728,7 +728,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
             (profile.totalPurchaseCost - profile.estimatedResaleValue).coerceAtLeast(0.0)
         } else {
             val base = depreciationBasePrice(profile)
-            val assump = dbHelper.getDepreciation(vehicleId) ?: DepreciationAssumptions()
+            val assump = dbHelper.getDepreciation(profile.id) ?: DepreciationAssumptions()
             estimateDepreciation(base, profile.purchaseDate, assump, totalDistance, totalOwnershipForDep)
                 ?.depreciationAmount ?: 0.0
         }
