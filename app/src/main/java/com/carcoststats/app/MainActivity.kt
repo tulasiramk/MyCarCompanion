@@ -528,6 +528,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                 },
                                 onOpenBackupSettings = { showSettings = true },
+                                costOptions = vm.getCostOptions(state.activeVehicleId),
                                 modifier = Modifier.padding(innerPadding)
                             )
                             AppTab.FUEL -> FuelScreen(
@@ -630,6 +631,8 @@ class MainActivity : FragmentActivity() {
                                             state = state,
                                             onSave = vm::saveDepreciation,
                                             onReset = vm::resetDepreciation,
+                                            costOptions = vm.getCostOptions(state.activeVehicleId),
+                                            onUpdateCostOptions = { opts -> vm.updateCostOptions(state.activeVehicleId, opts) },
                                             modifier = Modifier.weight(1f)
                                         )
                                     } else if (garageSection == 1) {

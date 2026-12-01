@@ -276,7 +276,13 @@ object VehicleCostCalculator {
         DateRange.DAYS_30 -> today.minusDays(30)
         DateRange.MONTHS_3 -> today.minusMonths(3)
         DateRange.THIS_YEAR -> today.withDayOfYear(1)
+        DateRange.LAST_YEAR -> LocalDate.of(today.year - 1, 1, 1)
         DateRange.ALL -> null
+    }
+
+    private fun rangeEndDate(range: DateRange, today: LocalDate): LocalDate = when (range) {
+        DateRange.LAST_YEAR -> LocalDate.of(today.year - 1, 12, 31)
+        else -> today
     }
 
     private fun periodYears(purchaseDate: String, range: DateRange, today: LocalDate): Double {
@@ -284,8 +290,9 @@ object VehicleCostCalculator {
         val totalDays = purchase?.let { ChronoUnit.DAYS.between(it, today).coerceAtLeast(0L) } ?: 0L
         if (range == DateRange.ALL) return totalDays / 365.25
         val start = rangeStartDate(range, today) ?: return totalDays / 365.25
+        val end = rangeEndDate(range, today)
         val effectiveStart = if (purchase != null && purchase.isAfter(start)) purchase else start
-        return ChronoUnit.DAYS.between(effectiveStart, today).coerceAtLeast(0L) / 365.25
+        return ChronoUnit.DAYS.between(effectiveStart, end).coerceAtLeast(0L) / 365.25
     }
 
     private fun periodFractionOfOwnership(purchaseDate: String, range: DateRange, today: LocalDate): Double {

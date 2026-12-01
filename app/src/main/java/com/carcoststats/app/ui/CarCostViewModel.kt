@@ -447,7 +447,7 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
     fun exportPdfReport(range: DateRange = DateRange.ALL, onDone: (Uri?) -> Unit) {
         viewModelScope.launch {
             val uri = withContext(Dispatchers.IO) {
-                runCatching { PdfExporter.export(appContext, uiState.value, range) }.getOrNull()
+                runCatching { PdfExporter.export(appContext, uiState.value, range, repository.readCostOptions(uiState.value.activeVehicleId)) }.getOrNull()
             }
             onDone(uri)
         }

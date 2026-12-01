@@ -138,6 +138,7 @@ fun DashboardScreen(
     onOpenTrips: () -> Unit = {},
     onSetupStep: (SetupStep) -> Unit = {},
     onOpenBackupSettings: () -> Unit = {},
+    costOptions: VehicleCostOptions = VehicleCostOptions(),
     modifier: Modifier = Modifier
 ) {
     val stats = state.stats

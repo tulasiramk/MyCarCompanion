@@ -28,7 +28,7 @@ import java.time.LocalDate
 
 object PdfExporter {
 
-    fun export(context: Context, state: CarCostDataState, range: DateRange = DateRange.ALL): Uri {
+    fun export(context: Context, state: CarCostDataState, range: DateRange = DateRange.ALL, costOptions: VehicleCostOptions = VehicleCostOptions()): Uri {
         val p = state.carProfile
         val s = state.stats
         val cur = p.currencySymbol
@@ -51,7 +51,7 @@ object PdfExporter {
             fuelLogs = state.fuelLogs.map { it.log },
             expenseLogs = state.expenseLogs,
             assumptions = state.depreciation,
-            options = VehicleCostOptions(),
+            options = costOptions,
             range = range
         )
         b.line("Summary (${range.label})", b.heading, 18f)
