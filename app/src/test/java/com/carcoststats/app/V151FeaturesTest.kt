@@ -117,10 +117,10 @@ class V151FeaturesTest {
         assertFalse(parsed.payload.vehicles[1].carProfile.isArchived)
 
         // Legacy JSON missing "isArchived" must default to false
-        val legacyJson = json.replace("\"isArchived\":true,", "").replace(",\"isArchived\":true", "")
-        val legacyParsed = BackupJsonHelper.parseBackup(legacyJson)
+        val legacyObj = org.json.JSONObject(json)
+        legacyObj.getJSONArray("vehicles").getJSONObject(0).getJSONObject("carProfile").remove("isArchived")
+        val legacyParsed = BackupJsonHelper.parseBackup(legacyObj.toString())
         assertFalse(legacyParsed.payload.vehicles[0].carProfile.isArchived)
-    }
 
     @Test
     fun sqliteV7ToV8MigrationPreservesVehiclesAndDefaultsIsArchivedToZero() {
