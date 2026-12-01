@@ -456,7 +456,6 @@ class MainActivity : FragmentActivity() {
                                 onExportBackupUri = vm::exportBackupToUri,
                                 onRestoreBackupUri = vm::restoreBackupFromUri,
                                 onImportCsvUri = vm::importCsvFromUri,
-                                onClearAllLogs = vm::clearAllLogs,
                                 onGetCsvExport = vm::getCsvExportText,
                                 modifier = Modifier.padding(innerPadding)
                             )

@@ -45,7 +45,7 @@ import com.carcoststats.app.data.CarProfile
 import com.carcoststats.app.data.DateRange
 
 /**
- * App-level settings: appearance, backup and data, app lock, archived vehicles and the danger zone.
+ * App-level settings: appearance, backup and data, app lock and archived vehicles.
  * Opened from the gear icon in the top bar; vehicle details stay in Garage.
  */
 @Composable
@@ -69,12 +69,10 @@ fun SettingsScreen(
     onExportBackupUri: (Uri, String?) -> Unit,
     onRestoreBackupUri: (Uri) -> Unit,
     onImportCsvUri: (Uri) -> Unit,
-    onClearAllLogs: () -> Unit,
     onGetCsvExport: () -> String,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var showClearConfirm by remember { mutableStateOf(false) }
     var showArchiveConfirm by remember { mutableStateOf(false) }
     var showPdfRangeDialog by remember { mutableStateOf(false) }
     var showEncryptPrompt by remember { mutableStateOf(false) }
@@ -272,44 +270,31 @@ fun SettingsScreen(
             }
         }
 
-        // Danger Zone (separated from normal backup/export actions)
-        item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.22f)
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Danger Zone",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    Text(
-                        "Deletes fuel, expense, and reminder logs for ${profile.name}. Vehicle profile, documents, and service history stay intact.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    val canArchive = vehicles.count { !it.isArchived } > 1 && !profile.isArchived
-                    if (canArchive) {
+        val canArchive = vehicles.count { !it.isArchived } > 1 && !profile.isArchived
+        if (canArchive) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Archive Vehicle",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Hides ${profile.name} from the vehicle switcher while keeping all fuel, expense, trip, maintenance, and document records intact.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         OutlinedButton(
                             onClick = { showArchiveConfirm = true },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("Archive Vehicle")
                         }
-                    }
-                    OutlinedButton(
-                        onClick = { showClearConfirm = true },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Clear All Logs")
                     }
                 }
             }
@@ -415,23 +400,4 @@ fun SettingsScreen(
         )
     }
 
-    if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text("Clear all logs?") },
-            text = {
-                Text(
-                    "This permanently deletes this vehicle's fuel, expense and reminder entries. " +
-                        "Service history is kept, and trips stay but lose their linked entries. Consider making a backup first."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showClearConfirm = false; onClearAllLogs() },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Clear Logs") }
-            },
-            dismissButton = { TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") } }
-        )
-    }
 }
