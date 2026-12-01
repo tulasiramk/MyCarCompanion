@@ -141,8 +141,9 @@ object BackupManager {
         }
     }
 
-    fun writeToUri(context: Context, uri: Uri) {
-        val bytes = buildZip(context)
+    fun writeToUri(context: Context, uri: Uri, passphrase: String? = null) {
+        val zipBytes = buildZip(context)
+        val bytes = if (!passphrase.isNullOrEmpty()) BackupCrypto.encrypt(zipBytes, passphrase) else zipBytes
         val resolver = context.contentResolver
         val out = resolver.openOutputStream(uri, "wt") ?: resolver.openOutputStream(uri)
             ?: error("Could not open the backup file for writing")
@@ -194,7 +195,7 @@ object BackupManager {
      * Reads and validates a backup (zip, or legacy plain JSON) without changing any app data.
      * Receipt files are checked and parked in a temporary folder. Throws [BackupException].
      */
-    fun inspect(context: Context, uri: Uri): StagedBackup {
+    fun inspect(context: Context, uri: Uri, passphrase: String? = null): StagedBackup {
         discard(context)
         val staging = stagingDir(context).apply { mkdirs() }
         val raw = File(staging, "incoming.bin")
@@ -203,9 +204,16 @@ object BackupManager {
                 ?: throw BackupException("Could not open the backup file.")
             input.use { copyLimited(it, raw, MAX_BACKUP_BYTES) }
 
+            val head = ByteArray(8)
+            val headLen = raw.inputStream().use { it.read(head).coerceAtLeast(0) }
+            if (BackupCrypto.isEncrypted(head, headLen)) {
+                if (passphrase.isNullOrEmpty()) throw BackupPasswordRequiredException()
+                val decrypted = BackupCrypto.decrypt(raw.readBytes(), passphrase)
+                raw.writeBytes(decrypted)
+            }
             val isZip = raw.inputStream().use { s ->
-                val head = ByteArray(4)
-                s.read(head) == 4 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()
+                val zHead = ByteArray(4)
+                s.read(zHead) == 4 && zHead[0] == 'P'.code.toByte() && zHead[1] == 'K'.code.toByte()
             }
             if (!isZip) {
                 if (raw.length() > MAX_JSON_BYTES) throw BackupException("The backup file is too large to restore.")

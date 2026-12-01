@@ -1,14 +1,17 @@
 # My Car Companion — Android & Android Auto App
 
-A complete, offline-first Android application (Kotlin + Jetpack Compose) with **Android Auto** support and **Zero-API Android Backup**.
+An offline-first Android app (Kotlin + Jetpack Compose) that tracks what your car really costs, with **Android Auto** support and automatic backup to a file you choose (for example on Google Drive).
 
-## Features
-- **First-Launch Vehicle Onboarding**: Starts with adding your first vehicle or restoring an existing backup.
-- **Organized Folders**: Vehicle Details, Purchase Cost, reworked Loan & EMI (reducing-balance interest added to Total Expenses), Annual/Biannual Insurance Renewal, and Backup/CSV Import & Export.
-- **Fuel, Cost/L & Economy**: Log fill-ups with live Price/L auto-calculation, tank-to-tank mileage (`km/L`), and fuel cost per km.
-- **Service, Maintenance, Spares, Accessories, Repairs & Insurance**: Categorized expense logs with receipt attachments and monthly cost reports.
-- **Android Auto Support**: View your active car's odometer, total expenses, fuel economy, fuel price/L, insurance due date, and upcoming reminders on your car display (`CarCompanionCarAppService`).
-- **Zero-API Android Backup**: Automatic Android OS cloud backup (`backup_rules.xml` & `data_extraction_rules.xml`) plus manual JSON/CSV import & export via Android's file picker.
+## Screens
+- **Home**: spend for a chosen period (with change vs the previous period), fuel / service / cost-per-km tiles, a **Needs attention** list, monthly budget, fuel insights, the ongoing trip and charts. A speed-dial "+" adds fuel, an expense or a trip.
+- **Fuel**: fill-ups with live price per litre, tank-to-tank mileage, sanity checks, receipts and OCR, grouped by month.
+- **Costs**: expenses (service, spares, insurance, tolls, fines, food, accommodation...) and **Trips** with cost per km and per day.
+- **Care**: reminders (date and/or odometer, repeating) and maintenance history with next-service prediction.
+- **Garage**: vehicle details, purchase cost, loan and EMI, insurance renewal, the document locker and depreciation / sell-now value. Several vehicles are supported; archive one without losing its history.
+- **Settings** (gear icon): theme, backup and restore (optionally AES-256 encrypted), auto-backup, CSV import/export, PDF report, app lock, archived vehicles, danger zone.
+- **Android Auto**: a glanceable summary (odometer, what needs attention, next service, documents, fuel economy, total cost). Information only, and document numbers are never shown.
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 ## Build via GitHub Actions
 1. Unzip `MyCarCompanion_Android.zip` and push `CarCostStats/` to your GitHub repository on `main` or `master`.
@@ -16,18 +19,8 @@ A complete, offline-first Android application (Kotlin + Jetpack Compose) with **
 
 ---
 
-## What's new in 1.3.0
-
-- **Background Google Drive backup** - after every change a background job (WorkManager) rewrites your backup file. Pick the file once in *Car & Backup > Choose Backup File* and choose **Drive > My Drive** in the picker. Offline? It waits for internet and retries. Backups now include **all vehicles and attached receipts** (zip). Old `.json` backups can still be restored.
-- **Reminder notifications** - 7 days, 1 day and on the due date (and weekly while overdue), plus when an odometer target is within 500 km.
-- **Reminders**: edit, *Mark done* (optionally logs the cost as an expense), and repeat every N months / N km.
-- **Receipts** - attach a photo or PDF (or take a picture); stored privately and included in backups.
-- **Charts** - monthly spend, km/L trend, category donut, yearly summary, cost per km after depreciation and a sell-now estimate.
-- **Quick add** - long-press the app icon (Add fuel / Add expense / Reminders) or add the *Quick add* home-screen widget.
-- **Search & filters** on fuel and service logs (text + date range); new **Toll / Parking / Fines** categories.
-- **Fuel sanity checks** (odometer going backwards, odd price/L, impossible km/L, future dates) and an "avg of N fills" note for partial fills.
-- **PDF report** export, **app lock** (fingerprint / screen lock), **undo** after deletes, unit tests for the loan and mileage maths.
-- Android Auto screen no longer blocks while loading.
+## Backup
+Pick the backup file once in *Settings > Auto-backup, CSV Import & Data > Choose Backup File* and choose **Drive > My Drive** in the picker. After every change a background job rewrites it (it waits for internet if you are offline). Backups include all vehicles and attached receipts. The monthly budget and the trip-mode switch are phone settings and are not part of backups.
 
 ### Signing key (optional hardening)
 The build still falls back to the bundled `mycar-signing.keystore`, so updates keep installing over the old version.

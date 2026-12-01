@@ -66,6 +66,18 @@ class AutoSummaryTest {
         assertEquals("Document: Insurance", titles[2])
     }
 
+    @Test fun firstRowCountsEverythingThatNeedsAttention() {
+        val none = buildAutoSummaryRows(state(), today, 20).first()
+        assertFalse(none.detail.contains("attention"))
+        val one = buildAutoSummaryRows(state(docs = listOf(doc("RC", "2026-11-26"))), today, 20).first()
+        assertTrue(one.detail.endsWith("1 need attention"))
+        val two = buildAutoSummaryRows(
+            state(docs = listOf(doc("RC", "2026-11-26")), reminders = listOf(ReminderItem(title = "Tyres", dueDate = "2026-11-28"))),
+            today, 20
+        ).first()
+        assertTrue(two.detail.endsWith("2 need attention"))
+    }
+
     @Test fun documentNumbersAreNeverShownOnTheCarScreen() {
         val s = state(docs = listOf(doc("Insurance", "2026-12-10", number = "POLICY-998877")))
         val text = buildAutoSummaryRows(s, today, limit = 20).joinToString(" ") { it.title + " " + it.detail }

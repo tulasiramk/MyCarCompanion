@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.carcoststats.app.data.AppThemeMode
 import com.carcoststats.app.data.BackupManager
+import com.carcoststats.app.data.BackupPasswordRequiredException
 import com.carcoststats.app.data.BackupPreview
 import com.carcoststats.app.data.RestoreMode
 import com.carcoststats.app.data.CarCostDataState
@@ -68,6 +69,17 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
 
     private val _heroRange = MutableStateFlow(loadHeroRange())
     val heroRange: StateFlow<DateRange> = _heroRange.asStateFlow()
+
+    /** Ongoing trip that new fuel and expense entries are added to automatically (0 = none). */
+    private val _autoTripId = MutableStateFlow(prefs.getLong("auto_trip_id", 0L))
+    val autoTripId: StateFlow<Long> = _autoTripId.asStateFlow()
+
+    /** Optional monthly spending budget per vehicle id (kept on this phone, not in backups). */
+    private val _monthlyBudgets = MutableStateFlow(loadMonthlyBudgets())
+    val monthlyBudgets: StateFlow<Map<Long, Double>> = _monthlyBudgets.asStateFlow()
+
+    private val _setupCardDismissed = MutableStateFlow(prefs.getBoolean("setup_card_dismissed", false))
+    val setupCardDismissed: StateFlow<Boolean> = _setupCardDismissed.asStateFlow()
 
     private val _autoBackupEnabled = MutableStateFlow(prefs.getBoolean(BackupManager.KEY_ENABLED, false))
     val autoBackupEnabled: StateFlow<Boolean> = _autoBackupEnabled.asStateFlow()
@@ -135,6 +147,44 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         _themeMode.value = mode
     }
 
+    private fun loadMonthlyBudgets(): Map<Long, Double> {
+        val out = mutableMapOf<Long, Double>()
+        prefs.all.forEach { (key, value) ->
+            if (key.startsWith("monthly_budget_")) {
+                val id = key.removePrefix("monthly_budget_").toLongOrNull()
+                val amount = (value as? String)?.toDoubleOrNull()
+                if (id != null && amount != null && amount > 0.0) out[id] = amount
+            }
+        }
+        return out
+    }
+
+    /** Sets (or, with 0, clears) the monthly budget for a vehicle. */
+    fun setMonthlyBudget(vehicleId: Long, amount: Double) {
+        val key = "monthly_budget_$vehicleId"
+        if (amount > 0.0) prefs.edit().putString(key, amount.toString()).apply()
+        else prefs.edit().remove(key).apply()
+        _monthlyBudgets.value = loadMonthlyBudgets()
+    }
+
+    fun dismissSetupCard() {
+        prefs.edit().putBoolean("setup_card_dismissed", true).apply()
+        _setupCardDismissed.value = true
+    }
+
+    /** Turns "add new entries to this trip" on for [tripId], or off with 0. */
+    fun setAutoTrip(tripId: Long) {
+        prefs.edit().putLong("auto_trip_id", tripId).apply()
+        _autoTripId.value = tripId
+    }
+
+    /** The auto-link trip, only while it still exists and is ongoing. */
+    private fun activeAutoTripId(): Long {
+        val id = _autoTripId.value
+        if (id <= 0L) return 0L
+        return if (uiState.value.trips.any { it.id == id && it.endDate.isBlank() }) id else 0L
+    }
+
     fun setHeroRange(range: DateRange) {
         prefs.edit().putString("hero_date_range", range.name).apply()
         _heroRange.value = range
@@ -197,12 +247,30 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         return true
     }
 
-    fun exportBackupToUri(uri: Uri) {
+    private val _passwordPromptUri = MutableStateFlow<Pair<Uri, Boolean>?>(null)
+    val passwordPromptUri: StateFlow<Pair<Uri, Boolean>?> = _passwordPromptUri.asStateFlow()
+
+    fun dismissPasswordPrompt() {
+        _passwordPromptUri.value = null
+        _backupStatus.value = "Restore cancelled. Your data was not changed."
+    }
+
+    fun submitRestorePassphrase(passphrase: String) {
+        val (uri, link) = _passwordPromptUri.value ?: return
+        _passwordPromptUri.value = null
+        startRestore(uri, linkAsAutoBackup = link, passphrase = passphrase)
+    }
+
+    fun exportBackupToUri(uri: Uri, passphrase: String? = null) {
         viewModelScope.launch {
             runCatching {
-                withContext(Dispatchers.IO) { BackupManager.writeToUri(appContext, uri) }
+                withContext(Dispatchers.IO) { BackupManager.writeToUri(appContext, uri, passphrase) }
             }.onSuccess {
-                _backupStatus.value = "Backup saved (all vehicles and receipts)."
+                _backupStatus.value = if (passphrase.isNullOrEmpty()) {
+                    "Backup saved (all vehicles and receipts)."
+                } else {
+                    "Encrypted backup saved (all vehicles, receipts, and documents)."
+                }
             }.onFailure { err ->
                 _backupStatus.value = "Backup failed: ${err.message}"
             }
@@ -228,11 +296,11 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
     /** File to link as the auto-backup target once its restore has succeeded. */
     private var linkAfterRestore: Uri? = null
 
-    private fun startRestore(uri: Uri, linkAsAutoBackup: Boolean) {
+    private fun startRestore(uri: Uri, linkAsAutoBackup: Boolean, passphrase: String? = null) {
         linkAfterRestore = if (linkAsAutoBackup) uri else null
         viewModelScope.launch {
             _backupStatus.value = "Checking backup file..."
-            runCatching { withContext(Dispatchers.IO) { BackupManager.inspect(appContext, uri) } }
+            runCatching { withContext(Dispatchers.IO) { BackupManager.inspect(appContext, uri, passphrase) } }
                 .onSuccess { staged ->
                     if (!staged.validation.isValid) {
                         withContext(Dispatchers.IO) { BackupManager.discard(appContext) }
@@ -250,7 +318,12 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                 }
                 .onFailure { err ->
                     linkAfterRestore = null
-                    _backupStatus.value = "Restore failed: ${err.message}. Your data was not changed."
+                    if (err is BackupPasswordRequiredException) {
+                        _backupStatus.value = null
+                        _passwordPromptUri.value = uri to linkAsAutoBackup
+                    } else {
+                        _backupStatus.value = "Restore failed: ${err.message}. Your data was not changed."
+                    }
                 }
         }
     }
@@ -300,7 +373,7 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     _backupStatus.value = _backupStatus.value + if (linked) {
                         " Auto-backup is now on and keeps saving to that same file."
                     } else {
-                        " That file can't be written to, so auto-backup is off. Choose a backup file in Garage → Vehicle to turn it on."
+                        " That file can't be written to, so auto-backup is off. Choose a backup file in Settings (gear icon) to turn it on."
                     }
                 }
                 afterChange()
@@ -328,10 +401,10 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun exportPdfReport(onDone: (Uri?) -> Unit) {
+    fun exportPdfReport(range: DateRange = DateRange.ALL, onDone: (Uri?) -> Unit) {
         viewModelScope.launch {
             val uri = withContext(Dispatchers.IO) {
-                runCatching { PdfExporter.export(appContext, uiState.value) }.getOrNull()
+                runCatching { PdfExporter.export(appContext, uiState.value, range) }.getOrNull()
             }
             onDone(uri)
         }
@@ -390,7 +463,8 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     station = station,
                     notes = notes,
                     receiptUri = receiptUri
-                )
+                ),
+                activeAutoTripId()
             )
             afterChange()
         }
@@ -442,7 +516,8 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     notes = notes,
                     receiptUri = receiptUri,
                     insuranceClaim = insuranceClaim
-                )
+                ),
+                activeAutoTripId()
             )
             afterChange()
         }

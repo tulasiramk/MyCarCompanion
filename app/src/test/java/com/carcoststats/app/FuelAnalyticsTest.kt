@@ -40,7 +40,7 @@ class FuelAnalyticsTest {
 
     @Test fun spanAgreesWithPerEntryEconomy() {
         val logs = listOf(f("2026-01-01", 1000, 30.0, 3000.0), f("2026-01-15", 1400, 40.0, 4000.0))
-        val economy = computeFuelEconomy(logs).first().economyKmPerLiter!!
+        val economy = computeFuelEconomy(logs).last().economyKmPerLiter!!
         assertEquals(economy, fuelSpans(logs)[0].kmPerLiter, 0.0001)
     }
 
@@ -54,8 +54,9 @@ class FuelAnalyticsTest {
         val economy = computeFuelEconomy(logs)
         assertEquals(3, economy.size)                       // still listed
         assertNull(economy.first { it.log.odometerKm == 0 }.economyKmPerLiter)
-        // 1400 is the first usable full tank, so only the 1400 -> 1800 span counts: 400 km / 40 L
-        assertEquals(10.0, economy.first { it.log.odometerKm == 1800 }.economyKmPerLiter!!, 0.001)
+        // 1400 is the first usable full tank, so 1400 -> 1800 puts 10.0 km/L on 1400; 1800 awaits next full tank
+        assertEquals(10.0, economy.first { it.log.odometerKm == 1400 }.economyKmPerLiter!!, 0.001)
+        assertNull(economy.first { it.log.odometerKm == 1800 }.economyKmPerLiter)
         assertEquals(1, fillsWithoutOdometer(logs))
     }
 

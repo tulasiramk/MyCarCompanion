@@ -113,24 +113,37 @@ fun FuelScreen(
 
             if (visibleLogs.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        if (state.fuelLogs.isEmpty()) "No fuel fill-ups logged yet. Tap + to add one." else "No entries match your filters.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    androidx.compose.foundation.layout.Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            if (state.fuelLogs.isEmpty()) "No fuel fill-ups logged yet." else "No entries match your filters.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (state.fuelLogs.isEmpty()) {
+                            androidx.compose.material3.Button(onClick = { showAddDialog = true }) { Text("Add first fill-up") }
+                        }
+                    }
                 }
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 84.dp)
                 ) {
-                    items(visibleLogs, key = { it.log.id }) { item ->
-                        FuelLogCard(
-                            item = item,
-                            cur = cur,
-                            dateFormat = dateFormat,
-                            onEdit = { editingLog = item.log },
-                            onRequestDelete = { pendingDeleteLog = item.log }
-                        )
+                    visibleLogs.groupBy { it.log.date.take(7) }.forEach { (month, entries) ->
+                        item(key = "month-$month") {
+                            MonthHeader(month, entries.sumOf { it.log.totalCost }, entries.size, cur)
+                        }
+                        items(entries, key = { it.log.id }) { item ->
+                            FuelLogCard(
+                                item = item,
+                                cur = cur,
+                                dateFormat = dateFormat,
+                                onEdit = { editingLog = item.log },
+                                onRequestDelete = { pendingDeleteLog = item.log }
+                            )
+                        }
                     }
                 }
             }

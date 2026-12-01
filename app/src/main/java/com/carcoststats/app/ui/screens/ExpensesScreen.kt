@@ -143,24 +143,37 @@ fun ExpensesScreen(
 
             if (filtered.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        if (state.expenseLogs.isEmpty()) "No entries yet. Tap + to log service, spares, insurance, tolls or repairs." else "No entries match your filters.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    androidx.compose.foundation.layout.Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            if (state.expenseLogs.isEmpty()) "No expenses yet: service, spares, insurance, tolls or repairs." else "No entries match your filters.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (state.expenseLogs.isEmpty()) {
+                            androidx.compose.material3.Button(onClick = { showAddDialog = true }) { Text("Add first expense") }
+                        }
+                    }
                 }
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 84.dp)
                 ) {
-                    items(filtered, key = { it.id }) { item ->
-                        ExpenseLogCard(
-                            log = item,
-                            cur = cur,
-                            dateFormat = dateFormat,
-                            onEdit = { editingExpense = item },
-                            onRequestDelete = { pendingDeleteExpense = item }
-                        )
+                    filtered.groupBy { it.date.take(7) }.forEach { (month, entries) ->
+                        item(key = "month-$month") {
+                            MonthHeader(month, entries.sumOf { it.cost }, entries.size, cur)
+                        }
+                        items(entries, key = { it.id }) { item ->
+                            ExpenseLogCard(
+                                log = item,
+                                cur = cur,
+                                dateFormat = dateFormat,
+                                onEdit = { editingExpense = item },
+                                onRequestDelete = { pendingDeleteExpense = item }
+                            )
+                        }
                     }
                 }
             }

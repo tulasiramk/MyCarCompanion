@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import com.carcoststats.app.data.AppThemeMode
 import com.carcoststats.app.data.CarProfile
 import com.carcoststats.app.data.DateFormatOption
+import com.carcoststats.app.data.DateRange
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.carcoststats.app.data.InsuranceTermUnit
 import java.time.LocalDate
 
@@ -36,61 +38,20 @@ private val CURRENCY_OPTIONS = listOf("₹", "$", "€", "£", "¥", "A$", "C$",
 
 @Composable
 fun VehicleScreen(
-    vehicles: List<CarProfile>,
     activeVehicleId: Long,
     profile: CarProfile,
-    themeMode: AppThemeMode,
     dateFormat: DateFormatOption,
-    autoBackupEnabled: Boolean,
-    autoBackupUri: String?,
-    backupStatus: String?,
-    lastBackupMs: Long,
-    lastBackupError: String?,
-    appLockEnabled: Boolean,
-    onSetAppLockEnabled: (Boolean) -> Unit,
-    onExportPdf: ((Uri?) -> Unit) -> Unit,
-    onSwitchVehicle: (Long) -> Unit,
-    onSetVehicleArchived: (Long, Boolean) -> Unit = { _, _ -> },
     onAddVehicle: (String) -> Unit,
-    onSetThemeMode: (AppThemeMode) -> Unit,
-    onSetAutoBackupEnabled: (Boolean) -> Unit,
-    onRegisterAutoBackupUri: (Uri) -> Unit,
     onSaveProfile: (CarProfile) -> Unit,
-    onExportBackupUri: (Uri) -> Unit,
-    onRestoreBackupUri: (Uri) -> Unit,
-    onImportCsvUri: (Uri) -> Unit,
-    onClearAllLogs: () -> Unit,
-    onGetCsvExport: () -> String,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var showAddVehicleDialog by remember { mutableStateOf(false) }
-    var showClearConfirm by remember { mutableStateOf(false) }
-    var showArchiveConfirm by remember { mutableStateOf(false) }
-
-    val createBackupLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/zip")
-    ) { uri -> uri?.let(onExportBackupUri) }
-
-    val selectAutoBackupLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/zip")
-    ) { uri -> uri?.let(onRegisterAutoBackupUri) }
-
-    val openBackupLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri -> uri?.let(onRestoreBackupUri) }
-
-    val openCsvLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri -> uri?.let(onImportCsvUri) }
-
     // Collapsible folder states (all closed by default)
     var expandVehicleFolder by remember { mutableStateOf(false) }
     var expandPurchaseFolder by remember { mutableStateOf(false) }
     var expandEmiFolder by remember { mutableStateOf(false) }
     var expandInsuranceFolder by remember { mutableStateOf(false) }
-    var expandAppearanceFolder by remember { mutableStateOf(false) }
-    var expandBackupFolder by remember { mutableStateOf(false) }
 
     // Vehicle Details state
     var name by remember(profile) { mutableStateOf(profile.name) }
@@ -169,6 +130,41 @@ fun VehicleScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // At a glance: the key facts, so the folders below only need opening to edit
+        item {
+            FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        liveProfile.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    val facts = buildList {
+                        if (liveProfile.registrationNumber.isNotBlank()) add("Registration" to liveProfile.registrationNumber)
+                        if (liveProfile.purchaseDate.isNotBlank()) add("Purchased" to formatDate(liveProfile.purchaseDate, dateFormat))
+                        if (liveProfile.totalPurchaseCost > 0) add("On-road cost" to formatCurrency(liveProfile.totalPurchaseCost, cur))
+                        if (liveProfile.insuranceNextDueDate.isNotBlank()) {
+                            add("Insurance due" to formatDate(liveProfile.insuranceNextDueDate, dateFormat))
+                        }
+                        if (liveProfile.loanPrincipal > 0 && liveProfile.emiMonthsTotal > 0) {
+                            add("Loan" to "${liveProfile.emiMonthsPaid} of ${liveProfile.emiMonthsTotal} EMIs paid")
+                        }
+                    }
+                    facts.forEach { (label, value) ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Text(
+                        "Open a folder below to edit. App settings and backup live under the gear icon.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
         // Add Vehicle action (vehicle switching lives in the top bar)
         item {
             OutlinedButton(
@@ -495,267 +491,12 @@ fun VehicleScreen(
             }
         }
 
-        // Folder 5: App Appearance
-        item {
-            FolderCard(
-                title = "App Appearance",
-                subtitle = "${themeMode.label} Theme",
-                expanded = expandAppearanceFolder,
-                onToggle = { expandAppearanceFolder = !expandAppearanceFolder }
-            ) {
-                Text("App Theme", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppThemeMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = themeMode == mode,
-                            onClick = { onSetThemeMode(mode) },
-                            label = { Text(mode.label) }
-                        )
-                    }
-                }
-            }
-        }
-
         if (savedBanner) {
             item {
                 Text("Saved!", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
             }
         }
 
-        // Folder 6: Auto-Backup, CSV Import & Data
-        item {
-            FolderCard(
-                title = "Auto-Backup, CSV Import & Data",
-                subtitle = if (autoBackupEnabled && autoBackupUri != null) "Auto-backup ON" else "Android OS Backup + JSON/CSV",
-                expanded = expandBackupFolder,
-                onToggle = { expandBackupFolder = !expandBackupFolder }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Auto-backup on every change", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            if (autoBackupUri != null) "Linked to backup file" else "Pick a file to enable auto-overwrite",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = autoBackupEnabled,
-                        onCheckedChange = { enabled ->
-                            if (enabled && autoBackupUri == null) {
-                                selectAutoBackupLauncher.launch("my_car_companion_autobackup.zip")
-                            } else {
-                                onSetAutoBackupEnabled(enabled)
-                            }
-                        }
-                    )
-                }
-                OutlinedButton(
-                    onClick = { selectAutoBackupLauncher.launch("my_car_companion_autobackup.zip") },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (autoBackupUri == null) "Choose Backup File (pick Google Drive)" else "Change Backup File") }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = { createBackupLauncher.launch("my_car_companion_backup.zip") },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Save Backup") }
-                    OutlinedButton(
-                        onClick = { openBackupLauncher.launch(arrayOf("application/json", "*/*")) },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Restore Backup") }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = { openCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "*/*")) },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Import CSV") }
-                    OutlinedButton(
-                        onClick = {
-                            val csv = onGetCsvExport()
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/csv"
-                                putExtra(Intent.EXTRA_SUBJECT, "${profile.name} Cost Stats CSV")
-                                putExtra(Intent.EXTRA_TEXT, csv)
-                            }
-                            context.startActivity(Intent.createChooser(intent, "Export Car Cost CSV"))
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Export CSV") }
-                }
-                Text(
-                    "Tip: in the file picker choose Drive > My Drive. Every change is then uploaded in the background (waits for internet if offline). Backups include all vehicles and receipts.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (autoBackupEnabled && autoBackupUri != null) {
-                    val lastText = if (lastBackupMs > 0L) {
-                        "Last auto-backup: " + java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastBackupMs))
-                    } else "No auto-backup completed yet."
-                    Text(lastText, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                    lastBackupError?.let {
-                        Text(
-                            "Last attempt failed: $it (will retry automatically)",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-                backupStatus?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                }
-                OutlinedButton(
-                    onClick = {
-                        onExportPdf { uri ->
-                            if (uri == null) {
-                                android.widget.Toast.makeText(context, "Could not create the PDF", android.widget.Toast.LENGTH_SHORT).show()
-                            } else {
-                                val send = Intent(Intent.ACTION_SEND).apply {
-                                    type = "application/pdf"
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                                context.startActivity(Intent.createChooser(send, "Share cost report"))
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Export PDF Report") }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("App lock", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Ask for fingerprint / screen lock when opening the app",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = appLockEnabled, onCheckedChange = onSetAppLockEnabled)
-                }
-            }
-        }
-
-        // Archived Vehicles (restore any archived vehicle)
-        val archivedVehicles = vehicles.filter { it.isArchived }
-        if (archivedVehicles.isNotEmpty()) {
-            item {
-                var expandArchived by remember { mutableStateOf(false) }
-                FolderCard(
-                    title = "Archived Vehicles (${archivedVehicles.size})",
-                    subtitle = "Hidden from switcher; all history preserved",
-                    expanded = expandArchived,
-                    onToggle = { expandArchived = !expandArchived }
-                ) {
-                    archivedVehicles.forEach { v ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(v.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                if (v.registrationNumber.isNotBlank()) {
-                                    Text(v.registrationNumber, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                            OutlinedButton(onClick = { onSetVehicleArchived(v.id, false) }) {
-                                Text("Restore")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Danger Zone (separated from normal backup/export actions)
-        item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.22f)
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Danger Zone",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    Text(
-                        "Deletes fuel, expense, and reminder logs for ${liveProfile.name}. Vehicle profile, documents, and service history stay intact.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    val canArchive = vehicles.count { !it.isArchived } > 1 && !profile.isArchived
-                    if (canArchive) {
-                        OutlinedButton(
-                            onClick = { showArchiveConfirm = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Archive Vehicle")
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = { showClearConfirm = true },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Clear All Logs")
-                    }
-                }
-            }
-        }
-    }
-
-    if (showArchiveConfirm) {
-        AlertDialog(
-            onDismissRequest = { showArchiveConfirm = false },
-            title = { Text("Archive ${liveProfile.name}?") },
-            text = {
-                Text("This hides ${liveProfile.name} from the top-bar vehicle switcher and switches to another active vehicle. All fuel, expense, trip, maintenance, and document records are preserved and can be restored anytime.")
-            },
-            confirmButton = {
-                Button(onClick = {
-                    showArchiveConfirm = false
-                    onSetVehicleArchived(activeVehicleId, true)
-                }) { Text("Archive") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showArchiveConfirm = false }) { Text("Cancel") }
-            }
-        )
-    }
-
-    if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text("Clear all logs?") },
-            text = {
-                Text(
-                    "This permanently deletes this vehicle's fuel, expense and reminder entries. " +
-                        "Service history is kept, and trips stay but lose their linked entries. Consider making a backup first."
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showClearConfirm = false; onClearAllLogs() },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Clear Logs") }
-            },
-            dismissButton = { TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") } }
-        )
     }
 
     if (showAddVehicleDialog) {
@@ -786,7 +527,7 @@ fun VehicleScreen(
 }
 
 @Composable
-private fun FolderCard(
+internal fun FolderCard(
     title: String,
     subtitle: String,
     expanded: Boolean,

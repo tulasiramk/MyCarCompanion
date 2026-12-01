@@ -64,8 +64,9 @@ class LogicTest {
             fuel(2, "2026-01-10", 1400, 40.0, 4000.0)
         )
         val result = computeFuelEconomy(logs)
-        assertEquals(10.0, result.first().economyKmPerLiter!!, 0.001)
-        assertNull(result.last().economyKmPerLiter)
+        // Newest full tank awaits the next full tank; the starting full tank shows the span's mileage.
+        assertNull(result.first().economyKmPerLiter)
+        assertEquals(10.0, result.last().economyKmPerLiter!!, 0.001)
     }
 
     @Test
@@ -76,9 +77,15 @@ class LogicTest {
             fuel(3, "2026-01-15", 1500, 20.0, 2000.0, full = false),
             fuel(4, "2026-01-20", 1800, 30.0, 3000.0)
         )
-        val newest = computeFuelEconomy(logs).first()
-        assertEquals(8.0, newest.economyKmPerLiter!!, 0.001)
-        assertEquals(2, newest.fillsInSpan)
+        val result = computeFuelEconomy(logs)
+        val fill4 = result.first { it.log.id == 4L }
+        val fill3 = result.first { it.log.id == 3L }
+        val fill2 = result.first { it.log.id == 2L }
+        assertNull(fill4.economyKmPerLiter)
+        assertEquals(8.0, fill3.economyKmPerLiter!!, 0.001)
+        assertEquals(2, fill3.fillsInSpan)
+        assertEquals(8.0, fill2.economyKmPerLiter!!, 0.001)
+        assertEquals(2, fill2.fillsInSpan)
     }
 
     // ---- Fuel sanity checks ----

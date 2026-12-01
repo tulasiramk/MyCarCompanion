@@ -67,7 +67,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.layout.PaddingValues as BtnPaddingValues
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.data.AttentionKind
 import com.carcoststats.app.data.CarCostDataState
+import com.carcoststats.app.data.SetupStep
+import com.carcoststats.app.data.attentionItems
+import com.carcoststats.app.data.fuelTrendInsights
+import com.carcoststats.app.data.inPreviousPeriod
+import com.carcoststats.app.data.percentChange
+import com.carcoststats.app.data.projectMonthSpend
+import com.carcoststats.app.data.setupChecklist
+import com.carcoststats.app.data.spentThisMonth
+import com.carcoststats.app.data.summarizeAllTrips
+import com.carcoststats.app.data.typicalMonthlySpend
 import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.DateRange
 import com.carcoststats.app.data.ExpenseCategory
@@ -113,10 +124,16 @@ fun DashboardScreen(
     range: DateRange,
     onRangeChange: (DateRange) -> Unit,
     backupWarning: String? = null,
-    onQuickAddFuel: () -> Unit = {},
-    onQuickAddExpense: () -> Unit = {},
-    onQuickAddTrip: () -> Unit = {},
-    onOpenReminders: () -> Unit = {},
+    monthlyBudget: Double = 0.0,
+    onSetMonthlyBudget: (Double) -> Unit = {},
+    autoTripId: Long = 0L,
+    onSetAutoTrip: (Long) -> Unit = {},
+    autoBackupOn: Boolean = false,
+    showSetupCard: Boolean = true,
+    onDismissSetupCard: () -> Unit = {},
+    onOpenAttention: (AttentionKind) -> Unit = {},
+    onOpenTrips: () -> Unit = {},
+    onSetupStep: (SetupStep) -> Unit = {},
     onOpenBackupSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -141,6 +158,43 @@ fun DashboardScreen(
         buildSlices(periodFuel.map { EntryLine(it.date, it.station.ifBlank { "Fuel fill-up" }, it.totalCost) }, periodExpenses)
     }
 
+    val previousTotal = remember(state.fuelLogs, state.expenseLogs, range) {
+        state.fuelLogs.filter { inPreviousPeriod(it.log.date, range) }.sumOf { it.log.totalCost } +
+            state.expenseLogs.filter { inPreviousPeriod(it.date, range) }.sumOf { it.cost }
+    }
+    val periodChange = if (range == DateRange.ALL) null else percentChange(periodTotal, previousTotal)
+
+    val attention = remember(state) { state.attentionItems() }
+    val spentMonth = remember(state.fuelLogs, state.expenseLogs) {
+        spentThisMonth(state.fuelLogs.map { it.log.date to it.log.totalCost } + state.expenseLogs.map { it.date to it.cost })
+    }
+    val typicalMonth = remember(stats.monthlyBreakdown) { typicalMonthlySpend(stats.monthlyBreakdown) }
+    val ongoingTrip = remember(state.trips, state.tripLinks, state.fuelLogs, state.expenseLogs) {
+        summarizeAllTrips(state.trips, state.tripLinks, state.fuelLogs.map { it.log }, state.expenseLogs)
+            .firstOrNull { it.isOngoing }
+    }
+    val trends = remember(state.fuelLogs) {
+        fuelTrendInsights(
+            economyNewestFirst = state.fuelLogs.mapNotNull { it.economyKmPerLiter },
+            priceNewestFirst = state.fuelLogs.map { it.log.pricePerLiter }
+        )
+    }
+    val setup = remember(state, autoBackupOn) {
+        setupChecklist(
+            profile, state.fuelLogs.size, state.documents.size,
+            state.reminders.size, state.maintenanceRecords.size, autoBackupOn
+        )
+    }
+    var showBudgetDialog by remember { mutableStateOf(false) }
+    if (showBudgetDialog) {
+        BudgetDialog(
+            current = monthlyBudget,
+            currency = cur,
+            onSave = { onSetMonthlyBudget(it); showBudgetDialog = false },
+            onDismiss = { showBudgetDialog = false }
+        )
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -148,58 +202,7 @@ fun DashboardScreen(
     ) {
         backupWarningItem(backupWarning, onClick = onOpenBackupSettings)
 
-        // Car header
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(profile.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        val sub = buildString {
-                            if (profile.registrationNumber.isNotBlank()) append("${profile.registrationNumber} • ")
-                            append("Odo ${formatKm(stats.currentOdometerKm)}")
-                        }
-                        Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(10.dp)) {
-                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.End) {
-                        Text("Driven", style = MaterialTheme.typography.labelSmall)
-                        Text(formatKm(stats.totalDistanceKm), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        // Period selector (single dropdown instead of a scrolling chip row)
-        item {
-            var menuOpen by remember { mutableStateOf(false) }
-            Box {
-                androidx.compose.material3.OutlinedButton(
-                    onClick = { menuOpen = true },
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(range.label)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
-                androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DateRange.entries.forEach { r ->
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(r.label) },
-                            onClick = { onRangeChange(r); menuOpen = false }
-                        )
-                    }
-                }
-            }
-        }
-
-        // Hero card: one number, one line of context
+        // Hero card: the period's spend, how it compares, and the car's odometer in one place
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
@@ -207,10 +210,48 @@ fun DashboardScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 val fg = MaterialTheme.colorScheme.onPrimary
-                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Spent \u2022 ${range.label}", style = MaterialTheme.typography.labelLarge, color = fg.copy(alpha = 0.85f))
+                var menuOpen by remember { mutableStateOf(false) }
+                Column(modifier = Modifier.padding(start = 20.dp, top = 12.dp, end = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Spent", style = MaterialTheme.typography.labelLarge, color = fg.copy(alpha = 0.85f))
+                        Box {
+                            androidx.compose.material3.TextButton(
+                                onClick = { menuOpen = true },
+                                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = fg)
+                            ) {
+                                Text(range.label, style = MaterialTheme.typography.labelLarge)
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Icon(Icons.Default.ExpandMore, contentDescription = "Change period", modifier = Modifier.size(18.dp))
+                            }
+                            androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DateRange.entries.forEach { r ->
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = { Text(r.label) },
+                                        onClick = { onRangeChange(r); menuOpen = false }
+                                    )
+                                }
+                            }
+                        }
+                    }
                     Text(formatCurrency(periodTotal, cur), style = MaterialTheme.typography.headlineLarge, color = fg)
-                    Text("$entryCount entries", style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.8f))
+                    if (periodChange != null) {
+                        val up = periodChange >= 0
+                        Text(
+                            "${if (up) "\u25B2" else "\u25BC"} ${String.format("%.0f", kotlin.math.abs(periodChange))}% vs previous period",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = fg.copy(alpha = 0.9f)
+                        )
+                    }
+                    Text(
+                        "$entryCount entries \u2022 Odo ${formatKm(stats.currentOdometerKm)} \u2022 Driven ${formatKm(stats.totalDistanceKm)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = fg.copy(alpha = 0.8f)
+                    )
                 }
             }
         }
@@ -219,79 +260,57 @@ fun DashboardScreen(
         item {
             val tileBg = MaterialTheme.colorScheme.surface
             val tileFg = MaterialTheme.colorScheme.onSurface
+            val showTrueCost = profile.estimatedResaleValue > 0 && stats.estimatedDepreciation > 0 && stats.totalDistanceKm > 0
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("Fuel", formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 1 }
                 StatTile("Service & other", formatCurrency(otherTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 0 }
-                StatTile("Running / km", formatCurrencyDecimal(stats.runningCostPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
-            }
-        }
-
-        // Quick actions
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilledTonalButton(
-                    onClick = onQuickAddFuel,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = BtnPaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                ) { Text("+ Fuel", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                FilledTonalButton(
-                    onClick = onQuickAddExpense,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = BtnPaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                ) { Text("+ Expense", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                FilledTonalButton(
-                    onClick = onQuickAddTrip,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = BtnPaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                ) { Text("+ Trip", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            }
-        }
-
-        // Coming up: overdue / soon-due reminders at a glance
-        val upcoming = upcomingReminders(state.reminders, stats.currentOdometerKm)
-        if (upcoming.isNotEmpty()) {
-            item {
-                FlatCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Coming up", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        upcoming.forEach { u ->
-                            val urgent = u.stage == ReminderStage.OVERDUE || u.stage == ReminderStage.TODAY
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(onClick = onOpenReminders)
-                                    .padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(u.item.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                                    val detail = buildString {
-                                        if (u.item.dueDate.isNotBlank()) append(formatDate(u.item.dueDate, dateFormat))
-                                        if (u.item.dueOdometerKm > 0) {
-                                            if (isNotEmpty()) append(" \u2022 ")
-                                            append(formatKm(u.item.dueOdometerKm))
-                                        }
-                                    }
-                                    if (detail.isNotBlank()) {
-                                        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                                Text(
-                                    reminderStageLabel(u.stage),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (urgent) CoralRepair else AmberAccent
-                                )
-                            }
-                        }
-                    }
+                if (showTrueCost) {
+                    StatTile("True cost / km", formatCurrencyDecimal(stats.costPerKmAfterDepreciation, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
+                } else {
+                    StatTile("Running / km", formatCurrencyDecimal(stats.runningCostPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
                 }
             }
+        }
+
+        // Needs attention: reminders, service due, document expiries and insurance in one list
+        if (attention.isNotEmpty()) {
+            item { NeedsAttentionCard(items = attention, onOpen = onOpenAttention) }
+        }
+
+        // Ongoing trip
+        ongoingTrip?.let { t ->
+            item {
+                OngoingTripCard(
+                    tripName = t.trip.name,
+                    totalCost = t.totalCost,
+                    currency = cur,
+                    autoAdd = autoTripId == t.trip.id,
+                    onAutoAddChange = { on -> onSetAutoTrip(if (on) t.trip.id else 0L) },
+                    onOpen = onOpenTrips
+                )
+            }
+        }
+
+        // This month vs the monthly budget
+        item {
+            BudgetCard(
+                budget = monthlyBudget,
+                spentThisMonth = spentMonth,
+                projectedMonth = projectMonthSpend(spentMonth),
+                typicalMonth = typicalMonth,
+                currency = cur,
+                onEdit = { showBudgetDialog = true }
+            )
+        }
+
+        // Mileage and fuel price notes
+        if (trends.isNotEmpty()) {
+            item { FuelInsightsCard(insights = trends, currency = cur) }
+        }
+
+        // Setup checklist for anything not filled in yet
+        if (showSetupCard && setup.any { !it.done }) {
+            item { SetupChecklistCard(items = setup, onStep = onSetupStep, onDismiss = onDismissSetupCard) }
         }
 
         // Segmented tabs
@@ -490,7 +509,7 @@ fun DashboardScreen(
                         }
                     } else {
                         Text(
-                            "Add an estimated resale value in Garage → Vehicle to see depreciation and sell-today numbers.",
+                            "Add an estimated resale value in Garage → Vehicle (Purchase & loan) to see depreciation and sell-today numbers.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

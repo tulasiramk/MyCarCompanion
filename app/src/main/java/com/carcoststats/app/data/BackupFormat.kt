@@ -3,7 +3,9 @@ package com.carcoststats.app.data
 import java.time.LocalDate
 
 /** Thrown for any problem with a backup file that should be shown to the user as-is. */
-class BackupException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class BackupException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+class BackupPasswordRequiredException : BackupException("This backup is encrypted. Enter its passphrase to restore.")
 
 enum class RestoreMode { REPLACE, MERGE }
 

@@ -1,3 +1,26 @@
+## 1.5.2
+
+Same application ID and signing identity: installs over 1.5.1 and keeps your data. No database changes.
+
+- **Navigation**: tabs are now Home / Fuel / Costs / Care / Garage. The top bar shows the active vehicle (name and plate) with a gear icon for Settings; the vehicle switcher appears when you have more than one vehicle.
+- **Home**: the car header, period picker and hero card are merged into one card with a "vs previous period" change. The three quick-add buttons are replaced by one speed-dial "+" button (Fuel, Expense, Trip). The third tile shows **True cost / km** (running cost plus depreciation) when a resale value is set.
+- **Needs attention**: one list that combines reminders, service due, document expiries and the insurance renewal. Tapping a row opens the right screen. The Android Auto car screen's first row now shows the same count.
+- **Settings screen**: appearance, backup and data, app lock, PDF/CSV export, archived vehicles and the danger zone moved out of Garage. Garage now starts with an at-a-glance summary of the vehicle.
+- **Monthly budget**: optional per-vehicle budget with a progress bar, amount left and a rough month-end estimate (stored on the phone, not in backups).
+- **Fuel insights**: notes when mileage or fuel price moves noticeably against your recent average.
+- **Complete your garage**: a dismissible checklist for purchase cost, insurance date, first fill-up, documents, reminders/service and backup.
+- **Trip mode**: the ongoing trip is shown on Home, with a switch to file new fuel and expense entries under it automatically.
+- **Lists**: Fuel and Expenses are grouped by month with each month's total; empty screens have an "Add first..." button.
+- **PDF report**: now also includes service history, document list (no document numbers) and the depreciation estimate.
+
+## 1.5.1
+
+- **Navigation & Layout**: Unified Scaffold FAB handling in `MainActivity`, preserved sub-tab selection (`rememberSaveable`), removed the duplicate vehicle switcher in `Garage`, and updated stale `"Car & Backup"` / `"All Maintenance"` labels.
+- **Receipts & OCR**: Added magic-byte format detection and a 25 MB size cap for receipt imports, `2200px` OCR scaling with OOM fallback, and direct **Receipt** viewing buttons on Fuel and Expense cards.
+- **Dashboard & Charts**: Added `+ Fuel`, `+ Expense`, and `+ Trip` quick actions, clickable `Coming up` reminders and backup warnings, short month/year labels with gridlines on charts, and `StatTile` overflow protection.
+- **Forms & Garage**: Upgraded Fuel, Expense, and Reminder forms to keyboard-aware `ModalBottomSheet`s, added immediate save toasts, separated `Clear All Logs` into a **Danger Zone**, and added non-destructive **Vehicle Archiving** (DB v8).
+- **Backup & Reports**: Added optional AES-256-GCM passphrase encryption for backups (backwards-compatible with v1–v3) and date-range filtered PDF reports with category/monthly charts and trip summaries.
+
 # Changelog
 
 ## 1.5.0 (versionCode 9)

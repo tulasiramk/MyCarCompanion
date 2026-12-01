@@ -17,6 +17,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,7 +28,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Dashboard
@@ -49,6 +58,8 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.carcoststats.app.data.AppThemeMode
+import com.carcoststats.app.data.AttentionKind
+import com.carcoststats.app.data.SetupStep
 import com.carcoststats.app.security.AppLock
 import com.carcoststats.app.ui.CarCostViewModel
 import com.carcoststats.app.ui.screens.DashboardScreen
@@ -62,16 +73,17 @@ import com.carcoststats.app.ui.screens.TripsScreen
 import com.carcoststats.app.ui.screens.RemindersScreen
 import com.carcoststats.app.ui.theme.SegmentedTabs
 import com.carcoststats.app.ui.screens.RestorePreviewDialog
+import com.carcoststats.app.ui.screens.SettingsScreen
 import com.carcoststats.app.ui.screens.VehicleScreen
 import com.carcoststats.app.ui.theme.CarCostStatsTheme
 import com.carcoststats.app.ui.theme.MaxContentWidth
 import com.carcoststats.app.ui.theme.VehicleSwitcher
 
 enum class AppTab(val label: String, val icon: ImageVector, val iconSelected: ImageVector) {
-    DASHBOARD("Stats", Icons.Outlined.Dashboard, Icons.Default.Dashboard),
+    DASHBOARD("Home", Icons.Outlined.Dashboard, Icons.Default.Dashboard),
     FUEL("Fuel", Icons.Outlined.LocalGasStation, Icons.Default.LocalGasStation),
-    EXPENSES("Service", Icons.Outlined.Build, Icons.Default.Build),
-    REMINDERS("Reminders", Icons.Outlined.Notifications, Icons.Default.Notifications),
+    EXPENSES("Costs", Icons.Outlined.Build, Icons.Default.Build),
+    REMINDERS("Care", Icons.Outlined.Notifications, Icons.Default.Notifications),
     VEHICLE("Garage", Icons.Outlined.DirectionsCar, Icons.Default.DirectionsCar)
 }
 
@@ -104,6 +116,10 @@ class MainActivity : FragmentActivity() {
             val lastBackupError by vm.lastBackupError.collectAsState()
             val appLockEnabled by vm.appLockEnabled.collectAsState()
             val pendingRestore by vm.pendingRestore.collectAsState()
+            val passwordPromptUri by vm.passwordPromptUri.collectAsState()
+            val autoTripId by vm.autoTripId.collectAsState()
+            val monthlyBudgets by vm.monthlyBudgets.collectAsState()
+            val setupCardDismissed by vm.setupCardDismissed.collectAsState()
 
             val useDarkTheme = when (themeMode) {
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -140,7 +156,7 @@ class MainActivity : FragmentActivity() {
 
             val backupWarning: String? = when {
                 !autoBackupEnabled || autoBackupUri == null ->
-                    "Auto-backup is off. Turn it on in Garage → Vehicle so your data is saved to Google Drive after every change."
+                    "Auto-backup is off. Turn it on in Settings (gear icon) so your data is saved to Google Drive after every change."
                 lastBackupError != null ->
                     "Auto-backup is failing: $lastBackupError. It keeps retrying; make sure Google Drive is available."
                 lastBackupMs > 0L && System.currentTimeMillis() - lastBackupMs > 30L * 24 * 60 * 60 * 1000 ->
@@ -153,6 +169,8 @@ class MainActivity : FragmentActivity() {
                 var serviceSection by rememberSaveable { mutableIntStateOf(0) }
                 var remindersSection by rememberSaveable { mutableIntStateOf(0) }
                 var garageSection by rememberSaveable { mutableIntStateOf(0) }
+                var showSettings by rememberSaveable { mutableStateOf(false) }
+                var speedDialOpen by remember { mutableStateOf(false) }
                 var autoOpenFuel by remember { mutableStateOf(false) }
                 var autoOpenExpense by remember { mutableStateOf(false) }
                 var autoOpenTrip by remember { mutableStateOf(false) }
@@ -161,9 +179,14 @@ class MainActivity : FragmentActivity() {
                 var autoOpenMaintenance by remember { mutableStateOf(false) }
                 var autoOpenDocument by remember { mutableStateOf(false) }
 
+                BackHandler(enabled = showSettings || speedDialOpen) {
+                    if (speedDialOpen) speedDialOpen = false else showSettings = false
+                }
+
                 val action = pendingAction
                 LaunchedEffect(action, state.hasVehicles, locked) {
                     if (action != null && state.hasVehicles && !locked) {
+                        showSettings = false
                         when (action) {
                             ACTION_ADD_FUEL -> {
                                 currentTab = AppTab.FUEL
@@ -227,6 +250,31 @@ class MainActivity : FragmentActivity() {
                             onCancel = vm::cancelRestore
                         )
                     }
+                    if (passwordPromptUri != null) {
+                        var pass by remember { mutableStateOf("") }
+                        AlertDialog(
+                            onDismissRequest = vm::dismissPasswordPrompt,
+                            title = { Text("Encrypted Backup") },
+                            text = {
+                                OutlinedTextField(
+                                    value = pass,
+                                    onValueChange = { pass = it },
+                                    label = { Text("Enter passphrase") },
+                                    singleLine = true,
+                                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                                )
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = { vm.submitRestorePassphrase(pass) },
+                                    enabled = pass.isNotEmpty()
+                                ) { Text("Decrypt") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = vm::dismissPasswordPrompt) { Text("Cancel") }
+                            }
+                        )
+                    }
                 }
 
                 val topBarColors = TopAppBarDefaults.topAppBarColors(
@@ -270,15 +318,49 @@ class MainActivity : FragmentActivity() {
                     Scaffold(
                         topBar = {
                             TopAppBar(
-                                title = { Text("My Car Companion", style = MaterialTheme.typography.titleLarge) },
+                                title = {
+                                    if (showSettings) {
+                                        Text("Settings", style = MaterialTheme.typography.titleLarge)
+                                    } else {
+                                        Column {
+                                            Text(
+                                                state.carProfile.name.ifBlank { "My Car" },
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (state.carProfile.registrationNumber.isNotBlank()) {
+                                                Text(
+                                                    state.carProfile.registrationNumber,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                navigationIcon = {
+                                    if (showSettings) {
+                                        IconButton(onClick = { showSettings = false }) {
+                                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                        }
+                                    }
+                                },
                                 actions = {
-                                    val switcherVehicles = state.vehicles.filter { !it.isArchived || it.id == state.activeVehicleId }
-                                    if (switcherVehicles.size > 1) {
-                                        VehicleSwitcher(
-                                            vehicles = switcherVehicles,
-                                            activeVehicleId = state.activeVehicleId,
-                                            onSwitch = vm::switchVehicle
-                                        )
+                                    if (!showSettings) {
+                                        val switcherVehicles = state.vehicles.filter { !it.isArchived || it.id == state.activeVehicleId }
+                                        if (switcherVehicles.size > 1) {
+                                            VehicleSwitcher(
+                                                vehicles = switcherVehicles,
+                                                activeVehicleId = state.activeVehicleId,
+                                                onSwitch = vm::switchVehicle
+                                            )
+                                        }
+                                        IconButton(onClick = { speedDialOpen = false; showSettings = true }) {
+                                            Icon(Icons.Default.Settings, contentDescription = "Settings")
+                                        }
                                     }
                                 },
                                 colors = topBarColors
@@ -286,6 +368,7 @@ class MainActivity : FragmentActivity() {
                         },
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         floatingActionButton = {
+                          if (!showSettings) {
                             val fabSpec: Pair<String, () -> Unit>? = when (currentTab) {
                                 AppTab.FUEL -> "Add Fuel Log" to { autoOpenFuel = true }
                                 AppTab.EXPENSES -> when {
@@ -303,11 +386,35 @@ class MainActivity : FragmentActivity() {
                                 } else null
                                 AppTab.DASHBOARD -> null
                             }
+                            if (currentTab == AppTab.DASHBOARD) {
+                                SpeedDialFab(
+                                    open = speedDialOpen,
+                                    onToggle = { speedDialOpen = !speedDialOpen },
+                                    onFuel = {
+                                        speedDialOpen = false
+                                        currentTab = AppTab.FUEL
+                                        autoOpenFuel = true
+                                    },
+                                    onExpense = {
+                                        speedDialOpen = false
+                                        currentTab = AppTab.EXPENSES
+                                        serviceSection = 0
+                                        autoOpenExpense = true
+                                    },
+                                    onTrip = {
+                                        speedDialOpen = false
+                                        currentTab = AppTab.EXPENSES
+                                        serviceSection = 1
+                                        autoOpenTrip = true
+                                    }
+                                )
+                            }
                             fabSpec?.let { (label, onClick) ->
                                 FloatingActionButton(onClick = onClick) {
                                     Icon(Icons.Default.Add, contentDescription = label)
                                 }
                             }
+                          }
                         },
                         bottomBar = {
                             NavigationBar(
@@ -317,7 +424,7 @@ class MainActivity : FragmentActivity() {
                                 AppTab.entries.forEach { tab ->
                                     NavigationBarItem(
                                         selected = currentTab == tab,
-                                        onClick = { currentTab = tab },
+                                        onClick = { currentTab = tab; showSettings = false; speedDialOpen = false },
                                         icon = { Icon(if (currentTab == tab) tab.iconSelected else tab.icon, contentDescription = tab.label) },
                                         label = { Text(tab.label, maxLines = 1) }
                                     )
@@ -328,35 +435,93 @@ class MainActivity : FragmentActivity() {
                         // Centre and cap the content width so tablets / landscape stay readable.
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                         Box(modifier = Modifier.fillMaxHeight().widthIn(max = MaxContentWidth)) {
-                        when (currentTab) {
+                        if (showSettings) {
+                            SettingsScreen(
+                                vehicles = state.vehicles,
+                                activeVehicleId = state.activeVehicleId,
+                                profile = state.carProfile,
+                                themeMode = themeMode,
+                                autoBackupEnabled = autoBackupEnabled,
+                                autoBackupUri = autoBackupUri,
+                                backupStatus = backupStatus,
+                                lastBackupMs = lastBackupMs,
+                                lastBackupError = lastBackupError,
+                                appLockEnabled = appLockEnabled,
+                                onSetAppLockEnabled = vm::setAppLockEnabled,
+                                onExportPdf = vm::exportPdfReport,
+                                onSetVehicleArchived = vm::setVehicleArchived,
+                                onSetThemeMode = vm::setThemeMode,
+                                onSetAutoBackupEnabled = vm::setAutoBackupEnabled,
+                                onRegisterAutoBackupUri = vm::registerAutoBackupUri,
+                                onExportBackupUri = vm::exportBackupToUri,
+                                onRestoreBackupUri = vm::restoreBackupFromUri,
+                                onImportCsvUri = vm::importCsvFromUri,
+                                onClearAllLogs = vm::clearAllLogs,
+                                onGetCsvExport = vm::getCsvExportText,
+                                modifier = Modifier.padding(innerPadding)
+                            )
+                        } else when (currentTab) {
                             AppTab.DASHBOARD -> DashboardScreen(
                                 state = state,
                                 dateFormat = dateFormat,
                                 range = heroRange,
                                 onRangeChange = vm::setHeroRange,
                                 backupWarning = backupWarning,
-                                onQuickAddFuel = {
-                                    currentTab = AppTab.FUEL
-                                    autoOpenFuel = true
+                                monthlyBudget = monthlyBudgets[state.activeVehicleId] ?: 0.0,
+                                onSetMonthlyBudget = { amount -> vm.setMonthlyBudget(state.activeVehicleId, amount) },
+                                autoTripId = autoTripId,
+                                onSetAutoTrip = vm::setAutoTrip,
+                                autoBackupOn = autoBackupEnabled && autoBackupUri != null,
+                                showSetupCard = !setupCardDismissed,
+                                onDismissSetupCard = vm::dismissSetupCard,
+                                onOpenAttention = { kind ->
+                                    when (kind) {
+                                        AttentionKind.REMINDER -> {
+                                            currentTab = AppTab.REMINDERS
+                                            remindersSection = 0
+                                        }
+                                        AttentionKind.MAINTENANCE -> {
+                                            currentTab = AppTab.REMINDERS
+                                            remindersSection = 1
+                                        }
+                                        AttentionKind.DOCUMENT -> {
+                                            currentTab = AppTab.VEHICLE
+                                            garageSection = 1
+                                        }
+                                        AttentionKind.INSURANCE -> {
+                                            currentTab = AppTab.VEHICLE
+                                            garageSection = 0
+                                        }
+                                    }
                                 },
-                                onQuickAddExpense = {
-                                    currentTab = AppTab.EXPENSES
-                                    serviceSection = 0
-                                    autoOpenExpense = true
-                                },
-                                onQuickAddTrip = {
+                                onOpenTrips = {
                                     currentTab = AppTab.EXPENSES
                                     serviceSection = 1
-                                    autoOpenTrip = true
                                 },
-                                onOpenReminders = {
-                                    currentTab = AppTab.REMINDERS
-                                    remindersSection = 0
+                                onSetupStep = { step ->
+                                    when (step) {
+                                        SetupStep.PURCHASE, SetupStep.INSURANCE -> {
+                                            currentTab = AppTab.VEHICLE
+                                            garageSection = 0
+                                        }
+                                        SetupStep.FIRST_FUEL -> {
+                                            currentTab = AppTab.FUEL
+                                            autoOpenFuel = true
+                                        }
+                                        SetupStep.DOCUMENTS -> {
+                                            currentTab = AppTab.VEHICLE
+                                            garageSection = 1
+                                            autoOpenDocument = true
+                                        }
+                                        SetupStep.REMINDERS -> {
+                                            currentTab = AppTab.REMINDERS
+                                            remindersSection = 0
+                                            autoOpenReminder = true
+                                        }
+                                        SetupStep.BACKUP -> showSettings = true
+                                    }
                                 },
-                                onOpenBackupSettings = {
-                                    currentTab = AppTab.VEHICLE
-                                    garageSection = 0
-                                },
+                                onOpenBackupSettings = { showSettings = true },
                                 modifier = Modifier.padding(innerPadding)
                             )
                             AppTab.FUEL -> FuelScreen(
@@ -475,31 +640,11 @@ class MainActivity : FragmentActivity() {
                                         )
                                     } else
                             VehicleScreen(
-                                vehicles = state.vehicles,
                                 activeVehicleId = state.activeVehicleId,
                                 profile = state.carProfile,
-                                themeMode = themeMode,
                                 dateFormat = dateFormat,
-                                autoBackupEnabled = autoBackupEnabled,
-                                autoBackupUri = autoBackupUri,
-                                backupStatus = backupStatus,
-                                lastBackupMs = lastBackupMs,
-                                lastBackupError = lastBackupError,
-                                appLockEnabled = appLockEnabled,
-                                onSetAppLockEnabled = vm::setAppLockEnabled,
-                                onExportPdf = vm::exportPdfReport,
-                                onSwitchVehicle = vm::switchVehicle,
-                                onSetVehicleArchived = vm::setVehicleArchived,
                                 onAddVehicle = vm::addVehicleByName,
-                                onSetThemeMode = vm::setThemeMode,
-                                onSetAutoBackupEnabled = vm::setAutoBackupEnabled,
-                                onRegisterAutoBackupUri = vm::registerAutoBackupUri,
                                 onSaveProfile = vm::saveCarProfile,
-                                onExportBackupUri = vm::exportBackupToUri,
-                                onRestoreBackupUri = vm::restoreBackupFromUri,
-                                onImportCsvUri = vm::importCsvFromUri,
-                                onClearAllLogs = vm::clearAllLogs,
-                                onGetCsvExport = vm::getCsvExportText,
                                 modifier = Modifier.weight(1f)
                             )
                                 }
@@ -567,5 +712,43 @@ class MainActivity : FragmentActivity() {
         const val ACTION_ADD_EXPENSE = "add_expense"
         const val ACTION_OPEN_REMINDERS = "open_reminders"
         private const val LOCK_GRACE_MS = 30_000L
+    }
+}
+
+/** Home-screen "+" button that fans out into Fuel, Expense and Trip shortcuts. */
+@Composable
+private fun SpeedDialFab(
+    open: Boolean,
+    onToggle: () -> Unit,
+    onFuel: () -> Unit,
+    onExpense: () -> Unit,
+    onTrip: () -> Unit
+) {
+    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AnimatedVisibility(visible = open) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ExtendedFloatingActionButton(
+                    onClick = onTrip,
+                    icon = { Icon(Icons.Default.DirectionsCar, contentDescription = null) },
+                    text = { Text("Trip") }
+                )
+                ExtendedFloatingActionButton(
+                    onClick = onExpense,
+                    icon = { Icon(Icons.Default.Build, contentDescription = null) },
+                    text = { Text("Expense") }
+                )
+                ExtendedFloatingActionButton(
+                    onClick = onFuel,
+                    icon = { Icon(Icons.Default.LocalGasStation, contentDescription = null) },
+                    text = { Text("Fuel") }
+                )
+            }
+        }
+        FloatingActionButton(onClick = onToggle) {
+            Icon(
+                if (open) Icons.Default.Close else Icons.Default.Add,
+                contentDescription = if (open) "Close quick add" else "Quick add"
+            )
+        }
     }
 }

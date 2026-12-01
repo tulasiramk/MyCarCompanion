@@ -123,8 +123,20 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         refresh(currentVehicleId)
     }
 
-    suspend fun addFuelLog(log: FuelLog) {
-        withContext(Dispatchers.IO) { dbHelper.insertFuelLog(log.copy(vehicleId = currentVehicleId)) }
+    /** Adds a fill-up; when [tripId] is set it is linked to that trip in the same transaction. */
+    suspend fun addFuelLog(log: FuelLog, tripId: Long = 0L) {
+        withContext(Dispatchers.IO) {
+            val row = log.copy(vehicleId = currentVehicleId)
+            if (tripId > 0L) {
+                dbHelper.runInTransaction {
+                    val id = dbHelper.insertFuelLog(row)
+                    dbHelper.linkTripItem(tripId, TripItemType.FUEL, id)
+                }
+            } else {
+                dbHelper.insertFuelLog(row)
+            }
+            Unit
+        }
         refresh(currentVehicleId)
     }
 
@@ -138,8 +150,20 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         refresh(currentVehicleId)
     }
 
-    suspend fun addExpenseLog(log: ExpenseLog) {
-        withContext(Dispatchers.IO) { dbHelper.insertExpenseLog(log.copy(vehicleId = currentVehicleId)) }
+    /** Adds an expense; when [tripId] is set it is linked to that trip in the same transaction. */
+    suspend fun addExpenseLog(log: ExpenseLog, tripId: Long = 0L) {
+        withContext(Dispatchers.IO) {
+            val row = log.copy(vehicleId = currentVehicleId)
+            if (tripId > 0L) {
+                dbHelper.runInTransaction {
+                    val id = dbHelper.insertExpenseLog(row)
+                    dbHelper.linkTripItem(tripId, TripItemType.EXPENSE, id)
+                }
+            } else {
+                dbHelper.insertExpenseLog(row)
+            }
+            Unit
+        }
         refresh(currentVehicleId)
     }
 
@@ -694,7 +718,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper) {
         val emiInterestCost = profile.calculateEmiInterestPaid()
         val remainingBalance = profile.calculateRemainingLoanBalance()
 
-        val validEconomies = fuelLogs.mapNotNull { it.economyKmPerLiter }
+        val validEconomies = fuelLogs.filter { it.log.isFullTank }.mapNotNull { it.economyKmPerLiter }
         val latestEconomy = validEconomies.firstOrNull()
         val avgEconomy = if (validEconomies.isNotEmpty()) {
             validEconomies.average()
