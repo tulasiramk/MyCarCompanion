@@ -168,8 +168,6 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         prefs.edit()
             .putBoolean("cost_parking_in_running", options.includeParkingInRunning)
             .putBoolean("cost_tolls_in_running", options.includeTollsInRunning)
-            .putBoolean("cost_opp_enabled_$vehicleId", options.includeOpportunityCost)
-            .putFloat("cost_opp_rate_$vehicleId", options.opportunityCostRatePercent.toFloat())
             .putBoolean("dep_include_reg_$vehicleId", options.includeRegistrationInDepreciation)
             .apply()
         viewModelScope.launch { repository.refresh(vehicleId) }

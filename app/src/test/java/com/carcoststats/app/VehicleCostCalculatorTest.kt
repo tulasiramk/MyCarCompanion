@@ -58,13 +58,9 @@ class VehicleCostCalculatorTest {
         assertEquals(410_000.0, s.netOwnershipCost, 0.01)
         // TCO = 300,000 dep + 80,000 running + 20,000 ins + 5,000 tax + 5,000 acc = 410,000
         assertEquals(410_000.0, s.tco, 0.01)
-        // True Cost = TCO when opportunity cost disabled
-        assertEquals(410_000.0, s.trueCost, 0.01)
-
         assertEquals(8.0, s.runningCostPerKm!!, 0.001)
         assertEquals(41.0, s.netOwnershipCostPerKm!!, 0.001)
         assertEquals(41.0, s.tcoPerKm!!, 0.001)
-        assertEquals(41.0, s.trueCostPerKm!!, 0.001)
     }
 
     @Test
@@ -118,21 +114,6 @@ class VehicleCostCalculatorTest {
     }
 
     @Test
-    fun optionalOpportunityCostOnlyAffectsTrueCostWhenEnabled() {
-        val profile = CarProfile(purchaseDate = "2025-12-01", exShowroomPrice = 1_000_000.0, estimatedResaleValue = 850_000.0)
-        val fuels = listOf(FuelLog(date = "2026-06-01", odometerKm = 10_000, liters = 200.0, totalCost = 20_000.0))
-
-        val off = VehicleCostCalculator.calculate(profile, fuels, emptyList(), options = VehicleCostOptions(includeOpportunityCost = false), today = today)
-        val on = VehicleCostCalculator.calculate(profile, fuels, emptyList(), options = VehicleCostOptions(includeOpportunityCost = true, opportunityCostRatePercent = 8.0), today = today)
-
-        assertEquals(0.0, off.opportunityCost, 0.01)
-        assertEquals(off.tco, off.trueCost, 0.01)
-        assertEquals(80_000.0, on.opportunityCost, 500.0) // ~1 year at 8% of 1M
-        assertEquals(on.tco + on.opportunityCost, on.trueCost, 0.01)
-        assertEquals(off.tco, on.tco, 0.01)
-    }
-
-    @Test
     fun dateRangeFilteringAndZeroKmSafeHandling() {
         val profile = CarProfile(purchaseDate = "2024-12-01", exShowroomPrice = 800_000.0)
         val fuels = listOf(
@@ -151,8 +132,7 @@ class VehicleCostCalculatorTest {
         assertNull(zeroDist.runningCostPerKm)
         assertNull(zeroDist.netOwnershipCostPerKm)
         assertNull(zeroDist.tcoPerKm)
-        assertNull(zeroDist.trueCostPerKm)
-        assertEquals("N/A", VehicleCostStandard.formatPerKm(zeroDist.trueCostPerKm))
+        assertEquals("N/A", VehicleCostStandard.formatPerKm(zeroDist.tcoPerKm))
     }
 
     @Test

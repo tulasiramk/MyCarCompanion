@@ -61,11 +61,9 @@ object PdfExporter {
         b.kv(VehicleCostStandard.RUNNING_COST, formatCurrency(costSummary.runningCost, cur))
         b.kv(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(costSummary.netOwnershipCost, cur))
         b.kv(VehicleCostStandard.TCO, formatCurrency(costSummary.tco, cur))
-        b.kv(VehicleCostStandard.TRUE_COST, formatCurrency(costSummary.trueCost, cur))
         b.kv(VehicleCostStandard.RUNNING_COST_PER_KM, formatPerKm(costSummary.runningCostPerKm, cur))
         b.kv(VehicleCostStandard.NET_OWNERSHIP_COST_PER_KM, formatPerKm(costSummary.netOwnershipCostPerKm, cur))
         b.kv(VehicleCostStandard.TCO_PER_KM, formatPerKm(costSummary.tcoPerKm, cur))
-        b.kv(VehicleCostStandard.TRUE_COST_PER_KM, formatPerKm(costSummary.trueCostPerKm, cur))
         if (range == DateRange.ALL) {
             b.kv("Purchase cost", formatCurrency(s.totalPurchaseCost, cur))
             if (s.totalInsuranceBenefit > 0) b.kv("Insurance benefit (paid by insurer)", formatCurrency(s.totalInsuranceBenefit, cur))

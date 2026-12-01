@@ -275,12 +275,12 @@ fun DashboardScreen(
         item {
             val tileBg = MaterialTheme.colorScheme.surface
             val tileFg = MaterialTheme.colorScheme.onSurface
-            val showTrueCost = periodSummary.depreciation > 0
+            val showTcoPerKm = periodSummary.depreciation > 0
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("Fuel", formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 1 }
                 StatTile("Service & other", formatCurrency(otherTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 0 }
-                if (showTrueCost) {
-                    StatTile(VehicleCostStandard.TRUE_COST_PER_KM, formatPerKm(periodSummary.trueCostPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
+                if (showTcoPerKm) {
+                    StatTile(VehicleCostStandard.TCO_PER_KM, formatPerKm(periodSummary.tcoPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
                 } else {
                     StatTile(VehicleCostStandard.RUNNING_COST_PER_KM, formatPerKm(periodSummary.runningCostPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
                 }
@@ -445,7 +445,7 @@ fun DashboardScreen(
                         val fg = MaterialTheme.colorScheme.onSurfaceVariant
                         StatTile(VehicleCostStandard.RUNNING_COST, formatCurrency(periodSummary.runningCost, cur), bg, fg, Modifier.weight(1f))
                         StatTile(VehicleCostStandard.TCO_SHORT, formatCurrency(periodSummary.tco, cur), bg, fg, Modifier.weight(1f))
-                        StatTile(VehicleCostStandard.TRUE_COST, formatCurrency(periodSummary.trueCost, cur), bg, fg, Modifier.weight(1f))
+                        StatTile(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(periodSummary.netOwnershipCost, cur), bg, fg, Modifier.weight(1f))
                     }
                 }
                 item {
@@ -467,11 +467,9 @@ fun DashboardScreen(
                         if (periodSummary.roadTaxAndOtherCost > 0) KeyValue("Road Tax / Other", formatCurrency(periodSummary.roadTaxAndOtherCost, cur))
                         if (periodSummary.accessoriesCost > 0) KeyValue("Accessories", formatCurrency(periodSummary.accessoriesCost, cur))
                         if (periodSummary.otherOwnershipExpenses > 0) KeyValue("Fines / Other ownership", formatCurrency(periodSummary.otherOwnershipExpenses, cur))
-                        if (periodSummary.opportunityCost > 0) KeyValue("Opportunity Cost of Capital", formatCurrency(periodSummary.opportunityCost, cur))
                         HorizontalDivider()
                         KeyValue(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(periodSummary.netOwnershipCost, cur), bold = true)
                         KeyValue(VehicleCostStandard.TCO, formatCurrency(periodSummary.tco, cur), bold = true)
-                        KeyValue(VehicleCostStandard.TRUE_COST, formatCurrency(periodSummary.trueCost, cur), bold = true)
                         if (stats.totalInsuranceBenefit > 0) {
                             HorizontalDivider()
                             KeyValue("Insurance benefit (paid by insurer, not in the costs above)", formatCurrency(stats.totalInsuranceBenefit, cur), bold = true)
@@ -484,12 +482,10 @@ fun DashboardScreen(
                         val rKm = periodSummary.runningCostPerKm ?: 0.0
                         val nKm = periodSummary.netOwnershipCostPerKm ?: 0.0
                         val tKm = periodSummary.tcoPerKm ?: 0.0
-                        val trKm = periodSummary.trueCostPerKm ?: 0.0
-                        val maxV = maxOf(rKm, nKm, tKm, trKm, 0.0001)
+                        val maxV = maxOf(rKm, nKm, tKm, 0.0001)
                         CostBar(VehicleCostStandard.RUNNING_COST_PER_KM, rKm, maxV, TealSecondary, cur)
                         CostBar(VehicleCostStandard.NET_OWNERSHIP_COST_PER_KM, nKm, maxV, MaterialTheme.colorScheme.secondary, cur)
-                        CostBar(VehicleCostStandard.TCO_PER_KM, tKm, maxV, AmberAccent, cur)
-                        CostBar(VehicleCostStandard.TRUE_COST_PER_KM, trKm, maxV, MaterialTheme.colorScheme.primary, cur)
+                        CostBar(VehicleCostStandard.TCO_PER_KM, tKm, maxV, MaterialTheme.colorScheme.primary, cur)
                         KeyValue("Distance (${range.label})", if (periodSummary.distanceKm > 0) formatKm(periodSummary.distanceKm) else "N/A")
                     }
                 }

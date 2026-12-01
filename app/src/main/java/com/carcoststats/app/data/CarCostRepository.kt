@@ -687,8 +687,6 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
         return VehicleCostOptions(
             includeParkingInRunning = p.getBoolean("cost_parking_in_running", true),
             includeTollsInRunning = p.getBoolean("cost_tolls_in_running", true),
-            includeOpportunityCost = p.getBoolean("cost_opp_enabled_$vehicleId", false),
-            opportunityCostRatePercent = p.getFloat("cost_opp_rate_$vehicleId", 7.0f).toDouble(),
             includeRegistrationInDepreciation = p.getBoolean("dep_include_reg_$vehicleId", true)
         )
     }

@@ -19,8 +19,6 @@ object VehicleCostStandard {
     const val TCO_SHORT = "TCO"
     const val TCO_PER_KM = "TCO / KM"
 
-    const val TRUE_COST = "True Cost of Ownership"
-    const val TRUE_COST_PER_KM = "True Cost / KM"
 
     data class MetricDefinition(
         val name: String,
@@ -47,12 +45,6 @@ object VehicleCostStandard {
             perKmName = TCO_PER_KM,
             summary = "Economic cost of owning and operating the vehicle over the selected reporting period.",
             formula = "Depreciation + Loan Interest + Running Cost + Insurance + Road Tax/Other + Accessories"
-        ),
-        MetricDefinition(
-            name = TRUE_COST,
-            perKmName = TRUE_COST_PER_KM,
-            summary = "Broadest economic measure adding optional opportunity cost of capital to TCO.",
-            formula = "TCO + Optional Opportunity Cost of Capital"
         )
     )
 
@@ -79,13 +71,11 @@ object VehicleCostStandard {
 
 /**
  * User-configurable options for optional cost components (Parking/Tolls in Running Cost,
- * Opportunity Cost of Capital in True Cost of Ownership).
+ * Registration in Depreciation).
  */
 data class VehicleCostOptions(
     val includeParkingInRunning: Boolean = true,
     val includeTollsInRunning: Boolean = true,
-    val includeOpportunityCost: Boolean = false,
-    val opportunityCostRatePercent: Double = 7.0,
     val includeRegistrationInDepreciation: Boolean = true
 )
 
@@ -105,14 +95,11 @@ data class VehicleCostSummary(
     val tollCost: Double,
     val depreciation: Double,
     val resaleValue: Double,
-    val opportunityCost: Double,
     val netOwnershipCost: Double,
     val tco: Double,
-    val trueCost: Double,
     val runningCostPerKm: Double?,
     val netOwnershipCostPerKm: Double?,
-    val tcoPerKm: Double?,
-    val trueCostPerKm: Double?
+    val tcoPerKm: Double?
 )
 
 /**
@@ -207,14 +194,7 @@ object VehicleCostCalculator {
         // TCO = Depreciation + Loan Interest + Running Cost + Ownership Extras (no purchase cost, no resale deduction)
         val tco = depreciation + loanInterest + runningCost + ownershipExtras
 
-        // Opportunity Cost of Capital (optional, 0 when disabled)
-        val opportunityCost = if (options.includeOpportunityCost && options.opportunityCostRatePercent > 0.0) {
-            val capital = if (purchaseCost > 0.0) purchaseCost else depreciationBasePrice(profile, options.includeRegistrationInDepreciation)
-            val years = periodYears(profile.purchaseDate, range, today)
-            (capital * (options.opportunityCostRatePercent.coerceIn(0.0, 50.0) / 100.0) * years).coerceAtLeast(0.0)
-        } else 0.0
 
-        val trueCost = tco + opportunityCost
 
         val dist = distanceKm.takeIf { it > 0 }?.toDouble()
         return VehicleCostSummary(
@@ -230,14 +210,11 @@ object VehicleCostCalculator {
             tollCost = tollCost,
             depreciation = depreciation,
             resaleValue = resaleValue,
-            opportunityCost = opportunityCost,
             netOwnershipCost = netOwnershipCost,
             tco = tco,
-            trueCost = trueCost,
             runningCostPerKm = dist?.let { runningCost / it },
             netOwnershipCostPerKm = dist?.let { netOwnershipCost / it },
-            tcoPerKm = dist?.let { tco / it },
-            trueCostPerKm = dist?.let { trueCost / it }
+            tcoPerKm = dist?.let { tco / it }
         )
     }
 

@@ -303,10 +303,6 @@ data class DashboardStats(
                 totalFinesCost + totalFoodCost + totalAccommodationCost
             )
 
-    /** True Cost of Ownership = TCO + Optional Opportunity Cost of Capital. */
-    val trueCost: Double
-        get() = costSummary?.trueCost ?: tco
-
     val fuelCostPerKm: Double
         get() = if (totalDistanceKm > 0) totalFuelCost / totalDistanceKm else 0.0
 
@@ -322,10 +318,4 @@ data class DashboardStats(
     val totalCostPerKm: Double
         get() = if (totalDistanceKm > 0) totalOwnershipCost / totalDistanceKm else 0.0
 
-    /** True Cost / KM = True Cost of Ownership / Total KM Driven. */
-    val costPerKmAfterDepreciation: Double
-        get() = costSummary?.trueCostPerKm ?: (if (totalDistanceKm > 0) trueCost / totalDistanceKm else 0.0)
-
-    val trueCostPerKmOrNull: Double?
-        get() = costSummary?.trueCostPerKm ?: (if (totalDistanceKm > 0) trueCost / totalDistanceKm else null)
 }

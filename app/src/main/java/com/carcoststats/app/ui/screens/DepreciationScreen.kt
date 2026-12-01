@@ -123,8 +123,6 @@ fun DepreciationScreen(
                         Line(VehicleCostStandard.NET_OWNERSHIP_COST_PER_KM, formatPerKm(summary.netOwnershipCostPerKm, cur))
                         Line(VehicleCostStandard.TCO, formatCurrency(summary.tco, cur), bold = true)
                         Line(VehicleCostStandard.TCO_PER_KM, formatPerKm(summary.tcoPerKm, cur))
-                        Line(VehicleCostStandard.TRUE_COST, formatCurrency(summary.trueCost, cur), bold = true)
-                        Line(VehicleCostStandard.TRUE_COST_PER_KM, formatPerKm(summary.trueCostPerKm, cur))
                         Text(
                             "*Estimated value less ${"%.0f".format(a.resaleHaircutPercent)}% for dealer margin and negotiation.",
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -329,9 +327,6 @@ private fun CostOptionsCard(
     options: VehicleCostOptions,
     onChange: (VehicleCostOptions) -> Unit
 ) {
-    var rateText by remember(options.opportunityCostRatePercent) {
-        mutableStateOf(trimNumber(options.opportunityCostRatePercent))
-    }
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Cost Calculation Options", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -343,30 +338,16 @@ private fun CostOptionsCard(
             )
             OptionSwitchRow(
                 title = "Include Parking in Running Cost",
-                subtitle = "When off, parking is counted in Ownership, TCO, and True Cost only.",
+                subtitle = "When off, parking is counted in Ownership and TCO only.",
                 checked = options.includeParkingInRunning,
                 onCheckedChange = { onChange(options.copy(includeParkingInRunning = it)) }
             )
             OptionSwitchRow(
                 title = "Include Tolls in Running Cost",
-                subtitle = "When off, tolls are counted in Ownership, TCO, and True Cost only.",
+                subtitle = "When off, tolls are counted in Ownership and TCO only.",
                 checked = options.includeTollsInRunning,
                 onCheckedChange = { onChange(options.copy(includeTollsInRunning = it)) }
             )
-            OptionSwitchRow(
-                title = "Include Opportunity Cost of Capital",
-                subtitle = "Optional annual return on invested capital added only to True Cost of Ownership.",
-                checked = options.includeOpportunityCost,
-                onCheckedChange = { onChange(options.copy(includeOpportunityCost = it)) }
-            )
-            if (options.includeOpportunityCost) {
-                NumberField("Opportunity cost rate (% per year)", rateText) { v ->
-                    rateText = v
-                    v.toDoubleOrNull()?.takeIf { it in 0.0..50.0 }?.let { r ->
-                        onChange(options.copy(opportunityCostRatePercent = r))
-                    }
-                }
-            }
         }
     }
 }

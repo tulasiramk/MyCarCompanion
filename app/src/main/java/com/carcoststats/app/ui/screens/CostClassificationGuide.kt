@@ -36,35 +36,33 @@ import com.carcoststats.app.ui.theme.FlatCard
 import com.carcoststats.app.ui.theme.TealSecondary
 
 private enum class CellKind {
-    INCLUDED, EXCLUDED, OPTIONAL, OPTIONAL_INCLUDED, CASH_FLOW, DEDUCT, IN_DEPRECIATION
+    INCLUDED, EXCLUDED, OPTIONAL, CASH_FLOW, DEDUCT, IN_DEPRECIATION
 }
 
 private data class ClassificationRow(
     val category: String,
     val running: CellKind,
     val netOwnership: CellKind,
-    val tco: CellKind,
-    val trueCost: CellKind
+    val tco: CellKind
 )
 
 private val GUIDE_ROWS = listOf(
-    ClassificationRow("Fuel", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
-    ClassificationRow("Maintenance", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
-    ClassificationRow("Periodic Service", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
-    ClassificationRow("Repairs", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
-    ClassificationRow("Spare Parts", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
-    ClassificationRow("Purchase Cost", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.EXCLUDED, CellKind.EXCLUDED),
-    ClassificationRow("Depreciation", CellKind.EXCLUDED, CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
-    ClassificationRow("Loan Principal", CellKind.EXCLUDED, CellKind.CASH_FLOW, CellKind.EXCLUDED, CellKind.EXCLUDED),
-    ClassificationRow("Loan Interest", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
-    ClassificationRow("Insurance", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
-    ClassificationRow("Road Tax", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
-    ClassificationRow("Registration", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
-    ClassificationRow("Parking", CellKind.OPTIONAL, CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
-    ClassificationRow("Tolls", CellKind.OPTIONAL, CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
-    ClassificationRow("Accessories", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
-    ClassificationRow("Resale Value", CellKind.EXCLUDED, CellKind.DEDUCT, CellKind.IN_DEPRECIATION, CellKind.IN_DEPRECIATION),
-    ClassificationRow("Opportunity Cost of Capital", CellKind.EXCLUDED, CellKind.EXCLUDED, CellKind.EXCLUDED, CellKind.OPTIONAL_INCLUDED)
+    ClassificationRow("Fuel", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
+    ClassificationRow("Maintenance", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
+    ClassificationRow("Periodic Service", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
+    ClassificationRow("Repairs", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
+    ClassificationRow("Spare Parts", CellKind.INCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
+    ClassificationRow("Purchase Cost", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.EXCLUDED)
+    ClassificationRow("Depreciation", CellKind.EXCLUDED, CellKind.EXCLUDED, CellKind.INCLUDED)
+    ClassificationRow("Loan Principal", CellKind.EXCLUDED, CellKind.CASH_FLOW, CellKind.EXCLUDED)
+    ClassificationRow("Loan Interest", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
+    ClassificationRow("Insurance", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
+    ClassificationRow("Road Tax", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
+    ClassificationRow("Registration", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
+    ClassificationRow("Parking", CellKind.OPTIONAL, CellKind.INCLUDED, CellKind.INCLUDED)
+    ClassificationRow("Tolls", CellKind.OPTIONAL, CellKind.INCLUDED, CellKind.INCLUDED)
+    ClassificationRow("Accessories", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED)
+    ClassificationRow("Resale Value", CellKind.EXCLUDED, CellKind.DEDUCT, CellKind.IN_DEPRECIATION)
 )
 
 @Composable
@@ -80,7 +78,7 @@ fun CostClassificationGuideCard(modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.Bold
             )
             Text(
-                "How every expense is grouped across the four standard cost metrics without double-counting.",
+            "How every expense is grouped across Running Cost, Net Ownership Cost, and TCO without double-counting.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -153,7 +151,6 @@ fun CostClassificationGuideCard(modifier: Modifier = Modifier) {
                             TableHeaderCell("Running Cost", TextAlign.Center, Modifier.width(104.dp))
                             TableHeaderCell("Net Ownership Cost", TextAlign.Center, Modifier.width(126.dp))
                             TableHeaderCell("TCO", TextAlign.Center, Modifier.width(128.dp))
-                            TableHeaderCell("True Cost", TextAlign.Center, Modifier.width(128.dp))
                         }
                         HorizontalDivider()
                         GUIDE_ROWS.forEachIndexed { idx, row ->
@@ -162,7 +159,6 @@ fun CostClassificationGuideCard(modifier: Modifier = Modifier) {
                                 GuideStatusCell(row.running, Modifier.width(104.dp))
                                 GuideStatusCell(row.netOwnership, Modifier.width(126.dp))
                                 GuideStatusCell(row.tco, Modifier.width(128.dp))
-                                GuideStatusCell(row.trueCost, Modifier.width(128.dp))
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         }
@@ -208,7 +204,6 @@ private fun GuideStatusCell(kind: CellKind, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
             )
             CellKind.OPTIONAL -> PillText("Optional", AmberAccent)
-            CellKind.OPTIONAL_INCLUDED -> PillText("Optional ✓", AmberAccent)
             CellKind.CASH_FLOW -> PillText("Cash Flow Only", MaterialTheme.colorScheme.primary)
             CellKind.DEDUCT -> PillText("Deduct", MaterialTheme.colorScheme.error)
             CellKind.IN_DEPRECIATION -> Text(

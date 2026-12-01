@@ -15,7 +15,7 @@ class OwnershipAndDateTest {
     }
 
     @Test
-    fun runningCostExcludesInsuranceTaxAccessoriesWhileTcoAndTrueCostIncludeThem() {
+    fun runningCostExcludesInsuranceTaxAccessoriesWhileTcoIncludesThem() {
         val s = DashboardStats(
             totalDistanceKm = 10_000,
             totalPurchaseCost = 1_000_000.0,
@@ -30,7 +30,7 @@ class OwnershipAndDateTest {
         assertEquals(40_000.0, s.totalRunningCost, 0.001)
         assertEquals(1_135_000.0, s.totalOwnershipCost, 0.001)
         assertEquals(235_000.0, s.tco, 0.001)
-        assertEquals(23.5, s.costPerKmAfterDepreciation, 0.001)
+        assertEquals(23.5, s.tcoPerKm!!, 0.001)
     }
 
     @Test
