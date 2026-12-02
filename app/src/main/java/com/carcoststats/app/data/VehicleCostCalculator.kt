@@ -37,8 +37,8 @@ object VehicleCostStandard {
         MetricDefinition(
             name = NET_OWNERSHIP_COST,
             perKmName = NET_OWNERSHIP_COST_PER_KM,
-            summary = "Actual net cash expenditure to acquire, finance, maintain, and own the vehicle after resale proceeds.",
-            formula = "Purchase Cost + Loan Interest + Running Cost + Insurance + Road Tax/Other + Accessories − Resale Value"
+            summary = "Actual net cash expenditure to acquire, finance, maintain, and own the vehicle after resale proceeds and carpool income.",
+            formula = "Purchase Cost + Loan Interest + Running Cost + Insurance + Road Tax/Other + Accessories − Resale Value − Carpool Income"
         ),
         MetricDefinition(
             name = TCO,
@@ -95,6 +95,7 @@ data class VehicleCostSummary(
     val tollCost: Double,
     val depreciation: Double,
     val resaleValue: Double,
+    val carpoolIncome: Double = 0.0,
     val netOwnershipCost: Double,
     val tco: Double,
     val runningCostPerKm: Double?,
@@ -115,11 +116,14 @@ object VehicleCostCalculator {
         options: VehicleCostOptions = VehicleCostOptions(),
         range: DateRange = DateRange.ALL,
         today: LocalDate = LocalDate.now(),
-        maintenanceRecords: List<MaintenanceRecord> = emptyList()
+        maintenanceRecords: List<MaintenanceRecord> = emptyList(),
+        trips: List<Trip> = emptyList()
     ): VehicleCostSummary {
         val filteredFuel = fuelLogs.filter { inDateRange(it.date, range, today) }
         val filteredExpenses = expenseLogs.filter { inDateRange(it.date, range, today) }
         val filteredMaint = maintenanceRecords.filter { inDateRange(it.date, range, today) }
+        val filteredTrips = trips.filter { inDateRange(it.startDate, range, today) }
+        val carpoolIncome = filteredTrips.sumOf { it.carpoolIncome.coerceAtLeast(0.0) }
 
         val distanceKm = calculateDistanceKm(
             profile = profile,
@@ -191,12 +195,12 @@ object VehicleCostCalculator {
         val ownershipExtras = insuranceCost + roadTaxAndOtherCost + totalAccessories +
             otherOwnershipExpenses + uncountedParkingAndTolls
 
-        // Net Ownership Cost = Purchase Cost + Loan Interest + Running Cost + Ownership Extras - Resale Value
+        // Net Ownership Cost = Purchase Cost + Loan Interest + Running Cost + Ownership Extras - Resale Value - Carpool Income
         val netOwnershipCost = if (range == DateRange.ALL) {
-            purchaseCost + loanInterest + runningCost + ownershipExtras - resaleValue
+            purchaseCost + loanInterest + runningCost + ownershipExtras - resaleValue - carpoolIncome
         } else {
-            // For partial periods, net economic outlay mirrors TCO (since full purchase - resale is lifetime)
-            depreciation + loanInterest + runningCost + ownershipExtras
+            // For partial periods, net economic outlay mirrors TCO less carpool income
+            depreciation + loanInterest + runningCost + ownershipExtras - carpoolIncome
         }
 
         // TCO = Depreciation + Loan Interest + Running Cost + Ownership Extras (no purchase cost, no resale deduction)
@@ -218,6 +222,7 @@ object VehicleCostCalculator {
             tollCost = tollCost,
             depreciation = depreciation,
             resaleValue = resaleValue,
+            carpoolIncome = carpoolIncome,
             netOwnershipCost = netOwnershipCost,
             tco = tco,
             runningCostPerKm = dist?.let { runningCost / it },

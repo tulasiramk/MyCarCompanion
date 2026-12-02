@@ -172,4 +172,31 @@ class VehicleCostCalculatorTest {
         assertEquals(1_500, recent.distanceKm)
         assertEquals(3.0, recent.runningCostPerKm!!, 0.01)
     }
+
+    @Test
+    fun carpoolIncomeOffsetsNetOwnershipCostButNotRunningOrTco() {
+        val profile = CarProfile(
+            purchaseDate = "2025-01-01",
+            exShowroomPrice = 800_000.0,
+            estimatedResaleValue = 700_000.0,
+            initialOdometerKm = 0
+        )
+        val fuels = listOf(FuelLog(date = "2026-06-01", odometerKm = 10_000, liters = 200.0, totalCost = 20_000.0))
+        val trips = listOf(
+            com.carcoststats.app.data.Trip(id = 1L, name = "Highway", startDate = "2026-06-01", carpoolIncome = 5_000.0),
+            com.carcoststats.app.data.Trip(id = 2L, name = "Old", startDate = "2025-03-01", carpoolIncome = 3_000.0)
+        )
+
+        val all = VehicleCostCalculator.calculate(profile, fuels, emptyList(), today = today, trips = trips)
+        assertEquals(8_000.0, all.carpoolIncome, 0.01)
+        assertEquals(20_000.0, all.runningCost, 0.01)
+        assertEquals(120_000.0, all.tco, 0.01)
+        assertEquals(112_000.0, all.netOwnershipCost, 0.01)
+        assertEquals(11.2, all.netOwnershipCostPerKm!!, 0.001)
+
+        val thisYear = VehicleCostCalculator.calculate(
+            profile, fuels, emptyList(), range = DateRange.THIS_YEAR, today = today, trips = trips
+        )
+        assertEquals(5_000.0, thisYear.carpoolIncome, 0.01)
+    }
 }

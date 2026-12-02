@@ -77,7 +77,9 @@ fun DepreciationScreen(
             expenseLogs = state.expenseLogs,
             assumptions = a,
             options = localOptions,
-            range = DateRange.ALL
+            range = DateRange.ALL,
+            maintenanceRecords = state.maintenanceRecords,
+            trips = state.trips
         )
     }
     val estimate = remember(profile, a, kmDriven, summary, localOptions.includeRegistrationInDepreciation) {

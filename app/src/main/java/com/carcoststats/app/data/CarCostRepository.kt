@@ -60,10 +60,11 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
         val expenses = dbHelper.getExpenseLogsForVehicle(active.id)
         val reminders = dbHelper.getRemindersForVehicle(active.id)
         val maintRecords = safe(emptyList()) { dbHelper.getMaintenanceRecords(active.id) }
+        val trips = safe(emptyList()) { dbHelper.getTrips(active.id) }
         val savedDepreciation = safe(null) { dbHelper.getDepreciation(active.id) }
 
         val fuelWithEconomy = computeFuelEconomy(rawFuel)
-        val stats = computeStats(active, fuelWithEconomy, expenses, maintRecords, savedDepreciation)
+        val stats = computeStats(active, fuelWithEconomy, expenses, maintRecords, savedDepreciation, trips)
         val readings = rawFuel.map { it.date to it.odometerKm } +
             expenses.map { it.date to it.odometerKm } +
             maintRecords.map { it.date to it.odometerKm }
@@ -85,7 +86,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
             maintenanceIntervals = safe(emptyList()) { dbHelper.getMaintenanceIntervals(active.id) },
             maintenanceRecords = maintRecords,
             kmPerDay = averageKmPerDay(readings),
-            trips = safe(emptyList()) { dbHelper.getTrips(active.id) },
+            trips = trips,
             tripLinks = safe(emptyList()) { dbHelper.getTripLinks(active.id) },
             documents = safe(emptyList()) { dbHelper.getDocuments(active.id) + dbHelper.getDocuments(0L) },
             depreciation = savedDepreciation ?: DepreciationAssumptions(),
@@ -741,7 +742,8 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
         fuelLogs: List<FuelLogWithEconomy>,
         expenses: List<ExpenseLog>,
         maintenanceRecords: List<MaintenanceRecord> = emptyList(),
-        savedDepreciation: DepreciationAssumptions? = null
+        savedDepreciation: DepreciationAssumptions? = null,
+        trips: List<Trip> = emptyList()
     ): DashboardStats {
         val maxFuelOdo = fuelLogs.maxOfOrNull { it.log.odometerKm } ?: 0
         val maxExpOdo = expenses.maxOfOrNull { it.odometerKm } ?: 0
@@ -790,7 +792,8 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
             assumptions = assump,
             options = costOptions,
             range = DateRange.ALL,
-            maintenanceRecords = maintenanceRecords
+            maintenanceRecords = maintenanceRecords,
+            trips = trips
         )
         val depreciation = costSummary.depreciation
         val effectiveResale = costSummary.resaleValue

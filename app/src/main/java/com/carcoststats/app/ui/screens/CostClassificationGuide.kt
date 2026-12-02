@@ -62,7 +62,8 @@ private val GUIDE_ROWS = listOf(
     ClassificationRow("Parking", CellKind.OPTIONAL, CellKind.INCLUDED, CellKind.INCLUDED),
     ClassificationRow("Tolls", CellKind.OPTIONAL, CellKind.INCLUDED, CellKind.INCLUDED),
     ClassificationRow("Accessories", CellKind.EXCLUDED, CellKind.INCLUDED, CellKind.INCLUDED),
-    ClassificationRow("Resale Value", CellKind.EXCLUDED, CellKind.DEDUCT, CellKind.IN_DEPRECIATION)
+    ClassificationRow("Resale Value", CellKind.EXCLUDED, CellKind.DEDUCT, CellKind.IN_DEPRECIATION),
+    ClassificationRow("Carpool Income", CellKind.EXCLUDED, CellKind.DEDUCT, CellKind.EXCLUDED)
 )
 
 @Composable

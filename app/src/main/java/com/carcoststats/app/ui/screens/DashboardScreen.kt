@@ -171,7 +171,8 @@ fun DashboardScreen(
             assumptions = state.depreciation,
             options = costOptions,
             range = range,
-            maintenanceRecords = state.maintenanceRecords
+            maintenanceRecords = state.maintenanceRecords,
+            trips = state.trips
         )
     }
 
@@ -490,6 +491,7 @@ fun DashboardScreen(
                         if (periodSummary.roadTaxAndOtherCost > 0) KeyValue("Road Tax / Other", formatCurrency(periodSummary.roadTaxAndOtherCost, cur))
                         if (periodSummary.accessoriesCost > 0) KeyValue("Accessories", formatCurrency(periodSummary.accessoriesCost, cur))
                         if (periodSummary.otherOwnershipExpenses > 0) KeyValue("Fines / Other ownership", formatCurrency(periodSummary.otherOwnershipExpenses, cur))
+                        if (periodSummary.carpoolIncome > 0) KeyValue("Carpool income (offset)", "-${formatCurrency(periodSummary.carpoolIncome, cur)}")
                         HorizontalDivider()
                         KeyValue(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(periodSummary.netOwnershipCost, cur), bold = true)
                         KeyValue(VehicleCostStandard.TCO, formatCurrency(periodSummary.tco, cur), bold = true)

@@ -56,13 +56,16 @@ object PdfExporter {
             expenseLogs = state.expenseLogs,
             assumptions = state.depreciation,
             options = costOptions,
-            range = range
+            range = range,
+            maintenanceRecords = state.maintenanceRecords,
+            trips = state.trips
         )
         b.line("Summary (${range.label})", b.heading, 18f)
         b.kv("Period spend (fuel + expenses)", formatCurrency(periodTotal, cur))
         b.kv("Period fuel spend", formatCurrency(fuelTotal, cur))
         b.kv("Period service & other spend", formatCurrency(otherTotal, cur))
         b.kv(VehicleCostStandard.RUNNING_COST, formatCurrency(costSummary.runningCost, cur))
+        if (costSummary.carpoolIncome > 0) b.kv("Carpool income (offset)", "-${formatCurrency(costSummary.carpoolIncome, cur)}")
         b.kv(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(costSummary.netOwnershipCost, cur))
         b.kv(VehicleCostStandard.TCO, formatCurrency(costSummary.tco, cur))
         b.kv(VehicleCostStandard.RUNNING_COST_PER_KM, formatPerKm(costSummary.runningCostPerKm, cur))

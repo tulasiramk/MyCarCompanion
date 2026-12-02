@@ -234,16 +234,40 @@ CREATE TABLE reminders (
         assertEquals(8, count("SELECT CAST(annual_percent AS INTEGER) FROM depreciation_settings WHERE vehicle_id = 1"))
     }
 
-    @Test fun v7ThroughV9ColumnsCanBeAddedIdempotentlyWithoutDataLoss() {
-        runV6()
+    private fun addColumnIfMissing(table: String, column: String, definition: String) {
+        var exists = false
         conn.createStatement().use { st ->
+            st.executeQuery("PRAGMA table_info($table)").use { rs ->
+                while (rs.next()) {
+                    if (rs.getString("name") == column) exists = true
+                }
+            }
+            if (!exists) {
+                st.execute("ALTER TABLE $table ADD COLUMN $column $definition")
+            }
+        }
+    }
+
+    @Test fun v7ThroughV9ColumnsCanBeAddedIdempotentlyWithoutDataLoss() {
+        // Simulate an older v6 trip table before carpool columns existed
+        conn.createStatement().use { st ->
+            st.execute(
+                "CREATE TABLE trip (id INTEGER PRIMARY KEY AUTOINCREMENT, vehicle_id INTEGER NOT NULL, " +
+                    "name TEXT NOT NULL, start_date TEXT NOT NULL, end_date TEXT NOT NULL DEFAULT '', " +
+                    "start_odometer_km INTEGER NOT NULL DEFAULT 0, end_odometer_km INTEGER NOT NULL DEFAULT 0, " +
+                    "notes TEXT NOT NULL DEFAULT '')"
+            )
             st.execute("INSERT INTO trip (vehicle_id,name,start_date) VALUES (1,'Coastal','2026-03-01')")
-            // Simulate v7-v9 additive column migrations
-            st.execute("ALTER TABLE expense_logs ADD COLUMN insurance_claim REAL NOT NULL DEFAULT 0")
-            st.execute("ALTER TABLE car_profile ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0")
-            st.execute("ALTER TABLE car_profile ADD COLUMN fuel_type TEXT NOT NULL DEFAULT 'PETROL'")
-            st.execute("ALTER TABLE trip ADD COLUMN carpool_income REAL NOT NULL DEFAULT 0")
-            st.execute("ALTER TABLE trip ADD COLUMN carpool_riders INTEGER NOT NULL DEFAULT 0")
+        }
+        runV6()
+
+        // Run v7-v9 column migrations twice to verify idempotency
+        repeat(2) {
+            addColumnIfMissing("expense_logs", "insurance_claim", "REAL NOT NULL DEFAULT 0")
+            addColumnIfMissing("car_profile", "is_archived", "INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing("car_profile", "fuel_type", "TEXT NOT NULL DEFAULT 'PETROL'")
+            addColumnIfMissing("trip", "carpool_income", "REAL NOT NULL DEFAULT 0")
+            addColumnIfMissing("trip", "carpool_riders", "INTEGER NOT NULL DEFAULT 0")
         }
         assertEquals(1, count("SELECT COUNT(*) FROM car_profile WHERE fuel_type = 'PETROL' AND is_archived = 0"))
         assertEquals(1, count("SELECT COUNT(*) FROM expense_logs WHERE insurance_claim = 0"))
