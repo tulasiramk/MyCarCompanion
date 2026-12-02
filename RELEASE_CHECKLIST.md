@@ -1,7 +1,8 @@
-# v1.6.1 release checklist
+# v1.6.2 release checklist
 
 ## What has been verified (source review only; build/device verification pending)
-- Source-level changes for v1.6.1: universal add routing, FASTag wallet-transfer reporting filter, and regression tests. A full Gradle build has not been run in this environment.
+- v1.6.1 baseline retained: universal add routing, FASTag wallet-transfer reporting filter, and regression tests.
+- v1.6.2 UX changes: adaptive bottom navigation / navigation rail, receipt icon for Costs, and refreshed adaptive light/dark premium palette. A full Gradle build has not been run in this environment.
 - Existing test suite is retained. Run the complete `testDebugUnitTest` suite in Android Studio / GitHub Actions before release.
 - Database schema remains version 13; this update adds no database columns or tables.
 
@@ -22,8 +23,12 @@
 3. Verify the APK signature locally:
    `apksigner verify --print-certs app-release.apk` -> SHA-256 must match the fingerprint above.
 
-## On a phone (install OVER your current 1.6.0, do not uninstall)
+## On a phone (install OVER your current 1.6.1, do not uninstall)
 - [ ] App opens; vehicles, fuel, expenses, reminders all still there.
+- [ ] On phone width, five-item bottom navigation remains visible and all destinations open.
+- [ ] On tablet / wide layout (>=640dp), navigation rail appears and bottom navigation is hidden.
+- [ ] On wide layout, Add opens once from the rail and no duplicate FAB appears.
+- [ ] Switch System / Light / Dark appearance; verify readable contrast on Home, Fuel, Costs, Care, Garage and forms.
 - [ ] Settings/theme/date format preserved.
 - [ ] Make a backup (v3), then restore it with Merge and with Replace (Replace keeps a safety copy).
 - [ ] Restore an OLD v1.4.1 backup file: preview appears, restore succeeds.

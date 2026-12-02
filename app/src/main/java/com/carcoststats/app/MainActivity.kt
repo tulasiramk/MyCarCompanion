@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
@@ -47,11 +48,13 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -88,7 +91,7 @@ import com.carcoststats.app.ui.theme.VehicleSwitcher
 enum class AppTab(val label: String, val icon: ImageVector, val iconSelected: ImageVector) {
     DASHBOARD("Home", Icons.Outlined.Dashboard, Icons.Default.Dashboard),
     FUEL("Fuel", Icons.Outlined.LocalGasStation, Icons.Default.LocalGasStation),
-    EXPENSES("Costs", Icons.Outlined.Build, Icons.Default.Build),
+    EXPENSES("Costs", Icons.Outlined.ReceiptLong, Icons.Default.ReceiptLong),
     REMINDERS("Care", Icons.Outlined.Notifications, Icons.Default.Notifications),
     VEHICLE("Garage", Icons.Outlined.DirectionsCar, Icons.Default.DirectionsCar)
 }
@@ -333,6 +336,8 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                 } else {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val expandedNavigation = maxWidth >= 640.dp
                     Scaffold(
                         topBar = {
                             TopAppBar(
@@ -386,11 +391,12 @@ class MainActivity : FragmentActivity() {
                         },
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         floatingActionButton = {
-                          if (!showSettings) {
-                            FloatingActionButton(onClick = { speedDialOpen = true }) {
-                                Icon(Icons.Default.Add, contentDescription = "Add entry")
+                            if (!showSettings && !expandedNavigation) {
+                                FloatingActionButton(onClick = { speedDialOpen = true }) {
+                                    Icon(Icons.Default.Add, contentDescription = "Add entry")
+                                }
                             }
-                            if (speedDialOpen) {
+                            if (!showSettings && speedDialOpen) {
                                 UniversalAddSheet(
                                     onDismiss = { speedDialOpen = false },
                                     onFuel = { currentTab = AppTab.FUEL; autoOpenFuel = true },
@@ -401,26 +407,61 @@ class MainActivity : FragmentActivity() {
                                     onDocument = { currentTab = AppTab.VEHICLE; garageSection = 1; autoOpenDocument = true }
                                 )
                             }
-                          }
                         },
                         bottomBar = {
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                tonalElevation = 0.dp
-                            ) {
-                                AppTab.entries.forEach { tab ->
-                                    NavigationBarItem(
-                                        selected = currentTab == tab,
-                                        onClick = { currentTab = tab; showSettings = false; speedDialOpen = false },
-                                        icon = { Icon(if (currentTab == tab) tab.iconSelected else tab.icon, contentDescription = tab.label) },
-                                        label = { Text(tab.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp)) }
-                                    )
+                            if (!expandedNavigation) {
+                                NavigationBar(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    tonalElevation = 0.dp,
+                                    windowInsets = NavigationBarDefaults.windowInsets
+                                ) {
+                                    AppTab.entries.forEach { tab ->
+                                        NavigationBarItem(
+                                            selected = currentTab == tab,
+                                            onClick = { currentTab = tab; showSettings = false; speedDialOpen = false },
+                                            icon = { Icon(if (currentTab == tab) tab.iconSelected else tab.icon, contentDescription = tab.label) },
+                                            label = { Text(tab.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp)) }
+                                        )
+                                    }
                                 }
                             }
                         }
                     ) { innerPadding ->
-                        // Centre and cap the content width so tablets / landscape stay readable.
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        // Compact bottom navigation on phones; a labelled rail on wider layouts.
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            if (expandedNavigation && !showSettings) {
+                                NavigationRail(
+                                    modifier = Modifier.padding(
+                                        top = innerPadding.calculateTopPadding(),
+                                        bottom = innerPadding.calculateBottomPadding()
+                                    ),
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    header = {
+                                        Spacer(Modifier.height(12.dp))
+                                        FloatingActionButton(
+                                            onClick = { speedDialOpen = true },
+                                            modifier = Modifier.padding(bottom = 12.dp),
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ) { Icon(Icons.Default.Add, contentDescription = "Add entry") }
+                                    }
+                                ) {
+                                    AppTab.entries.forEach { tab ->
+                                        NavigationRailItem(
+                                            selected = currentTab == tab,
+                                            onClick = { currentTab = tab; speedDialOpen = false },
+                                            icon = { Icon(if (currentTab == tab) tab.iconSelected else tab.icon, contentDescription = tab.label) },
+                                            label = { Text(tab.label) },
+                                            alwaysShowLabel = true
+                                        )
+                                    }
+                                }
+                            }
+                            Box(
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                contentAlignment = Alignment.TopCenter
+                            ) {
                         Box(modifier = Modifier.fillMaxHeight().widthIn(max = MaxContentWidth)) {
                         if (showSettings) {
                             SettingsScreen(
@@ -645,6 +686,8 @@ class MainActivity : FragmentActivity() {
                                 }
                             }
                         }
+                        }
+                            }
                         }
                         }
                     }

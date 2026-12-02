@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.2 (versionCode 14)
+
+Same application ID (`com.carcoststats.app`); database schema remains version 13. UX-focused update over v1.6.1; no database migration.
+
+- **Adaptive navigation**: phones retain a five-destination bottom bar; layouts at 640dp and wider use a labelled navigation rail. The Add action moves into the rail on expanded layouts to avoid duplicate floating buttons.
+- **Clearer Costs navigation**: the Costs destination now uses a receipt icon instead of the generic tools/build icon.
+- **Adaptive premium palette**: refined navy/slate light surfaces with teal secondary and restrained gold accent; dark surfaces use deep navy with warm gold primary and teal secondary. Existing System / Light / Dark theme preference remains supported.
+- **Data and feature preservation**: all existing specialist screens, entry forms, repositories, calculations, backup formats and database tables are retained.
+
 ## 1.6.1 (versionCode 13)
 
 Same application ID (`com.carcoststats.app`); versionCode 13 / versionName 1.6.1. No database schema change (schema remains version 13). This is designed as a compatibility-preserving update over v1.6.0, subject to signing-key verification.

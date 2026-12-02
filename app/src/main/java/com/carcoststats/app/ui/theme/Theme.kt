@@ -23,13 +23,13 @@ import com.carcoststats.app.data.AppTextSize
 import com.carcoststats.app.data.ExpenseCategory
 
 // ---- Brand colours (names kept so existing screens keep compiling) ----
-val SlatePrimary = Color(0xFF1E4FA3)
+val SlatePrimary = Color(0xFF263B59)
 val SlateOnPrimary = Color(0xFFFFFFFF)
-val TealSecondary = Color(0xFF0D9488)
-val AmberAccent = Color(0xFFF59E0B)
+val TealSecondary = Color(0xFF167C78)
+val AmberAccent = Color(0xFFD6A64B)
 val CoralRepair = Color(0xFFEF4444)
 val IndigoSpares = Color(0xFF6366F1)
-val SurfaceLight = Color(0xFFF6F8FB)
+val SurfaceLight = Color(0xFFF4F5F7)
 val CardLight = Color(0xFFFFFFFF)
 
 /** Single source of truth for expense-category colours (soft, evenly spaced palette). */
@@ -67,12 +67,12 @@ object CategoryColors {
 private val LightColors = lightColorScheme(
     primary = SlatePrimary,
     onPrimary = SlateOnPrimary,
-    primaryContainer = Color(0xFFE3ECFA),
-    onPrimaryContainer = Color(0xFF0F2B57),
+    primaryContainer = Color(0xFFE6EAF0),
+    onPrimaryContainer = Color(0xFF1C2D45),
     secondary = TealSecondary,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFD9F5F1),
-    onSecondaryContainer = Color(0xFF064E49),
+    secondaryContainer = Color(0xFFDCEFEB),
+    onSecondaryContainer = Color(0xFF104B48),
     tertiary = AmberAccent,
     background = SurfaceLight,
     onBackground = Color(0xFF0F172A),
@@ -90,17 +90,17 @@ private val LightColors = lightColorScheme(
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF8DB4F5),
-    onPrimary = Color(0xFF0B2250),
-    primaryContainer = Color(0xFF1B3A6B),
-    onPrimaryContainer = Color(0xFFDCE8FB),
-    secondary = Color(0xFF5EEAD4),
+    primary = Color(0xFFE2BD72),
+    onPrimary = Color(0xFF30230B),
+    primaryContainer = Color(0xFF4B3B20),
+    onPrimaryContainer = Color(0xFFF5E6C6),
+    secondary = Color(0xFF75C8BB),
     onSecondary = Color(0xFF064E49),
-    tertiary = Color(0xFFFBBF24),
-    background = Color(0xFF0B1220),
+    tertiary = Color(0xFFE2BD72),
+    background = Color(0xFF0D1420),
     onBackground = Color(0xFFF1F5F9),
-    surface = Color(0xFF131C2E),
-    surfaceContainerLowest = Color(0xFF0B1220),
+    surface = Color(0xFF151F2D),
+    surfaceContainerLowest = Color(0xFF0D1420),
     surfaceContainerLow = Color(0xFF131C2E),
     surfaceContainer = Color(0xFF172236),
     surfaceContainerHigh = Color(0xFF1F2C44),

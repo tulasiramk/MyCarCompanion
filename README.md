@@ -1,4 +1,9 @@
-# My Car Companion — Android & Android Auto App
+# My Car Companion
+
+**Current source version: 1.6.2 (versionCode 14), database schema 13.**
+
+UX update: adaptive phone bottom navigation and tablet navigation rail, refined navy/teal/gold light and dark palettes, with existing features and storage retained. See `CHANGELOG.md` and `RELEASE_CHECKLIST.md` before building or installing.
+
 
 An offline-first Android app (Kotlin + Jetpack Compose) that tracks what your car really costs, with **Android Auto** support and automatic backup to a file you choose (for example on Google Drive).
 
