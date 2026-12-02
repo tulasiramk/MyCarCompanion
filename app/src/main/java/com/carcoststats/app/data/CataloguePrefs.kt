@@ -16,6 +16,7 @@ data class CustomCatalogueItem(
         id = id,
         name = name,
         mainCategory = mainCategory,
+        subcategoryCode = CostCatalogue.subcategoriesFor(mainCategory).firstOrNull { it.label == subcategory }?.code.orEmpty(),
         subcategory = subcategory.ifBlank { name },
         accountingClass = accountingClass,
         legacyCategory = legacyCategory
