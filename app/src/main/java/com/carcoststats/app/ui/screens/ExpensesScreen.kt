@@ -52,8 +52,8 @@ import java.time.LocalDate
 fun ExpensesScreen(
     state: CarCostDataState,
     dateFormat: DateFormatOption,
-    onAddExpense: (date: String, odometerKm: Int, category: ExpenseCategory, title: String, cost: Double, vendor: String, notes: String, receiptUri: String, insuranceClaim: Double, catalogueItemId: String, catalogueMainCategory: String, catalogueSubcategory: String, accountingClass: String, transactionPurpose: String) -> Unit,
-    onUpdateExpense: (ExpenseLog) -> Unit,
+    onAddExpense: (date: String, odometerKm: Int, category: ExpenseCategory, title: String, cost: Double, vendor: String, notes: String, receiptUri: String, insuranceClaim: Double, catalogueItemId: String, catalogueMainCategory: String, catalogueSubcategory: String, accountingClass: String, transactionPurpose: String, insuranceEndDate: String) -> Unit,
+    onUpdateExpense: (ExpenseLog, String) -> Unit,
     onDeleteExpense: (Long) -> Unit,
     autoOpenAdd: Boolean = false,
     onAutoOpenHandled: () -> Unit = {},
@@ -247,6 +247,7 @@ fun ExpensesScreen(
             initialCategory = selectedCatalogue?.legacyCategory ?: ExpenseCategory.SERVICE,
             recentTitles = recentTitles,
             recentVendors = recentVendors,
+            defaultInsuranceEndDate = state.carProfile.insuranceNextDueDate,
             onPickFromCatalogue = {
                 pickerForEdit = false
                 showAddDialog = false
@@ -256,8 +257,8 @@ fun ExpensesScreen(
                 showAddDialog = false
                 selectedCatalogue = null
             },
-            onSave = { date, odo, cat, title, cost, vendor, notes, receipt, claim, catId, mainCat, subCat, accClass, purpose ->
-                onAddExpense(date, odo, cat, title, cost, vendor, notes, receipt, claim, catId, mainCat, subCat, accClass, purpose)
+            onSave = { date, odo, cat, title, cost, vendor, notes, receipt, claim, catId, mainCat, subCat, accClass, purpose, insEndDate ->
+                onAddExpense(date, odo, cat, title, cost, vendor, notes, receipt, claim, catId, mainCat, subCat, accClass, purpose, insEndDate)
                 showAddDialog = false
                 selectedCatalogue = null
             }
@@ -275,6 +276,7 @@ fun ExpensesScreen(
                 initialCategory = editCatalogue?.legacyCategory ?: expToEdit.category,
                 recentTitles = recentTitles,
                 recentVendors = recentVendors,
+                defaultInsuranceEndDate = state.carProfile.insuranceNextDueDate,
                 onPickFromCatalogue = {
                     pickerForEdit = true
                     showCataloguePicker = true
@@ -283,7 +285,7 @@ fun ExpensesScreen(
                     editingExpense = null
                     editCatalogue = null
                 },
-                onSave = { date, odo, cat, title, cost, vendor, notes, receipt, claim, catId, mainCat, subCat, accClass, purpose ->
+                onSave = { date, odo, cat, title, cost, vendor, notes, receipt, claim, catId, mainCat, subCat, accClass, purpose, insEndDate ->
                     onUpdateExpense(
                         expToEdit.copy(
                             date = date,
@@ -300,7 +302,8 @@ fun ExpensesScreen(
                             catalogueSubcategory = subCat,
                             accountingClass = accClass,
                             transactionPurpose = purpose
-                        )
+                        ),
+                        insEndDate
                     )
                     editingExpense = null
                     editCatalogue = null
@@ -365,22 +368,6 @@ private fun ExpenseLogCard(
                         )
                     }
                     Text(log.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    if (log.catalogueMainCategory.isNotBlank() || log.accountingClass.isNotBlank()) {
-                        val resolvedAcc = VehicleCostCalculator.classifyExpense(log)
-                        Text(
-                            buildString {
-                                if (log.catalogueMainCategory.isNotBlank()) append(log.catalogueMainCategory)
-                                if (log.catalogueSubcategory.isNotBlank() && log.catalogueSubcategory != log.title) {
-                                    if (isNotEmpty()) append(" • ")
-                                    append(log.catalogueSubcategory)
-                                }
-                                if (isNotEmpty()) append(" • ")
-                                append(resolvedAcc.label)
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = classificationColor(resolvedAcc)
-                        )
-                    }
                     benchmark?.let { b ->
                         val pct = kotlin.math.abs(b.percentDiff).toInt()
                         Text(
@@ -483,9 +470,10 @@ private fun AddEditExpenseDialog(
     initialCategory: ExpenseCategory,
     recentTitles: Map<ExpenseCategory, List<String>>,
     recentVendors: List<String>,
+    defaultInsuranceEndDate: String = "",
     onPickFromCatalogue: (() -> Unit)?,
     onDismiss: () -> Unit,
-    onSave: (String, Int, ExpenseCategory, String, Double, String, String, String, Double, String, String, String, String, String) -> Unit
+    onSave: (String, Int, ExpenseCategory, String, Double, String, String, String, Double, String, String, String, String, String, String) -> Unit
 ) {
     var category by remember(existing, catalogueSelection) {
         mutableStateOf(catalogueSelection?.legacyCategory ?: existing?.category ?: initialCategory)
@@ -496,6 +484,18 @@ private fun AddEditExpenseDialog(
     val catAcc = catalogueSelection?.accountingClass?.name ?: existing?.accountingClass.orEmpty()
     val catPurpose = catalogueSelection?.purpose?.name ?: existing?.transactionPurpose.orEmpty()
     var date by remember { mutableStateOf(existing?.date ?: LocalDate.now().toString()) }
+    var endDateManuallyEdited by remember(existing, catalogueSelection) {
+        mutableStateOf(existing != null && existing.category == ExpenseCategory.INSURANCE && defaultInsuranceEndDate.isNotBlank())
+    }
+    var insuranceEndDate by remember(existing, catalogueSelection) {
+        mutableStateOf(
+            if (existing != null && existing.category == ExpenseCategory.INSURANCE && defaultInsuranceEndDate.isNotBlank()) {
+                defaultInsuranceEndDate
+            } else {
+                runCatching { LocalDate.parse(existing?.date ?: LocalDate.now().toString()).plusYears(1).toString() }.getOrDefault("")
+            }
+        )
+    }
     // New entries start from the last known odometer so only a small change is needed
     var odoText by remember {
         mutableStateOf(existing?.odometerKm?.let { if (it > 0) it.toString() else "" } ?: if (lastOdometer > 0) lastOdometer.toString() else "")
@@ -590,8 +590,14 @@ private fun AddEditExpenseDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DatePickerField(
                         value = date,
-                        onValueChange = { date = it },
-                        label = "Date",
+                        onValueChange = { newDate ->
+                            date = newDate
+                            if (category == ExpenseCategory.INSURANCE && !endDateManuallyEdited) {
+                                runCatching { LocalDate.parse(newDate).plusYears(1).toString() }
+                                    .onSuccess { insuranceEndDate = it }
+                            }
+                        },
+                        label = if (category == ExpenseCategory.INSURANCE) "Start date" else "Date",
                         dateFormat = dateFormat,
                         modifier = Modifier.weight(1f)
                     )
@@ -602,6 +608,18 @@ private fun AddEditExpenseDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
+                    )
+                }
+                if (category == ExpenseCategory.INSURANCE) {
+                    DatePickerField(
+                        value = insuranceEndDate,
+                        onValueChange = {
+                            insuranceEndDate = it
+                            endDateManuallyEdited = true
+                        },
+                        label = "Insurance end / due date",
+                        dateFormat = dateFormat,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
                 OutlinedTextField(
@@ -672,14 +690,19 @@ private fun AddEditExpenseDialog(
                     onClick = {
                         val odo = odoText.trim().toIntOrNull() ?: 0
                         val effectiveTitle = title.trim().ifBlank { category.label }
+                        val trimmedInsEnd = if (category == ExpenseCategory.INSURANCE) insuranceEndDate.trim() else ""
                         if (!isValidIsoDate(date.trim())) {
                             errorMsg = "Pick a valid date."
+                        } else if (category == ExpenseCategory.INSURANCE && !isValidIsoDate(trimmedInsEnd)) {
+                            errorMsg = "Pick a valid insurance end date."
+                        } else if (category == ExpenseCategory.INSURANCE && LocalDate.parse(trimmedInsEnd).isBefore(LocalDate.parse(date.trim()))) {
+                            errorMsg = "Insurance end date must be on or after the start date."
                         } else if (bill == null || bill <= 0) {
                             errorMsg = "Enter the amount."
                         } else if (claim < 0 || claim > bill) {
                             errorMsg = "The insurance claim cannot be more than the bill."
                         } else {
-                            onSave(date.trim(), odo, category, effectiveTitle, bill - claim, vendor.trim(), notes.trim(), receiptUri.trim(), claim, catItemId, catMain, catSub, catAcc, catPurpose)
+                            onSave(date.trim(), odo, category, effectiveTitle, bill - claim, vendor.trim(), notes.trim(), receiptUri.trim(), claim, catItemId, catMain, catSub, catAcc, catPurpose, trimmedInsEnd)
                         }
                     },
                     modifier = Modifier.weight(1f)

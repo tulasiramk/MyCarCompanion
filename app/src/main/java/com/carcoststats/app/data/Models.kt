@@ -123,6 +123,17 @@ data class CarProfile(
     val insuranceTermLabel: String
         get() = "$insuranceTermValue ${insuranceTermUnit.label.lowercase()}"
 
+    fun withInsuranceExpense(log: ExpenseLog, insuranceEndDate: String): CarProfile {
+        val endDate = insuranceEndDate.trim()
+        if (log.category != ExpenseCategory.INSURANCE || endDate.isBlank()) return this
+        return copy(
+            insuranceLastDate = log.date.trim().ifBlank { insuranceLastDate },
+            insuranceNextDueDate = endDate,
+            insurancePremium = log.billAmount.takeIf { it > 0.0 } ?: insurancePremium,
+            insuranceProvider = log.vendor.trim().ifBlank { insuranceProvider }
+        )
+    }
+
     val effectiveMonthlyEmi: Double
         get() {
             if (monthlyEmi > 0) return monthlyEmi

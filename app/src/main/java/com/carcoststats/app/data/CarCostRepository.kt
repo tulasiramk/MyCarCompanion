@@ -157,7 +157,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
     }
 
     /** Adds an expense; when [tripId] is set it is linked to that trip in the same transaction. */
-    suspend fun addExpenseLog(log: ExpenseLog, tripId: Long = 0L) {
+    suspend fun addExpenseLog(log: ExpenseLog, tripId: Long = 0L, insuranceEndDate: String = "") {
         withContext(Dispatchers.IO) {
             val row = log.copy(vehicleId = currentVehicleId)
             if (tripId > 0L) {
@@ -168,14 +168,27 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
             } else {
                 dbHelper.insertExpenseLog(row)
             }
-            Unit
+            syncInsuranceProfileIfNeeded(row, insuranceEndDate)
         }
         refresh(currentVehicleId)
     }
 
-    suspend fun updateExpenseLog(log: ExpenseLog) {
-        withContext(Dispatchers.IO) { dbHelper.updateExpenseLog(log.copy(vehicleId = currentVehicleId)) }
+    suspend fun updateExpenseLog(log: ExpenseLog, insuranceEndDate: String = "") {
+        withContext(Dispatchers.IO) {
+            val row = log.copy(vehicleId = currentVehicleId)
+            dbHelper.updateExpenseLog(row)
+            syncInsuranceProfileIfNeeded(row, insuranceEndDate)
+        }
         refresh(currentVehicleId)
+    }
+
+    private fun syncInsuranceProfileIfNeeded(log: ExpenseLog, insuranceEndDate: String) {
+        if (log.category != ExpenseCategory.INSURANCE || insuranceEndDate.isBlank()) return
+        val activeProfile = dbHelper.getAllVehicles().firstOrNull { it.id == currentVehicleId } ?: return
+        val updated = activeProfile.withInsuranceExpense(log, insuranceEndDate)
+        if (updated != activeProfile) {
+            dbHelper.saveCarProfile(updated)
+        }
     }
 
     suspend fun deleteExpenseLog(id: Long) {

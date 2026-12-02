@@ -562,7 +562,8 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         catalogueMainCategory: String = "",
         catalogueSubcategory: String = "",
         accountingClass: String = "",
-        transactionPurpose: String = ""
+        transactionPurpose: String = "",
+        insuranceEndDate: String = ""
     ) {
         viewModelScope.launch {
             repository.addExpenseLog(
@@ -582,15 +583,16 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     accountingClass = accountingClass,
                     transactionPurpose = transactionPurpose
                 ),
-                activeAutoTripId()
+                activeAutoTripId(),
+                insuranceEndDate = insuranceEndDate
             )
             afterChange()
         }
     }
 
-    fun updateExpenseLog(log: ExpenseLog) {
+    fun updateExpenseLog(log: ExpenseLog, insuranceEndDate: String = "") {
         viewModelScope.launch {
-            repository.updateExpenseLog(log)
+            repository.updateExpenseLog(log, insuranceEndDate = insuranceEndDate)
             afterChange()
         }
     }

@@ -171,4 +171,43 @@ class ComprehensiveCostsSuiteTest {
         assertEquals(ExpenseMigration.UNMAPPED_LABEL, migratedExpenses[1].catalogueMainCategory)
         assertEquals(500.0, migratedExpenses[1].cost, 0.0)
     }
+
+    @Test
+    fun insuranceExpenseSyncsGarageProfileDatesAndPremium() {
+        val profile = CarProfile(
+            id = 1L,
+            name = "My Seltos",
+            insuranceProvider = "Old Insurer",
+            insuranceLastDate = "2025-05-01",
+            insuranceNextDueDate = "2026-05-01",
+            insurancePremium = 18000.0
+        )
+        val insExpense = ExpenseLog(
+            date = "2026-05-02",
+            odometerKm = 12000,
+            category = ExpenseCategory.INSURANCE,
+            title = "Comprehensive insurance",
+            cost = 21500.0,
+            vendor = "HDFC ERGO",
+            catalogueItemId = "comprehensive_insurance",
+            catalogueMainCategory = CatalogueMainCategory.DOCUMENTS_INSURANCE.label,
+            catalogueSubcategory = "Insurance & Protection"
+        )
+        val updated = profile.withInsuranceExpense(insExpense, "2027-05-01")
+        assertEquals("2026-05-02", updated.insuranceLastDate)
+        assertEquals("2027-05-01", updated.insuranceNextDueDate)
+        assertEquals(21500.0, updated.insurancePremium, 0.0)
+        assertEquals("HDFC ERGO", updated.insuranceProvider)
+
+        // Non-insurance expense must leave Garage insurance dates untouched
+        val serviceExpense = ExpenseLog(
+            date = "2026-06-01",
+            odometerKm = 12500,
+            category = ExpenseCategory.SERVICE,
+            title = "Periodic service",
+            cost = 4500.0
+        )
+        assertEquals(updated, updated.withInsuranceExpense(serviceExpense, "2028-01-01"))
+        assertEquals(updated, updated.withInsuranceExpense(insExpense, ""))
+    }
 }
