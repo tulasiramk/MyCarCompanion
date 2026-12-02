@@ -96,6 +96,8 @@ data class VehicleCostSummary(
     val depreciation: Double,
     val resaleValue: Double,
     val carpoolIncome: Double = 0.0,
+    val recoveryIncome: Double = 0.0,
+    val excludedCost: Double = 0.0,
     val netOwnershipCost: Double,
     val tco: Double,
     val runningCostPerKm: Double?,
@@ -138,30 +140,31 @@ object VehicleCostCalculator {
         )
 
         val fuelCost = filteredFuel.sumOf { it.totalCost }
-        val serviceCost = filteredExpenses.filter { it.category == ExpenseCategory.SERVICE }.sumOf { it.cost }
-        val maintenanceCost = filteredExpenses.filter { it.category == ExpenseCategory.MAINTENANCE }.sumOf { it.cost }
-        val sparesCost = filteredExpenses.filter { it.category == ExpenseCategory.SPARES }.sumOf { it.cost }
-        val repairCost = filteredExpenses.filter { it.category == ExpenseCategory.REPAIR }.sumOf { it.cost }
+        val classified = filteredExpenses.map { it to classifyExpense(it, options) }
+        val runningEntries = classified.filter { it.second == AccountingClassification.RUNNING_COST }.map { it.first }
+        val ownershipEntries = classified.filter { it.second == AccountingClassification.OWNERSHIP_COST }.map { it.first }
+        val incomeEntries = classified.filter { it.second == AccountingClassification.INCOME_RECOVERY }.map { it.first }
+        val excludedEntries = classified.filter { it.second == AccountingClassification.EXCLUDED_NON_VEHICLE }.map { it.first }
+
         val parkingCost = filteredExpenses.filter { it.category == ExpenseCategory.PARKING }.sumOf { it.cost }
         val tollCost = filteredExpenses.filter { it.category == ExpenseCategory.TOLL }.sumOf { it.cost }
-        val insuranceCost = filteredExpenses.filter { it.category == ExpenseCategory.INSURANCE }.sumOf { it.cost }
-        val accessoriesExpenseCost = filteredExpenses.filter { it.category == ExpenseCategory.ACCESSORIES }.sumOf { it.cost }
-        val roadTaxAndOtherCost = filteredExpenses.filter { it.category == ExpenseCategory.OTHER }.sumOf { it.cost }
-        val otherOwnershipExpenses = filteredExpenses
+
+        val runningCost = fuelCost + runningEntries.sumOf { it.cost.coerceAtLeast(0.0) }
+        val insuranceCost = ownershipEntries.filter { it.category == ExpenseCategory.INSURANCE }.sumOf { it.cost }
+        val accessoriesExpenseCost = ownershipEntries.filter { it.category == ExpenseCategory.ACCESSORIES }.sumOf { it.cost }
+        val roadTaxAndOtherCost = ownershipEntries.filter { it.category == ExpenseCategory.OTHER }.sumOf { it.cost }
+        val otherOwnershipExpenses = ownershipEntries
             .filter {
-                it.category == ExpenseCategory.FINES ||
-                    it.category == ExpenseCategory.FOOD ||
-                    it.category == ExpenseCategory.ACCOMMODATION
+                it.category != ExpenseCategory.INSURANCE &&
+                    it.category != ExpenseCategory.ACCESSORIES &&
+                    it.category != ExpenseCategory.OTHER
             }
             .sumOf { it.cost }
+        val uncountedParkingAndTolls = 0.0
 
-        val runningCost = fuelCost + serviceCost + maintenanceCost + sparesCost + repairCost +
-            (if (options.includeParkingInRunning) parkingCost else 0.0) +
-            (if (options.includeTollsInRunning) tollCost else 0.0)
-
-        val uncountedParkingAndTolls =
-            (if (options.includeParkingInRunning) 0.0 else parkingCost) +
-                (if (options.includeTollsInRunning) 0.0 else tollCost)
+        val loggedRecoveries = incomeEntries.sumOf { it.cost.coerceAtLeast(0.0) }
+        val recoveryIncome = carpoolIncome + loggedRecoveries
+        val excludedCost = excludedEntries.sumOf { it.cost.coerceAtLeast(0.0) }
 
         // Purchase cost: full acquisition price (loan principal is never added separately)
         val purchaseCost = profile.totalPurchaseCost
@@ -195,12 +198,12 @@ object VehicleCostCalculator {
         val ownershipExtras = insuranceCost + roadTaxAndOtherCost + totalAccessories +
             otherOwnershipExpenses + uncountedParkingAndTolls
 
-        // Net Ownership Cost = Purchase Cost + Loan Interest + Running Cost + Ownership Extras - Resale Value - Carpool Income
+        // Net Ownership Cost = Purchase/Depreciation + Loan Interest + Running Cost + Ownership Extras - Resale Value - Recoveries
         val netOwnershipCost = if (range == DateRange.ALL) {
-            purchaseCost + loanInterest + runningCost + ownershipExtras - resaleValue - carpoolIncome
+            purchaseCost + loanInterest + runningCost + ownershipExtras - resaleValue - recoveryIncome
         } else {
-            // For partial periods, net economic outlay mirrors TCO less carpool income
-            depreciation + loanInterest + runningCost + ownershipExtras - carpoolIncome
+            // For partial periods, net economic outlay mirrors TCO less eligible income/recoveries
+            depreciation + loanInterest + runningCost + ownershipExtras - recoveryIncome
         }
 
         // TCO = Depreciation + Loan Interest + Running Cost + Ownership Extras (no purchase cost, no resale deduction)
@@ -223,12 +226,53 @@ object VehicleCostCalculator {
             depreciation = depreciation,
             resaleValue = resaleValue,
             carpoolIncome = carpoolIncome,
+            recoveryIncome = recoveryIncome,
+            excludedCost = excludedCost,
             netOwnershipCost = netOwnershipCost,
             tco = tco,
             runningCostPerKm = dist?.let { runningCost / it },
             netOwnershipCostPerKm = dist?.let { netOwnershipCost / it },
             tcoPerKm = dist?.let { tco / it }
         )
+    }
+
+    /**
+     * Single central expense classifier used across all screens, summaries, and reports.
+     * Uses explicit catalogue classification when present, falling back deterministically
+     * to legacy [ExpenseCategory] rules for older records.
+     */
+    fun classifyExpense(
+        log: ExpenseLog,
+        options: VehicleCostOptions = VehicleCostOptions()
+    ): AccountingClassification {
+        val explicit = runCatching {
+            if (log.accountingClass.isNotBlank()) AccountingClassification.valueOf(log.accountingClass) else null
+        }.getOrNull()
+        if (explicit != null) {
+            if (explicit == AccountingClassification.RUNNING_COST) {
+                if (log.category == ExpenseCategory.PARKING && !options.includeParkingInRunning) {
+                    return AccountingClassification.OWNERSHIP_COST
+                }
+                if (log.category == ExpenseCategory.TOLL && !options.includeTollsInRunning) {
+                    return AccountingClassification.OWNERSHIP_COST
+                }
+            }
+            return explicit
+        }
+        return when (log.category) {
+            ExpenseCategory.SERVICE,
+            ExpenseCategory.MAINTENANCE,
+            ExpenseCategory.SPARES,
+            ExpenseCategory.REPAIR,
+            ExpenseCategory.FINES -> AccountingClassification.RUNNING_COST
+            ExpenseCategory.PARKING -> if (options.includeParkingInRunning) AccountingClassification.RUNNING_COST else AccountingClassification.OWNERSHIP_COST
+            ExpenseCategory.TOLL -> if (options.includeTollsInRunning) AccountingClassification.RUNNING_COST else AccountingClassification.OWNERSHIP_COST
+            ExpenseCategory.INSURANCE,
+            ExpenseCategory.ACCESSORIES,
+            ExpenseCategory.OTHER -> AccountingClassification.OWNERSHIP_COST
+            ExpenseCategory.FOOD,
+            ExpenseCategory.ACCOMMODATION -> AccountingClassification.EXCLUDED_NON_VEHICLE
+        }
     }
 
     private fun calculateDistanceKm(

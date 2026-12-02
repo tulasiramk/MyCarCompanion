@@ -557,7 +557,12 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         vendor: String,
         notes: String,
         receiptUri: String = "",
-        insuranceClaim: Double = 0.0
+        insuranceClaim: Double = 0.0,
+        catalogueItemId: String = "",
+        catalogueMainCategory: String = "",
+        catalogueSubcategory: String = "",
+        accountingClass: String = "",
+        transactionPurpose: String = ""
     ) {
         viewModelScope.launch {
             repository.addExpenseLog(
@@ -570,7 +575,12 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     vendor = vendor,
                     notes = notes,
                     receiptUri = receiptUri,
-                    insuranceClaim = insuranceClaim
+                    insuranceClaim = insuranceClaim,
+                    catalogueItemId = catalogueItemId,
+                    catalogueMainCategory = catalogueMainCategory,
+                    catalogueSubcategory = catalogueSubcategory,
+                    accountingClass = accountingClass,
+                    transactionPurpose = transactionPurpose
                 ),
                 activeAutoTripId()
             )

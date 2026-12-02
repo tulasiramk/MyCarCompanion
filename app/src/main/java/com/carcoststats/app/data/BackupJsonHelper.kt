@@ -237,6 +237,11 @@ object BackupJsonHelper {
                 put("notes", e.notes)
                 put("receiptUri", e.receiptUri)
                 put("insuranceClaim", e.insuranceClaim)
+                if (e.catalogueItemId.isNotBlank()) put("catalogueItemId", e.catalogueItemId)
+                if (e.catalogueMainCategory.isNotBlank()) put("catalogueMainCategory", e.catalogueMainCategory)
+                if (e.catalogueSubcategory.isNotBlank()) put("catalogueSubcategory", e.catalogueSubcategory)
+                if (e.accountingClass.isNotBlank()) put("accountingClass", e.accountingClass)
+                if (e.transactionPurpose.isNotBlank()) put("transactionPurpose", e.transactionPurpose)
             })
         }
 
@@ -452,7 +457,12 @@ object BackupJsonHelper {
                     vendor = e.optString("vendor", ""),
                     notes = e.optString("notes", ""),
                     receiptUri = e.optString("receiptUri", ""),
-                    insuranceClaim = e.optDouble("insuranceClaim", 0.0).let { if (it.isNaN()) 0.0 else it }
+                    insuranceClaim = e.optDouble("insuranceClaim", 0.0).let { if (it.isNaN()) 0.0 else it },
+                    catalogueItemId = e.optString("catalogueItemId", ""),
+                    catalogueMainCategory = e.optString("catalogueMainCategory", ""),
+                    catalogueSubcategory = e.optString("catalogueSubcategory", ""),
+                    accountingClass = e.optString("accountingClass", ""),
+                    transactionPurpose = e.optString("transactionPurpose", "")
                 )
             )
         }

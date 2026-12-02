@@ -268,6 +268,11 @@ CREATE TABLE reminders (
             addColumnIfMissing("car_profile", "fuel_type", "TEXT NOT NULL DEFAULT 'PETROL'")
             addColumnIfMissing("trip", "carpool_income", "REAL NOT NULL DEFAULT 0")
             addColumnIfMissing("trip", "carpool_riders", "INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing("expense_logs", "catalogue_item_id", "TEXT NOT NULL DEFAULT ''")
+            addColumnIfMissing("expense_logs", "catalogue_main_category", "TEXT NOT NULL DEFAULT ''")
+            addColumnIfMissing("expense_logs", "catalogue_subcategory", "TEXT NOT NULL DEFAULT ''")
+            addColumnIfMissing("expense_logs", "accounting_class", "TEXT NOT NULL DEFAULT ''")
+            addColumnIfMissing("expense_logs", "transaction_purpose", "TEXT NOT NULL DEFAULT ''")
         }
         assertEquals(1, count("SELECT COUNT(*) FROM car_profile WHERE fuel_type = 'PETROL' AND is_archived = 0"))
         assertEquals(1, count("SELECT COUNT(*) FROM expense_logs WHERE insurance_claim = 0"))

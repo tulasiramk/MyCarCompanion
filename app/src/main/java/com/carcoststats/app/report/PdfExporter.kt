@@ -65,7 +65,7 @@ object PdfExporter {
         b.kv("Period fuel spend", formatCurrency(fuelTotal, cur))
         b.kv("Period service & other spend", formatCurrency(otherTotal, cur))
         b.kv(VehicleCostStandard.RUNNING_COST, formatCurrency(costSummary.runningCost, cur))
-        if (costSummary.carpoolIncome > 0) b.kv("Carpool income (offset)", "-${formatCurrency(costSummary.carpoolIncome, cur)}")
+        if (costSummary.recoveryIncome > 0) b.kv("Income / recoveries (offset)", "-${formatCurrency(costSummary.recoveryIncome, cur)}")
         b.kv(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(costSummary.netOwnershipCost, cur))
         b.kv(VehicleCostStandard.TCO, formatCurrency(costSummary.tco, cur))
         b.kv(VehicleCostStandard.RUNNING_COST_PER_KM, formatPerKm(costSummary.runningCostPerKm, cur))

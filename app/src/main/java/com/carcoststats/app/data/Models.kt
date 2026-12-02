@@ -214,7 +214,13 @@ data class ExpenseLog(
     val notes: String = "",
     val receiptUri: String = "",
     /** Part of the bill paid by the insurer. [cost] is only what the owner paid (and is the running cost). */
-    val insuranceClaim: Double = 0.0
+    val insuranceClaim: Double = 0.0,
+    /** 3-level Smart Cost Catalogue fields (empty on legacy records). */
+    val catalogueItemId: String = "",
+    val catalogueMainCategory: String = "",
+    val catalogueSubcategory: String = "",
+    val accountingClass: String = "",
+    val transactionPurpose: String = ""
 ) {
     /** The full bill: what the owner paid plus what the insurer paid. */
     val billAmount: Double get() = cost + insuranceClaim
