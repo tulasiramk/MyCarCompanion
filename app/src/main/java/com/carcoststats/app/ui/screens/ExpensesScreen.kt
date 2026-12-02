@@ -51,6 +51,7 @@ import com.carcoststats.app.data.CostLineItem
 import com.carcoststats.app.data.mergeLineItemsIntoNotes
 import com.carcoststats.app.data.parseLineItemsFromNotes
 import com.carcoststats.app.data.sumCostLineItems
+import com.carcoststats.app.data.isWalletTransfer
 import java.time.LocalDate
 
 @Composable
@@ -107,7 +108,7 @@ fun ExpensesScreen(
                 inDateRange(log.date, range)
         }
     }
-    val filteredTotal = filtered.sumOf { it.cost }
+    val filteredTotal = filtered.filterNot { it.isWalletTransfer() }.sumOf { it.cost }
 
     Column(
         modifier = modifier

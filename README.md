@@ -3,7 +3,7 @@
 An offline-first Android app (Kotlin + Jetpack Compose) that tracks what your car really costs, with **Android Auto** support and automatic backup to a file you choose (for example on Google Drive).
 
 ## Screens
-- **Home**: spend for a chosen period (with change vs the previous period), fuel / service / cost-per-km tiles, a **Needs attention** list, monthly budget, fuel insights, the ongoing trip and charts. A speed-dial "+" adds fuel, an expense or a trip.
+- **Home**: spend for a chosen period (with change vs the previous period), fuel / service / cost-per-km tiles, a **Needs attention** list, monthly budget, fuel insights, the ongoing trip and charts. A universal "+" action is available on every main tab and opens a searchable sheet for fuel / charge, cost, trip, maintenance, reminders and vehicle documents.
 - **Fuel**: fill-ups with live price per litre, tank-to-tank mileage (km/L, L/100 km or mpg), best/worst mileage, a next fill-up forecast, recent-station chips, sanity checks, receipts and OCR, grouped by month.
 - **Costs**: expenses (service, spares, insurance, tolls, fines, food, accommodation...) and **Trips** with cost per km and per day, plus optional carpool earnings and net cost.
 - **Care**: reminders (date and/or odometer, repeating) and maintenance history with next-service prediction.
@@ -23,5 +23,4 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 Pick the backup file once in *Settings > Auto-backup, CSV Import & Data > Choose Backup File* and choose **Drive > My Drive** in the picker. After every change a background job rewrites it (it waits for internet if you are offline). Backups include all vehicles and attached receipts. The monthly budget and the trip-mode switch are phone settings and are not part of backups.
 
 ### Signing key (optional hardening)
-The build still falls back to the bundled `mycar-signing.keystore`, so updates keep installing over the old version.
-If the repository is **public**, move the key out of it: add the GitHub secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` (the workflow already reads them). Note that using a *new* key changes the app signature, so the phone needs a one-time uninstall (export a backup first).
+The build uses the persistent signing key supplied through the GitHub secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD`. Do not commit a keystore or passwords. A different signing key cannot update an already-installed app; verify the signing certificate fingerprint before release.

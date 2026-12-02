@@ -80,6 +80,7 @@ import com.carcoststats.app.ui.theme.SegmentedTabs
 import com.carcoststats.app.ui.screens.RestorePreviewDialog
 import com.carcoststats.app.ui.screens.SettingsScreen
 import com.carcoststats.app.ui.screens.VehicleScreen
+import com.carcoststats.app.ui.screens.UniversalAddSheet
 import com.carcoststats.app.ui.theme.CarCostStatsTheme
 import com.carcoststats.app.ui.theme.MaxContentWidth
 import com.carcoststats.app.ui.theme.VehicleSwitcher
@@ -386,50 +387,19 @@ class MainActivity : FragmentActivity() {
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         floatingActionButton = {
                           if (!showSettings) {
-                            val fabSpec: Pair<String, () -> Unit>? = when (currentTab) {
-                                AppTab.FUEL -> "Add Fuel Log" to { autoOpenFuel = true }
-                                AppTab.EXPENSES -> when {
-                                    serviceSection == 0 -> "Add Expense" to { autoOpenExpense = true }
-                                    !tripDetailOpen -> "New Trip" to { autoOpenTrip = true }
-                                    else -> null
-                                }
-                                AppTab.REMINDERS -> if (remindersSection == 0) {
-                                    "Add Reminder" to { autoOpenReminder = true }
-                                } else {
-                                    "Log Service" to { autoOpenMaintenance = true }
-                                }
-                                AppTab.VEHICLE -> if (garageSection == 1) {
-                                    "Add Document" to { autoOpenDocument = true }
-                                } else null
-                                AppTab.DASHBOARD -> null
+                            FloatingActionButton(onClick = { speedDialOpen = true }) {
+                                Icon(Icons.Default.Add, contentDescription = "Add entry")
                             }
-                            if (currentTab == AppTab.DASHBOARD) {
-                                SpeedDialFab(
-                                    open = speedDialOpen,
-                                    onToggle = { speedDialOpen = !speedDialOpen },
-                                    onFuel = {
-                                        speedDialOpen = false
-                                        currentTab = AppTab.FUEL
-                                        autoOpenFuel = true
-                                    },
-                                    onExpense = {
-                                        speedDialOpen = false
-                                        currentTab = AppTab.EXPENSES
-                                        serviceSection = 0
-                                        autoOpenExpense = true
-                                    },
-                                    onTrip = {
-                                        speedDialOpen = false
-                                        currentTab = AppTab.EXPENSES
-                                        serviceSection = 1
-                                        autoOpenTrip = true
-                                    }
+                            if (speedDialOpen) {
+                                UniversalAddSheet(
+                                    onDismiss = { speedDialOpen = false },
+                                    onFuel = { currentTab = AppTab.FUEL; autoOpenFuel = true },
+                                    onExpense = { currentTab = AppTab.EXPENSES; serviceSection = 0; autoOpenExpense = true },
+                                    onTrip = { currentTab = AppTab.EXPENSES; serviceSection = 1; autoOpenTrip = true },
+                                    onMaintenance = { currentTab = AppTab.REMINDERS; remindersSection = 1; autoOpenMaintenance = true },
+                                    onReminder = { currentTab = AppTab.REMINDERS; remindersSection = 0; autoOpenReminder = true },
+                                    onDocument = { currentTab = AppTab.VEHICLE; garageSection = 1; autoOpenDocument = true }
                                 )
-                            }
-                            fabSpec?.let { (label, onClick) ->
-                                FloatingActionButton(onClick = onClick) {
-                                    Icon(Icons.Default.Add, contentDescription = label)
-                                }
                             }
                           }
                         },
@@ -742,37 +712,3 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-/** Home-screen "+" button: one calm FAB that opens a short sheet with Fuel, Expense and Trip. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SpeedDialFab(
-    open: Boolean,
-    onToggle: () -> Unit,
-    onFuel: () -> Unit,
-    onExpense: () -> Unit,
-    onTrip: () -> Unit
-) {
-    FloatingActionButton(onClick = onToggle) {
-        Icon(Icons.Default.Add, contentDescription = "Quick add")
-    }
-    if (open) {
-        androidx.compose.material3.ModalBottomSheet(onDismissRequest = onToggle) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
-                listOf(
-                    Triple("Fuel fill-up", Icons.Default.LocalGasStation, onFuel),
-                    Triple("Expense", Icons.Default.Build, onExpense),
-                    Triple("Trip", Icons.Default.DirectionsCar, onTrip)
-                ).forEach { (label, icon, action) ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable(onClick = action).padding(horizontal = 24.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(label, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-        }
-    }
-}

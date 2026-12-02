@@ -105,5 +105,17 @@ class ExpenseMigrationTest {
         val migratedDriverFood = ExpenseMigration.migrateLog(driverFood)
         assertEquals(ExpenseMigration.UNMAPPED_LABEL, migratedDriverFood.catalogueMainCategory)
         assertEquals(AccountingClassification.EXCLUDED_NON_VEHICLE.name, migratedDriverFood.accountingClass)
+
+        val oldFastagRecharge = ExpenseLog(
+            id = 105L, vehicleId = 1L, date = "2026-06-06", odometerKm = 2350,
+            category = ExpenseCategory.OTHER, title = "FASTag recharge", cost = 2000.0,
+            catalogueItemId = "fastag_recharge",
+            catalogueMainCategory = "Documents & Insurance",
+            catalogueSubcategory = "Documents & Compliance",
+            accountingClass = AccountingClassification.EXCLUDED_NON_VEHICLE.name
+        )
+        val migratedFastag = ExpenseMigration.migrateLog(oldFastagRecharge)
+        assertEquals("FASTag & Account Services", migratedFastag.catalogueSubcategory)
+        assertEquals(AccountingClassification.EXCLUDED_NON_VEHICLE.name, migratedFastag.accountingClass)
     }
 }

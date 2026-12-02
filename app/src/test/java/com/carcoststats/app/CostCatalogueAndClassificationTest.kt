@@ -38,7 +38,7 @@ class CostCatalogueAndClassificationTest {
             "Road, Toll, Parking & Trip Vehicle Charges"
         )
         assertEquals(expected, CatalogueMainCategory.entries.map { it.label })
-        assertEquals(29, CostCatalogue.SUBCATEGORIES.size)
+        assertEquals(30, CostCatalogue.SUBCATEGORIES.size)
         val labels = CatalogueMainCategory.entries.map { it.label }.toSet()
         assertFalse("Fuel & Energy" in labels)
         assertFalse("Ownership/Financial Costs" in labels)
@@ -167,5 +167,45 @@ class CostCatalogueAndClassificationTest {
         assertEquals("Braking System", restored.catalogueSubcategory)
         assertEquals(AccountingClassification.RUNNING_COST.name, restored.accountingClass)
         assertEquals(TransactionPurpose.REPLACEMENT_REPAIR.name, restored.transactionPurpose)
+    }
+
+    @Test
+    fun fastagAccountFeesTollDeductionsDepositAndRefundFollowAccountingRules() {
+        val fastagSubs = CostCatalogue.itemsForSubcategory(CatalogueMainCategory.DOCUMENTS_INSURANCE, "9.3")
+        assertEquals(11, fastagSubs.size)
+
+        listOf(
+            "fastag_issuance_fee",
+            "fastag_replacement",
+            "fastag_activation_fee",
+            "fastag_annual_fee",
+            "fastag_service_fee",
+            "fastag_administrative_fee"
+        ).forEach { id ->
+            val item = CostCatalogue.byId(id)!!
+            assertEquals("9.3", item.subcategoryCode)
+            assertEquals("FASTag & Account Services", item.subcategory)
+            assertEquals(AccountingClassification.RUNNING_COST, item.accountingClass)
+        }
+
+        val deposit = CostCatalogue.byId("fastag_security_deposit")!!
+        val refund = CostCatalogue.byId("fastag_wallet_refund")!!
+        val topUp = CostCatalogue.byId("fastag_wallet_top_up")!!
+        assertEquals(AccountingClassification.EXCLUDED_NON_VEHICLE, deposit.accountingClass)
+        assertEquals(AccountingClassification.EXCLUDED_NON_VEHICLE, refund.accountingClass)
+        assertEquals(AccountingClassification.EXCLUDED_NON_VEHICLE, topUp.accountingClass)
+
+        val profile = CarProfile(id = 1L, name = "My Seltos", purchaseDate = "2026-01-01", exShowroomPrice = 100_000.0)
+        val fuels = listOf(FuelLog(date = "2026-06-01", odometerKm = 10_000, liters = 50.0, totalCost = 5_000.0))
+        val expenses = listOf(
+            ExpenseLog(date = "2026-06-02", odometerKm = 10_000, category = ExpenseCategory.OTHER, title = "FASTag recharge", cost = 2_000.0, catalogueItemId = "fastag_recharge", catalogueMainCategory = CatalogueMainCategory.DOCUMENTS_INSURANCE.label, catalogueSubcategory = "FASTag & Account Services", accountingClass = AccountingClassification.EXCLUDED_NON_VEHICLE.name),
+            ExpenseLog(date = "2026-06-03", odometerKm = 10_100, category = ExpenseCategory.TOLL, title = "FASTag toll deduction", cost = 1_500.0, catalogueItemId = "fastag_toll_deduction", catalogueMainCategory = CatalogueMainCategory.TOLL_PARKING_CHARGES.label, catalogueSubcategory = "Toll Charges", accountingClass = AccountingClassification.RUNNING_COST.name),
+            ExpenseLog(date = "2026-06-04", odometerKm = 10_100, category = ExpenseCategory.OTHER, title = "FASTag security deposit", cost = 500.0, catalogueItemId = "fastag_security_deposit", catalogueMainCategory = CatalogueMainCategory.DOCUMENTS_INSURANCE.label, catalogueSubcategory = "FASTag & Account Services", accountingClass = AccountingClassification.EXCLUDED_NON_VEHICLE.name),
+            ExpenseLog(date = "2026-06-05", odometerKm = 10_100, category = ExpenseCategory.OTHER, title = "FASTag wallet refund", cost = 300.0, catalogueItemId = "fastag_wallet_refund", catalogueMainCategory = CatalogueMainCategory.DOCUMENTS_INSURANCE.label, catalogueSubcategory = "FASTag & Account Services", accountingClass = AccountingClassification.EXCLUDED_NON_VEHICLE.name)
+        )
+        val s = VehicleCostCalculator.calculate(profile, fuels, expenses, today = today)
+        assertEquals(6_500.0, s.runningCost, 0.01) // 5000 fuel + 1500 toll deduction
+        assertEquals(0.0, s.recoveryIncome, 0.01) // wallet refund is NOT income
+        assertEquals(2_800.0, s.excludedCost, 0.01) // 2000 recharge + 500 deposit + 300 refund
     }
 }

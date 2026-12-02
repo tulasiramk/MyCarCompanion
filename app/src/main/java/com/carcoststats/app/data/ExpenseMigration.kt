@@ -49,7 +49,17 @@ object ExpenseMigration {
         Regex("(?i)\\b(insurance)\\b") to "insurance_renewal",
         Regex("(?i)\\b(puc|pollution)\\b") to "puc_certificate",
         Regex("(?i)\\b(road tax)\\b") to "road_tax",
-        Regex("(?i)\\b(fastag recharge|fastag topup|toll tag issuance)\\b") to "fastag_recharge",
+        Regex("(?i)\\b(fastag issuance|toll tag issuance)\\b") to "fastag_issuance_fee",
+        Regex("(?i)\\b(fastag replacement)\\b") to "fastag_replacement",
+        Regex("(?i)\\b(fastag activation)\\b") to "fastag_activation_fee",
+        Regex("(?i)\\b(fastag annual)\\b") to "fastag_annual_fee",
+        Regex("(?i)\\b(fastag service fee)\\b") to "fastag_service_fee",
+        Regex("(?i)\\b(fastag administrative)\\b") to "fastag_administrative_fee",
+        Regex("(?i)\\b(fastag wallet top-up|fastag topup)\\b") to "fastag_wallet_top_up",
+        Regex("(?i)\\b(fastag security deposit)\\b") to "fastag_security_deposit",
+        Regex("(?i)\\b(fastag wallet refund)\\b") to "fastag_wallet_refund",
+        Regex("(?i)\\b(fastag wallet balance)\\b") to "fastag_wallet_balance_adjustment",
+        Regex("(?i)\\b(fastag recharge)\\b") to "fastag_recharge",
         Regex("(?i)\\b(challan|fine)\\b") to "challan",
         Regex("(?i)\\b(highway parking)\\b") to "highway_parking",
         Regex("(?i)\\b(valet parking)\\b") to "valet_parking",
@@ -88,7 +98,10 @@ object ExpenseMigration {
     fun needsMigration(log: ExpenseLog): Boolean {
         if (log.catalogueMainCategory == UNMAPPED_LABEL) return false
         if (log.catalogueMainCategory !in validMainLabels) return true
-        if (log.catalogueItemId.isNotBlank() && CostCatalogue.byId(log.catalogueItemId) == null) return true
+        if (log.catalogueItemId.isNotBlank()) {
+            val item = CostCatalogue.byId(log.catalogueItemId) ?: return true
+            if (item.subcategory != log.catalogueSubcategory) return true
+        }
         return false
     }
 

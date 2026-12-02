@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.1 (versionCode 13)
+
+Same application ID (`com.carcoststats.app`); versionCode 13 / versionName 1.6.1. No database schema change (schema remains version 13). This is designed as a compatibility-preserving update over v1.6.0, subject to signing-key verification.
+
+- **Universal Add**: the floating add action is available from every main tab and opens one searchable sheet for Fuel / Charge, Cost / Expense, Trip, Maintenance / Service, Reminder and Vehicle Document. Each choice routes to the existing specialist form; existing domain-specific storage is retained.
+- **FASTag reporting correction**: FASTag wallet top-ups are kept in transaction history but excluded from expense totals and monthly / yearly expense trends. Actual toll deductions remain reportable and continue through the central cost calculator.
+- **Cost entry usability**: wallet transfers remain visible in the Costs history, while the visible filtered expense total excludes those transfers to avoid presenting a wallet movement as a vehicle expense.
+- **Regression tests**: added tests for FASTag wallet-transfer filtering and for preserving legacy expense entries without catalogue IDs.
+
 ## 1.6.0 (versionCode 12)
 
 Same application ID and signing identity: installs over 1.5.2 and keeps your data. Database version 8 -> 9
