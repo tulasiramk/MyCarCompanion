@@ -3,6 +3,10 @@ package com.carcoststats.app
 import com.carcoststats.app.data.AccountingClassification
 import com.carcoststats.app.data.BackupJsonHelper
 import com.carcoststats.app.data.BackupValidator
+import com.carcoststats.app.data.CostLineItem
+import com.carcoststats.app.data.mergeLineItemsIntoNotes
+import com.carcoststats.app.data.parseLineItemsFromNotes
+import com.carcoststats.app.data.sumCostLineItems
 import com.carcoststats.app.data.CarProfile
 import com.carcoststats.app.data.CatalogueMainCategory
 import com.carcoststats.app.data.CostCatalogue
