@@ -9,7 +9,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -32,46 +34,58 @@ import java.util.UUID
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CostCataloguePickerSheet(
+    initialItemId: String = "",
+    initialMainCategoryLabel: String = "",
+    initialSubcategoryLabel: String = "",
     onSelect: (ResolvedCatalogueSelection) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE) }
 
+    val preselectedItem = remember(initialItemId) { CostCatalogue.byId(initialItemId) }
+    var selectedMain by remember(initialMainCategoryLabel, preselectedItem) {
+        mutableStateOf(
+            preselectedItem?.mainCategory
+                ?: CatalogueMainCategory.entries.firstOrNull { it.label == initialMainCategoryLabel }
+        )
+    }
+    var selectedSub by remember(selectedMain, initialSubcategoryLabel, preselectedItem) {
+        mutableStateOf(
+            preselectedItem?.let {
+                CostCatalogue.subcategoriesFor(it.mainCategory).firstOrNull { s -> s.code == it.subcategoryCode }
+            } ?: selectedMain?.let { m ->
+                CostCatalogue.subcategoriesFor(m).firstOrNull { s -> s.label == initialSubcategoryLabel }
+            }
+        )
+    }
+
     var query by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf<CatalogueMainCategory?>(null) }
     var favourites by remember { mutableStateOf(CataloguePrefs.getFavourites(prefs)) }
     val recentIds = remember { CataloguePrefs.getRecentIds(prefs) }
-    val usageCounts = remember { CataloguePrefs.getUsageCounts(prefs) }
     var customItems by remember { mutableStateOf(CataloguePrefs.getCustomItems(prefs)) }
     var pendingPurposeItem by remember { mutableStateOf<CostCatalogueItem?>(null) }
     var showCustomDialog by remember { mutableStateOf(false) }
 
-    val allItems = remember(customItems) {
+    val allBuiltInAndCustom = remember(customItems) {
         CostCatalogue.ITEMS + customItems.map { it.toCatalogueItem() }
     }
-    val byId = remember(allItems) { allItems.associateBy { it.id } }
-
-    val filteredItems = remember(query, selectedCategory, customItems) {
-        val builtIn = CostCatalogue.search(query, selectedCategory)
-        val tokens = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        val customMatches = customItems
-            .map { it.toCatalogueItem() }
-            .filter { selectedCategory == null || it.mainCategory == selectedCategory }
-            .filter { item ->
-                if (tokens.isEmpty()) true
-                else {
-                    val h = "${item.name} ${item.subcategory} ${item.mainCategory.label}".lowercase()
-                    tokens.all { h.contains(it) }
-                }
-            }
-        builtIn + customMatches
-    }
+    val byId = remember(allBuiltInAndCustom) { allBuiltInAndCustom.associateBy { it.id } }
 
     val favItems = remember(favourites, byId) { favourites.mapNotNull { byId[it] } }
     val recentItems = remember(recentIds, byId) { recentIds.mapNotNull { byId[it] }.take(5) }
-    val frequentItems = remember(usageCounts, byId) {
-        usageCounts.entries.sortedByDescending { it.value }.mapNotNull { byId[it.key] }.take(5)
+
+    val searchResults = remember(query, customItems) {
+        if (query.isBlank()) emptyList()
+        else {
+            val builtIn = CostCatalogue.search(query)
+            val tokens = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val customMatches = customItems.map { it.toCatalogueItem() }.filter { item ->
+                val h = "${item.name} ${item.subcategory} ${item.mainCategory.label}".lowercase()
+                tokens.all { h.contains(it) }
+            }
+            builtIn + customMatches
+        }
     }
 
     fun handleItemClick(item: CostCatalogueItem) {
@@ -101,11 +115,27 @@ fun CostCataloguePickerSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "Smart Cost Catalogue",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (query.isBlank() && (selectedSub != null || selectedMain != null)) {
+                        IconButton(onClick = {
+                            if (selectedSub != null) selectedSub = null else selectedMain = null
+                        }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                    Text(
+                        when {
+                            query.isNotBlank() -> "Search Catalogue"
+                            selectedSub != null -> "${selectedSub!!.code} ${selectedSub!!.label}"
+                            selectedMain != null -> "${selectedMain!!.number}. ${selectedMain!!.label}"
+                            else -> "Select Cost Category"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 OutlinedButton(onClick = { showCustomDialog = true }) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -116,7 +146,7 @@ fun CostCataloguePickerSheet(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search item, alias (e.g. ppf, puc, fastag, brake)...") },
+                placeholder = { Text("Search item or alias (e.g. brake, ppf, fastag, toll)...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
@@ -129,37 +159,43 @@ fun CostCataloguePickerSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                FilterChip(
-                    selected = selectedCategory == null,
-                    onClick = { selectedCategory = null },
-                    label = { Text("All (${allItems.size})") }
-                )
-                CatalogueMainCategory.entries.forEach { cat ->
-                    FilterChip(
-                        selected = selectedCategory == cat,
-                        onClick = { selectedCategory = if (selectedCategory == cat) null else cat },
-                        label = { Text("${cat.code}. ${cat.label}") }
-                    )
-                }
-            }
-
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 contentPadding = PaddingValues(bottom = 20.dp)
             ) {
-                if (query.isBlank() && selectedCategory == null) {
+                if (query.isNotBlank()) {
+                    item { SectionHeader("Matching Items (${searchResults.size})") }
+                    if (searchResults.isEmpty()) {
+                        item {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("No item matched \"$query\".", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Button(onClick = { showCustomDialog = true }) { Text("Create Custom Item") }
+                            }
+                        }
+                    } else {
+                        items(searchResults, key = { "srch_${it.id}" }) { item ->
+                            CatalogueRow(
+                                item = item,
+                                subtitle = "${item.mainCategory.number}. ${item.mainCategory.label} › ${item.subcategoryCode} ${item.subcategory}",
+                                isFavourite = item.id in favourites,
+                                onToggleFav = { favourites = CataloguePrefs.toggleFavourite(prefs, item.id) },
+                                onClick = { handleItemClick(item) }
+                            )
+                        }
+                    }
+                } else if (selectedMain == null) {
+                    // Step 1: Favourites, Recents, and the 10 Main Categories
                     if (favItems.isNotEmpty()) {
                         item { SectionHeader("Favourites") }
                         items(favItems, key = { "fav_${it.id}" }) { item ->
                             CatalogueRow(
                                 item = item,
+                                subtitle = "${item.mainCategory.number}. ${item.mainCategory.label} › ${item.subcategory}",
                                 isFavourite = true,
                                 onToggleFav = { favourites = CataloguePrefs.toggleFavourite(prefs, item.id) },
                                 onClick = { handleItemClick(item) }
@@ -171,47 +207,71 @@ fun CostCataloguePickerSheet(
                         items(recentItems, key = { "rec_${it.id}" }) { item ->
                             CatalogueRow(
                                 item = item,
+                                subtitle = "${item.mainCategory.number}. ${item.mainCategory.label} › ${item.subcategory}",
                                 isFavourite = item.id in favourites,
                                 onToggleFav = { favourites = CataloguePrefs.toggleFavourite(prefs, item.id) },
                                 onClick = { handleItemClick(item) }
                             )
                         }
                     }
-                    if (frequentItems.isNotEmpty()) {
-                        item { SectionHeader("Frequently Used") }
-                        items(frequentItems, key = { "freq_${it.id}" }) { item ->
-                            CatalogueRow(
-                                item = item,
-                                isFavourite = item.id in favourites,
-                                onToggleFav = { favourites = CataloguePrefs.toggleFavourite(prefs, item.id) },
-                                onClick = { handleItemClick(item) }
-                            )
-                        }
-                    }
-                    item { SectionHeader("All Catalogue Items (${filteredItems.size})") }
-                } else {
-                    item {
-                        SectionHeader("Matching Items (${filteredItems.size})")
-                    }
-                }
-
-                if (filteredItems.isEmpty()) {
-                    item {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                    item { SectionHeader("Main Categories (1–10)") }
+                    items(CatalogueMainCategory.entries, key = { it.name }) { main ->
+                        val subCount = CostCatalogue.subcategoriesFor(main).size
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            tonalElevation = 1.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedMain = main
+                                    selectedSub = null
+                                }
                         ) {
-                            Text("No catalogue item matched \"$query\".", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Button(onClick = { showCustomDialog = true }) {
-                                Text("Create Custom Item")
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${main.number}. ${main.label}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                    Text("$subCount subcategories", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Icon(Icons.Default.ChevronRight, contentDescription = null)
+                            }
+                        }
+                    }
+                } else if (selectedSub == null) {
+                    // Step 2: Subcategories of selected Main Category
+                    val subs = CostCatalogue.subcategoriesFor(selectedMain!!)
+                    item { SectionHeader("Subcategories") }
+                    items(subs, key = { it.code }) { sub ->
+                        val itemCount = CostCatalogue.itemsForSubcategory(selectedMain!!, sub.code).size
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            tonalElevation = 1.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedSub = sub }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${sub.code} ${sub.label}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                    Text("$itemCount items", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Icon(Icons.Default.ChevronRight, contentDescription = null)
                             }
                         }
                     }
                 } else {
-                    items(filteredItems, key = { it.id }) { item ->
+                    // Step 3: Items in selected Subcategory
+                    val subItems = CostCatalogue.itemsForSubcategory(selectedMain!!, selectedSub!!.code)
+                    item { SectionHeader("Select Item (${subItems.size})") }
+                    items(subItems, key = { it.id }) { item ->
                         CatalogueRow(
                             item = item,
+                            subtitle = "${item.subcategoryCode} ${item.subcategory}",
                             isFavourite = item.id in favourites,
                             onToggleFav = { favourites = CataloguePrefs.toggleFavourite(prefs, item.id) },
                             onClick = { handleItemClick(item) }
@@ -251,24 +311,21 @@ fun CostCataloguePickerSheet(
     if (showCustomDialog) {
         CustomCatalogueItemDialog(
             initialName = query.trim(),
+            initialMain = selectedMain,
             onDismiss = { showCustomDialog = false },
-            onSave = { name, mainCat, accClass ->
+            onSave = { name, mainCat, subLabel, accClass ->
                 val legacy = when (accClass) {
                     AccountingClassification.RUNNING_COST -> when (mainCat) {
-                        CatalogueMainCategory.PREVENTIVE_MAINTENANCE -> ExpenseCategory.SERVICE
-                        CatalogueMainCategory.WASHING_DETAILING,
-                        CatalogueMainCategory.ENGINE_CONSUMABLES,
-                        CatalogueMainCategory.SMALL_ACCESSORIES_CONSUMABLES -> ExpenseCategory.MAINTENANCE
-                        CatalogueMainCategory.REPAIRS_BREAKDOWN,
-                        CatalogueMainCategory.ROADSIDE_EMERGENCY,
-                        CatalogueMainCategory.BODY_EXTERIOR_INTERIOR -> ExpenseCategory.REPAIR
+                        CatalogueMainCategory.MAINTENANCE_SERVICING -> ExpenseCategory.SERVICE
+                        CatalogueMainCategory.CLEANING_DETAILING -> ExpenseCategory.MAINTENANCE
+                        CatalogueMainCategory.VEHICLE_SERVICES_EMERGENCY,
+                        CatalogueMainCategory.BODY_GLASS_INTERIOR -> ExpenseCategory.REPAIR
+                        CatalogueMainCategory.TOLL_PARKING_CHARGES -> ExpenseCategory.TOLL
                         else -> ExpenseCategory.SPARES
                     }
                     AccountingClassification.OWNERSHIP_COST -> when (mainCat) {
-                        CatalogueMainCategory.INSURANCE_PROTECTION -> ExpenseCategory.INSURANCE
-                        CatalogueMainCategory.FUNCTIONAL_SAFETY_ACC,
-                        CatalogueMainCategory.COMFORT_CONVENIENCE_ACC,
-                        CatalogueMainCategory.APPEARANCE_STYLING_ACC -> ExpenseCategory.ACCESSORIES
+                        CatalogueMainCategory.DOCUMENTS_INSURANCE -> ExpenseCategory.INSURANCE
+                        CatalogueMainCategory.ACCESSORIES_UPGRADES -> ExpenseCategory.ACCESSORIES
                         else -> ExpenseCategory.OTHER
                     }
                     AccountingClassification.INCOME_RECOVERY,
@@ -278,7 +335,7 @@ fun CostCataloguePickerSheet(
                     id = "custom_${UUID.randomUUID()}",
                     name = name,
                     mainCategory = mainCat,
-                    subcategory = name,
+                    subcategory = subLabel.ifBlank { name },
                     accountingClass = accClass,
                     legacyCategory = legacy
                 )
@@ -306,6 +363,7 @@ private fun SectionHeader(title: String) {
 @Composable
 private fun CatalogueRow(
     item: CostCatalogueItem,
+    subtitle: String,
     isFavourite: Boolean,
     onToggleFav: () -> Unit,
     onClick: () -> Unit
@@ -325,18 +383,14 @@ private fun CatalogueRow(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "${item.mainCategory.code}. ${item.mainCategory.label} • ${item.transactionType.label}",
+                    subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (item.note.isNotBlank()) {
-                    Text(
-                        item.note,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AmberAccent
-                    )
+                    Text(item.note, style = MaterialTheme.typography.labelSmall, color = AmberAccent)
                 }
             }
             Surface(
@@ -373,11 +427,15 @@ fun classificationColor(classification: AccountingClassification): Color = when 
 @Composable
 private fun CustomCatalogueItemDialog(
     initialName: String,
+    initialMain: CatalogueMainCategory?,
     onDismiss: () -> Unit,
-    onSave: (String, CatalogueMainCategory, AccountingClassification) -> Unit
+    onSave: (String, CatalogueMainCategory, String, AccountingClassification) -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
-    var selectedMain by remember { mutableStateOf<CatalogueMainCategory?>(null) }
+    var selectedMain by remember { mutableStateOf(initialMain) }
+    var selectedSub by remember(selectedMain) {
+        mutableStateOf(selectedMain?.let { CostCatalogue.subcategoriesFor(it).firstOrNull() })
+    }
     var selectedClass by remember { mutableStateOf<AccountingClassification?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -385,7 +443,7 @@ private fun CustomCatalogueItemDialog(
         onDismissRequest = onDismiss,
         title = { Text("Create Custom Cost Item") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -402,13 +460,33 @@ private fun CustomCatalogueItemDialog(
                         FilterChip(
                             selected = selectedMain == cat,
                             onClick = { selectedMain = cat },
-                            label = { Text("${cat.code}. ${cat.label}") }
+                            label = { Text("${cat.number}. ${cat.label}") }
                         )
                     }
                 }
+                selectedMain?.let { main ->
+                    val subs = CostCatalogue.subcategoriesFor(main)
+                    Text("Subcategory", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        subs.forEach { sub ->
+                            FilterChip(
+                                selected = selectedSub?.code == sub.code,
+                                onClick = { selectedSub = sub },
+                                label = { Text("${sub.code} ${sub.label}") }
+                            )
+                        }
+                    }
+                }
                 Text("Accounting classification (required)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AccountingClassification.entries.forEach { acc ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    listOf(
+                        AccountingClassification.RUNNING_COST,
+                        AccountingClassification.OWNERSHIP_COST,
+                        AccountingClassification.EXCLUDED_NON_VEHICLE
+                    ).forEach { acc ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -435,7 +513,7 @@ private fun CustomCatalogueItemDialog(
                 } else if (main == null || acc == null) {
                     error = "Select both a main category and an accounting classification."
                 } else {
-                    onSave(cleanName, main, acc)
+                    onSave(cleanName, main, selectedSub?.label.orEmpty(), acc)
                 }
             }) { Text("Use Item") }
         },

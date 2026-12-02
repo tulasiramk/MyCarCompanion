@@ -218,6 +218,46 @@ class CarCostDatabaseHelper(context: Context) :
         addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "file_path", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "file_name", "TEXT NOT NULL DEFAULT ''")
         runSafely(db, Schema.v6Statements())
+        runCatching { migrateLegacyExpenses(db) }
+    }
+
+    private fun migrateLegacyExpenses(db: SQLiteDatabase) {
+        val updates = mutableListOf<ExpenseLog>()
+        db.rawQuery("SELECT * FROM $TABLE_EXPENSE", null).use { c ->
+            while (c.moveToNext()) {
+                val cat = runCatching { ExpenseCategory.valueOf(c.str("category")) }.getOrDefault(ExpenseCategory.OTHER)
+                val log = ExpenseLog(
+                    id = c.lng("id"),
+                    vehicleId = c.lng("vehicle_id"),
+                    date = c.str("date"),
+                    odometerKm = c.int("odometer_km"),
+                    category = cat,
+                    title = c.str("title"),
+                    cost = c.dbl("cost"),
+                    vendor = c.str("vendor"),
+                    notes = c.str("notes"),
+                    receiptUri = c.str("receipt_uri"),
+                    insuranceClaim = c.dbl("insurance_claim"),
+                    catalogueItemId = c.str("catalogue_item_id"),
+                    catalogueMainCategory = c.str("catalogue_main_category"),
+                    catalogueSubcategory = c.str("catalogue_subcategory"),
+                    accountingClass = c.str("accounting_class"),
+                    transactionPurpose = c.str("transaction_purpose")
+                )
+                if (ExpenseMigration.needsMigration(log)) {
+                    updates += ExpenseMigration.migrateLog(log)
+                }
+            }
+        }
+        updates.forEach { u ->
+            val cv = ContentValues().apply {
+                put("catalogue_item_id", u.catalogueItemId)
+                put("catalogue_main_category", u.catalogueMainCategory)
+                put("catalogue_subcategory", u.catalogueSubcategory)
+                put("accounting_class", u.accountingClass)
+            }
+            db.update(TABLE_EXPENSE, cv, "id = ?", arrayOf(u.id.toString()))
+        }
     }
 
     fun runInTransaction(block: () -> Unit) {

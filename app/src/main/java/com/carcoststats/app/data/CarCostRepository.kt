@@ -509,7 +509,8 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
                 v.expenseLogs.forEach { e ->
                     val key = RestoreMerge.expenseKey(e)
                     if (!expenseIdByKey.containsKey(key)) {
-                        expenseIdByKey[key] = dbHelper.insertExpenseLog(e.copy(vehicleId = match.id))
+                        val migrated = ExpenseMigration.migrateLog(e.copy(vehicleId = match.id))
+                        expenseIdByKey[key] = dbHelper.insertExpenseLog(migrated)
                         newExpenses++
                     }
                 }
@@ -635,7 +636,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
     ) {
         if (v.monthlyBudget > 0) pendingBudgets += vehicleId to v.monthlyBudget
         val fuelIds = v.fuelLogs.map { dbHelper.insertFuelLog(it.copy(vehicleId = vehicleId)) }
-        val expenseIds = v.expenseLogs.map { dbHelper.insertExpenseLog(it.copy(vehicleId = vehicleId)) }
+        val expenseIds = v.expenseLogs.map { dbHelper.insertExpenseLog(ExpenseMigration.migrateLog(it.copy(vehicleId = vehicleId))) }
         v.reminders.forEach { dbHelper.insertReminder(it.copy(vehicleId = vehicleId)) }
         v.maintenanceIntervals.forEach { i ->
             val catId = resolveCategoryId(categories, i.categoryKey, i.categoryName)

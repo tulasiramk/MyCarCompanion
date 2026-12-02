@@ -7,14 +7,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Automated completeness verification: fails if any listed item from Categories 1-27
+ * Automated completeness verification: fails if any listed item from Categories 1-10
  * is missing, unsearchable, or lacks a valid classification.
  */
 class CostCatalogueCompletenessTest {
 
     @Test
     fun everyManifestItemIsResolvableSearchableAndClassified() {
-        assertTrue("Manifest must contain all 596+ listed entries", CostCatalogue.MASTER_MANIFEST.size >= 590)
+        assertTrue("Manifest must contain all 560+ listed entries", CostCatalogue.MASTER_MANIFEST.size >= 560)
         CostCatalogue.MASTER_MANIFEST.forEach { (listedName, canonicalId) ->
             val item = CostCatalogue.byId(canonicalId)
             assertNotNull("Missing canonical item '$canonicalId' for '$listedName'", item)

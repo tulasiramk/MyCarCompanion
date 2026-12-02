@@ -13,6 +13,7 @@ import com.carcoststats.app.data.TransactionType
 import com.carcoststats.app.data.VehicleBackup
 import com.carcoststats.app.data.VehicleCostCalculator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,13 +24,34 @@ class CostCatalogueAndClassificationTest {
     private val today = LocalDate.parse("2026-12-02")
 
     @Test
-    fun all27MainCategoriesPresentAndNoDuplicateIds() {
-        assertEquals(27, CatalogueMainCategory.entries.size)
-        val ids = CostCatalogue.ITEMS.map { it.id }
-        assertEquals(ids.size, ids.toSet().size)
-        CatalogueMainCategory.entries.forEach { cat ->
-            assertTrue("Category ${cat.label} has no items", CostCatalogue.itemsForCategory(cat).isNotEmpty())
-        }
+    fun exactTenMainCategoriesInOrderAndNoUnwantedCategories() {
+        val expected = listOf(
+            "Maintenance & Servicing",
+            "Mechanical Parts & Repairs",
+            "Tyres & Wheels",
+            "Electrical, Electronics & AC",
+            "Body, Glass & Interior",
+            "Accessories & Upgrades",
+            "Cleaning & Detailing",
+            "Vehicle Services & Emergency",
+            "Documents & Insurance",
+            "Toll & Parking Charges"
+        )
+        assertEquals(expected, CatalogueMainCategory.entries.map { it.label })
+        assertEquals(28, CostCatalogue.SUBCATEGORIES.size)
+        val labels = CatalogueMainCategory.entries.map { it.label }.toSet()
+        assertFalse("Fuel & Energy" in labels)
+        assertFalse("Ownership/Financial Costs" in labels)
+        assertFalse("Trips/Usage Expenses" in labels)
+    }
+
+    @Test
+    fun hierarchicalSubcategoryAndItemFilteringWorks() {
+        val tollSubs = CostCatalogue.subcategoriesFor(CatalogueMainCategory.TOLL_PARKING_CHARGES)
+        assertEquals(listOf("10.1", "10.2", "10.3", "10.4"), tollSubs.map { it.code })
+        val ferryItems = CostCatalogue.itemsForSubcategory(CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.3")
+        assertEquals(listOf("Ferry charges", "Vehicle ferry charges"), ferryItems.map { it.name })
+        assertTrue(ferryItems.all { it.accountingClass == AccountingClassification.RUNNING_COST })
     }
 
     @Test
@@ -49,14 +71,17 @@ class CostCatalogueAndClassificationTest {
     @Test
     fun searchSupportsAliasesCaseInsensitiveAndPartialWords() {
         assertTrue(CostCatalogue.search("PPF").any { it.id == "paint_protection_film" })
-        assertTrue(CostCatalogue.search("injector cleaner").any { it.id == "fuel_injector_cleaner" })
+        assertTrue(CostCatalogue.search("puc").any { it.id == "puc_certificate" })
         assertTrue(CostCatalogue.search("fastag").any { it.id == "fastag_recharge" })
         assertTrue(CostCatalogue.search("brake pad").any { it.id == "brake_pads" })
         assertTrue(CostCatalogue.search("silencer").any { it.id == "muffler" })
     }
 
     @Test
-    fun fastagRechargeIsExcludedWalletTransferWhileTollIsRunningCost() {
+    fun insuranceIsOwnershipCostAndFastagRechargeIsExcluded() {
+        val ins = CostCatalogue.byId("comprehensive_insurance")!!
+        assertEquals(AccountingClassification.OWNERSHIP_COST, ins.accountingClass)
+
         val fastag = CostCatalogue.byId("fastag_recharge")!!
         assertEquals(TransactionType.WALLET_TRANSFER, fastag.transactionType)
         assertEquals(AccountingClassification.EXCLUDED_NON_VEHICLE, fastag.accountingClass)
@@ -73,48 +98,27 @@ class CostCatalogueAndClassificationTest {
         )
         val actualToll = ExpenseLog(
             date = "2026-06-05", odometerKm = 10_000, category = ExpenseCategory.TOLL,
-            title = "Toll", cost = 450.0,
-            catalogueItemId = "toll",
-            catalogueMainCategory = CatalogueMainCategory.TRIP_USAGE.label,
-            catalogueSubcategory = "Toll",
+            title = "Highway toll", cost = 450.0,
+            catalogueItemId = "highway_toll",
+            catalogueMainCategory = CatalogueMainCategory.TOLL_PARKING_CHARGES.label,
+            catalogueSubcategory = "Toll Charges",
             accountingClass = AccountingClassification.RUNNING_COST.name
         )
+        val insExp = ExpenseLog(
+            date = "2026-06-06", odometerKm = 10_000, category = ExpenseCategory.INSURANCE,
+            title = "Comprehensive insurance", cost = 25_000.0,
+            catalogueItemId = ins.id,
+            catalogueMainCategory = ins.mainCategory.label,
+            catalogueSubcategory = ins.subcategory,
+            accountingClass = ins.accountingClass.name
+        )
 
-        val s = VehicleCostCalculator.calculate(profile, fuels, listOf(fastagTopUp, actualToll), today = today)
+        val s = VehicleCostCalculator.calculate(profile, fuels, listOf(fastagTopUp, actualToll, insExp), today = today)
         assertEquals(10_450.0, s.runningCost, 0.01)
+        assertEquals(25_000.0, s.insuranceCost, 0.01)
         assertEquals(2_000.0, s.excludedCost, 0.01)
-        assertEquals(110_450.0, s.tco, 0.01)
-        assertEquals(110_450.0, s.netOwnershipCost, 0.01)
-    }
-
-    @Test
-    fun incomeRecoveriesReduceNetOwnershipOnlyWithoutTouchingRunningOrTco() {
-        val profile = CarProfile(purchaseDate = "2025-01-01", exShowroomPrice = 800_000.0, estimatedResaleValue = 700_000.0)
-        val fuels = listOf(FuelLog(date = "2026-06-01", odometerKm = 5_000, liters = 100.0, totalCost = 10_000.0))
-        val warrantyRefund = ExpenseLog(
-            date = "2026-07-01", odometerKm = 5_000, category = ExpenseCategory.OTHER,
-            title = "Warranty reimbursement", cost = 3_500.0,
-            catalogueItemId = "warranty_reimbursement",
-            catalogueMainCategory = CatalogueMainCategory.OWNERSHIP_FINANCIAL.label,
-            catalogueSubcategory = "Warranty reimbursement",
-            accountingClass = AccountingClassification.INCOME_RECOVERY.name
-        )
-        val food = ExpenseLog(
-            date = "2026-07-02", odometerKm = 5_000, category = ExpenseCategory.FOOD,
-            title = "Food during trip", cost = 1_200.0,
-            catalogueItemId = "food_during_trip",
-            accountingClass = AccountingClassification.EXCLUDED_NON_VEHICLE.name
-        )
-
-        val s = VehicleCostCalculator.calculate(profile, fuels, listOf(warrantyRefund, food), today = today)
-        assertEquals(10_000.0, s.runningCost, 0.01)
-        assertEquals(110_000.0, s.tco, 0.01)
-        assertEquals(3_500.0, s.recoveryIncome, 0.01)
-        assertEquals(1_200.0, s.excludedCost, 0.01)
-        assertEquals(106_500.0, s.netOwnershipCost, 0.01)
-        assertEquals(2.0, s.runningCostPerKm!!, 0.001)
-        assertEquals(21.3, s.netOwnershipCostPerKm!!, 0.001)
-        assertEquals(22.0, s.tcoPerKm!!, 0.001)
+        assertEquals(135_450.0, s.tco, 0.01)
+        assertEquals(135_450.0, s.netOwnershipCost, 0.01)
     }
 
     @Test
@@ -140,8 +144,8 @@ class CostCatalogueAndClassificationTest {
             date = "2026-08-01", odometerKm = 4000, category = ExpenseCategory.SPARES,
             title = "Brake pads", cost = 3200.0,
             catalogueItemId = "brake_pads",
-            catalogueMainCategory = "Braking System",
-            catalogueSubcategory = "Brake pads",
+            catalogueMainCategory = "Mechanical Parts & Repairs",
+            catalogueSubcategory = "Braking System",
             accountingClass = AccountingClassification.RUNNING_COST.name,
             transactionPurpose = TransactionPurpose.REPLACEMENT_REPAIR.name
         )
@@ -150,8 +154,8 @@ class CostCatalogueAndClassificationTest {
         )
         val restored = BackupJsonHelper.parseBackup(json).payload.vehicles[0].expenseLogs.single()
         assertEquals("brake_pads", restored.catalogueItemId)
-        assertEquals("Braking System", restored.catalogueMainCategory)
-        assertEquals("Brake pads", restored.catalogueSubcategory)
+        assertEquals("Mechanical Parts & Repairs", restored.catalogueMainCategory)
+        assertEquals("Braking System", restored.catalogueSubcategory)
         assertEquals(AccountingClassification.RUNNING_COST.name, restored.accountingClass)
         assertEquals(TransactionPurpose.REPLACEMENT_REPAIR.name, restored.transactionPurpose)
     }

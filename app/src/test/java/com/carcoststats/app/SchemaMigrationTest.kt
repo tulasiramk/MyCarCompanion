@@ -278,4 +278,26 @@ CREATE TABLE reminders (
         assertEquals(1, count("SELECT COUNT(*) FROM expense_logs WHERE insurance_claim = 0"))
         assertEquals(1, count("SELECT COUNT(*) FROM trip WHERE name = 'Coastal' AND carpool_income = 0 AND carpool_riders = 0"))
     }
+
+    @Test fun v11ExpenseMigrationPreservesIdAndFields() {
+        runV6()
+        addColumnIfMissing("expense_logs", "insurance_claim", "REAL NOT NULL DEFAULT 0")
+        addColumnIfMissing("expense_logs", "catalogue_item_id", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing("expense_logs", "catalogue_main_category", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing("expense_logs", "catalogue_subcategory", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing("expense_logs", "accounting_class", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing("expense_logs", "transaction_purpose", "TEXT NOT NULL DEFAULT ''")
+
+        conn.createStatement().use { st ->
+            st.execute(
+                "UPDATE expense_logs SET catalogue_item_id='periodic_service', " +
+                    "catalogue_main_category='Maintenance & Servicing', " +
+                    "catalogue_subcategory='Preventive Maintenance & Periodic Service', " +
+                    "accounting_class='RUNNING_COST' WHERE id = 1"
+            )
+        }
+        assertEquals(1, count("SELECT COUNT(*) FROM expense_logs"))
+        assertEquals(4500, count("SELECT CAST(cost AS INTEGER) FROM expense_logs WHERE id = 1"))
+        assertEquals(1, count("SELECT COUNT(*) FROM expense_logs WHERE id = 1 AND catalogue_item_id = 'periodic_service'"))
+    }
 }

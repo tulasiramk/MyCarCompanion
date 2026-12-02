@@ -33,7 +33,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.data.AccountingClassification
+import com.carcoststats.app.data.CatalogueMainCategory
 import com.carcoststats.app.data.CarCostDataState
+import com.carcoststats.app.data.ExpenseMigration
 import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.ExpenseCategory
 import com.carcoststats.app.data.ExpenseLog
@@ -57,11 +59,16 @@ fun ExpensesScreen(
     onAutoOpenHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var selectedCategory by remember { mutableStateOf<ExpenseCategory?>(null) }
+    var selectedMainFilter by remember { mutableStateOf<String?>(null) }
     var showCataloguePicker by remember { mutableStateOf(false) }
+    var pickerForEdit by remember { mutableStateOf(false) }
     var selectedCatalogue by remember { mutableStateOf<ResolvedCatalogueSelection?>(null) }
+    var editCatalogue by remember { mutableStateOf<ResolvedCatalogueSelection?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var editingExpense by remember { mutableStateOf<ExpenseLog?>(null) }
+    val hasUnmapped = remember(state.expenseLogs) {
+        state.expenseLogs.any { it.catalogueMainCategory == ExpenseMigration.UNMAPPED_LABEL || it.catalogueMainCategory.isBlank() }
+    }
     var pendingDeleteExpense by remember { mutableStateOf<ExpenseLog?>(null) }
     val cur = state.carProfile.currencySymbol
     var query by remember { mutableStateOf("") }
@@ -82,11 +89,17 @@ fun ExpensesScreen(
         }
     }
 
-    val filtered = remember(state.expenseLogs, selectedCategory, query, range) {
-        state.expenseLogs.filter {
-            (selectedCategory == null || it.category == selectedCategory) &&
-                matchesQuery(query, it.title, it.vendor, it.notes, it.date) &&
-                inDateRange(it.date, range)
+    val filtered = remember(state.expenseLogs, selectedMainFilter, query, range) {
+        state.expenseLogs.filter { log ->
+            val mainLabel = log.catalogueMainCategory.ifBlank { ExpenseMigration.UNMAPPED_LABEL }
+            val matchesCat = when (selectedMainFilter) {
+                null -> true
+                ExpenseMigration.UNMAPPED_LABEL -> mainLabel == ExpenseMigration.UNMAPPED_LABEL
+                else -> mainLabel == selectedMainFilter
+            }
+            matchesCat &&
+                matchesQuery(query, log.title, log.vendor, log.notes, log.date, log.catalogueMainCategory, log.catalogueSubcategory) &&
+                inDateRange(log.date, range)
         }
     }
     val filteredTotal = filtered.sumOf { it.cost }
@@ -105,43 +118,37 @@ fun ExpensesScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
-                    selected = selectedCategory == null,
-                    onClick = { selectedCategory = null },
+                    selected = selectedMainFilter == null,
+                    onClick = { selectedMainFilter = null },
                     label = { Text("All") }
                 )
-                ExpenseCategory.entries.forEach { cat ->
+                CatalogueMainCategory.entries.forEach { cat ->
                     FilterChip(
-                        selected = selectedCategory == cat,
-                        onClick = { selectedCategory = cat },
-                        label = { Text(cat.label) }
+                        selected = selectedMainFilter == cat.label,
+                        onClick = { selectedMainFilter = if (selectedMainFilter == cat.label) null else cat.label },
+                        label = { Text("${cat.number}. ${cat.label}") }
+                    )
+                }
+                if (hasUnmapped) {
+                    FilterChip(
+                        selected = selectedMainFilter == ExpenseMigration.UNMAPPED_LABEL,
+                        onClick = {
+                            selectedMainFilter = if (selectedMainFilter == ExpenseMigration.UNMAPPED_LABEL) null
+                            else ExpenseMigration.UNMAPPED_LABEL
+                        },
+                        label = { Text("Needs review") }
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    LogFilterBar(
-                        query = query,
-                        onQueryChange = { query = it },
-                        range = range,
-                        onRangeChange = { range = it },
-                        placeholder = "Search title, vendor, notes or date"
-                    )
-                }
-                Button(
-                    onClick = { showCataloguePicker = true },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Add Cost")
-                }
-            }
+            LogFilterBar(
+                query = query,
+                onQueryChange = { query = it },
+                range = range,
+                onRangeChange = { range = it },
+                placeholder = "Search item, category, vendor, notes or date"
+            )
             Spacer(modifier = Modifier.height(8.dp))
 
             SummaryCard(modifier = Modifier.fillMaxWidth()) {
@@ -152,7 +159,7 @@ fun ExpensesScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        "${selectedCategory?.label ?: "All Expenses"} (${filtered.size})",
+                        "${selectedMainFilter ?: "All Expenses"} (${filtered.size})",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
@@ -207,13 +214,26 @@ fun ExpensesScreen(
     }
 
     if (showCataloguePicker) {
+        val editRef = if (pickerForEdit) editingExpense else null
         CostCataloguePickerSheet(
+            initialItemId = editRef?.catalogueItemId.orEmpty(),
+            initialMainCategoryLabel = editRef?.catalogueMainCategory.orEmpty(),
+            initialSubcategoryLabel = editRef?.catalogueSubcategory.orEmpty(),
             onSelect = { resolved ->
-                selectedCatalogue = resolved
-                showCataloguePicker = false
-                showAddDialog = true
+                if (pickerForEdit) {
+                    editCatalogue = resolved
+                    showCataloguePicker = false
+                    pickerForEdit = false
+                } else {
+                    selectedCatalogue = resolved
+                    showCataloguePicker = false
+                    showAddDialog = true
+                }
             },
-            onDismiss = { showCataloguePicker = false }
+            onDismiss = {
+                showCataloguePicker = false
+                pickerForEdit = false
+            }
         )
     }
 
@@ -224,10 +244,11 @@ fun ExpensesScreen(
             catalogueSelection = selectedCatalogue,
             dateFormat = dateFormat,
             lastOdometer = state.stats.currentOdometerKm,
-            initialCategory = selectedCatalogue?.legacyCategory ?: selectedCategory ?: ExpenseCategory.SERVICE,
+            initialCategory = selectedCatalogue?.legacyCategory ?: ExpenseCategory.SERVICE,
             recentTitles = recentTitles,
             recentVendors = recentVendors,
             onPickFromCatalogue = {
+                pickerForEdit = false
                 showAddDialog = false
                 showCataloguePicker = true
             },
@@ -244,39 +265,48 @@ fun ExpensesScreen(
     }
 
     editingExpense?.let { expToEdit ->
-        AddEditExpenseDialog(
-            currencySymbol = cur,
-            existing = expToEdit,
-            catalogueSelection = null,
-            dateFormat = dateFormat,
-            lastOdometer = state.stats.currentOdometerKm,
-            initialCategory = expToEdit.category,
-            recentTitles = recentTitles,
-            recentVendors = recentVendors,
-            onPickFromCatalogue = null,
-            onDismiss = { editingExpense = null },
-            onSave = { date, odo, cat, title, cost, vendor, notes, receipt, claim, catId, mainCat, subCat, accClass, purpose ->
-                onUpdateExpense(
-                    expToEdit.copy(
-                        date = date,
-                        odometerKm = odo,
-                        category = cat,
-                        title = title,
-                        cost = cost,
-                        vendor = vendor,
-                        notes = notes,
-                        receiptUri = receipt,
-                        insuranceClaim = claim,
-                        catalogueItemId = catId,
-                        catalogueMainCategory = mainCat,
-                        catalogueSubcategory = subCat,
-                        accountingClass = accClass,
-                        transactionPurpose = purpose
+        if (!showCataloguePicker) {
+            AddEditExpenseDialog(
+                currencySymbol = cur,
+                existing = expToEdit,
+                catalogueSelection = editCatalogue,
+                dateFormat = dateFormat,
+                lastOdometer = state.stats.currentOdometerKm,
+                initialCategory = editCatalogue?.legacyCategory ?: expToEdit.category,
+                recentTitles = recentTitles,
+                recentVendors = recentVendors,
+                onPickFromCatalogue = {
+                    pickerForEdit = true
+                    showCataloguePicker = true
+                },
+                onDismiss = {
+                    editingExpense = null
+                    editCatalogue = null
+                },
+                onSave = { date, odo, cat, title, cost, vendor, notes, receipt, claim, catId, mainCat, subCat, accClass, purpose ->
+                    onUpdateExpense(
+                        expToEdit.copy(
+                            date = date,
+                            odometerKm = odo,
+                            category = cat,
+                            title = title,
+                            cost = cost,
+                            vendor = vendor,
+                            notes = notes,
+                            receiptUri = receipt,
+                            insuranceClaim = claim,
+                            catalogueItemId = catId,
+                            catalogueMainCategory = mainCat,
+                            catalogueSubcategory = subCat,
+                            accountingClass = accClass,
+                            transactionPurpose = purpose
+                        )
                     )
-                )
-                editingExpense = null
-            }
-        )
+                    editingExpense = null
+                    editCatalogue = null
+                }
+            )
+        }
     }
 
     pendingDeleteExpense?.let { expToDelete ->
@@ -327,7 +357,7 @@ private fun ExpenseLogCard(
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            log.category.label,
+                            log.catalogueMainCategory.ifBlank { log.category.label },
                             color = badgeColor,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
@@ -539,18 +569,7 @@ private fun AddEditExpenseDialog(
                     }
                 }
             }
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ExpenseCategory.entries.forEach { cat ->
-                        FilterChip(
-                            selected = category == cat,
-                            onClick = { category = cat },
-                            label = { Text(cat.label) }
-                        )
-                    }
-                }
+                // Old ExpenseCategory chips removed: category is assigned by the 3-level Smart Cost Catalogue.
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
