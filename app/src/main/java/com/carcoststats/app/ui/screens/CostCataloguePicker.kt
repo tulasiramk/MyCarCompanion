@@ -255,14 +255,20 @@ fun CostCataloguePickerSheet(
             onSave = { name, mainCat, accClass ->
                 val legacy = when (accClass) {
                     AccountingClassification.RUNNING_COST -> when (mainCat) {
-                        CatalogueMainCategory.ROUTINE_MAINTENANCE -> ExpenseCategory.SERVICE
-                        CatalogueMainCategory.WASHING_DETAILING -> ExpenseCategory.MAINTENANCE
-                        CatalogueMainCategory.REPAIRS_LABOUR, CatalogueMainCategory.BODY_EXTERIOR -> ExpenseCategory.REPAIR
+                        CatalogueMainCategory.PREVENTIVE_MAINTENANCE -> ExpenseCategory.SERVICE
+                        CatalogueMainCategory.WASHING_DETAILING,
+                        CatalogueMainCategory.ENGINE_CONSUMABLES,
+                        CatalogueMainCategory.SMALL_ACCESSORIES_CONSUMABLES -> ExpenseCategory.MAINTENANCE
+                        CatalogueMainCategory.REPAIRS_BREAKDOWN,
+                        CatalogueMainCategory.ROADSIDE_EMERGENCY,
+                        CatalogueMainCategory.BODY_EXTERIOR_INTERIOR -> ExpenseCategory.REPAIR
                         else -> ExpenseCategory.SPARES
                     }
                     AccountingClassification.OWNERSHIP_COST -> when (mainCat) {
                         CatalogueMainCategory.INSURANCE_PROTECTION -> ExpenseCategory.INSURANCE
-                        CatalogueMainCategory.ACCESSORIES_UPGRADES -> ExpenseCategory.ACCESSORIES
+                        CatalogueMainCategory.FUNCTIONAL_SAFETY_ACC,
+                        CatalogueMainCategory.COMFORT_CONVENIENCE_ACC,
+                        CatalogueMainCategory.APPEARANCE_STYLING_ACC -> ExpenseCategory.ACCESSORIES
                         else -> ExpenseCategory.OTHER
                     }
                     AccountingClassification.INCOME_RECOVERY,
@@ -319,7 +325,7 @@ private fun CatalogueRow(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "${item.mainCategory.code}. ${item.mainCategory.label}",
+                    "${item.mainCategory.code}. ${item.mainCategory.label} • ${item.transactionType.label}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
