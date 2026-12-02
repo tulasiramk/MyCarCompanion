@@ -94,7 +94,7 @@ class V151FeaturesTest {
 
     @Test
     fun backupCompatibilityWithoutIsArchivedAndWithArchivedHistory() {
-        assertEquals(9, Schema.VERSION)
+        assertEquals(10, Schema.VERSION)
         val archived = VehicleBackup(
             carProfile = CarProfile(name = "Old Swift", isArchived = true),
             fuelLogs = listOf(FuelLog(date = "2026-01-10", odometerKm = 45000, liters = 35.0, totalCost = 3500.0)),
