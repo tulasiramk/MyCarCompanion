@@ -329,6 +329,7 @@ fun CostCataloguePickerSheet(
                         else -> ExpenseCategory.OTHER
                     }
                     AccountingClassification.INCOME_RECOVERY,
+                    AccountingClassification.BREAKDOWN_ALTERNATE_TRANSPORT,
                     AccountingClassification.EXCLUDED_NON_VEHICLE -> ExpenseCategory.OTHER
                 }
                 val custom = CustomCatalogueItem(
