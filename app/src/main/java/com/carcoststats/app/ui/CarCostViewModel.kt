@@ -398,8 +398,9 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                 if (mode == RestoreMode.REPLACE && pending.hasExistingData) {
                     withContext(Dispatchers.IO) { BackupManager.createSafetyBackup(appContext) }
                 }
-                repository.restoreBackup(pending.staged.parsed.payload, mode)
+                val restored = repository.restoreBackup(pending.staged.parsed.payload, mode)
                 _monthlyBudgets.value = loadMonthlyBudgets()
+                restored
             }
             outcome.onSuccess { res ->
                 val failedReceipts = runCatching {
