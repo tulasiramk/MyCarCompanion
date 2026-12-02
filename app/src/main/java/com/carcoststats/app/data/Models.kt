@@ -341,3 +341,67 @@ data class DashboardStats(
         get() = if (totalDistanceKm > 0) totalOwnershipCost / totalDistanceKm else 0.0
 
 }
+
+data class CostLineItem(
+    val name: String,
+    val amount: Double
+)
+
+private const val LINE_ITEMS_HEADER = "Breakdown:"
+
+fun sumCostLineItems(items: List<CostLineItem>): Double =
+    items.sumOf { it.amount.coerceAtLeast(0.0) }
+
+fun formatCostLineItemsBlock(items: List<CostLineItem>): String {
+    val valid = items.filter { it.name.isNotBlank() && it.amount > 0.0 }
+    if (valid.isEmpty()) return ""
+    return buildString {
+        append(LINE_ITEMS_HEADER)
+        valid.forEach { item ->
+            append("\n• ")
+            append(item.name.trim())
+            append(": ")
+            append(String.format(java.util.Locale.US, "%.2f", item.amount))
+        }
+    }
+}
+
+fun mergeLineItemsIntoNotes(userNotes: String, items: List<CostLineItem>): String {
+    val cleanUserNotes = userNotes.trim()
+    val block = formatCostLineItemsBlock(items)
+    return when {
+        block.isBlank() -> cleanUserNotes
+        cleanUserNotes.isBlank() -> block
+        else -> "$cleanUserNotes\n\n$block"
+    }
+}
+
+fun parseLineItemsFromNotes(notes: String): Pair<List<CostLineItem>, String> {
+    if (notes.isBlank()) return emptyList<CostLineItem>() to ""
+    val lines = notes.lines()
+    val headerIdx = lines.indexOfFirst { it.trim() == LINE_ITEMS_HEADER }
+    if (headerIdx < 0) return emptyList<CostLineItem>() to notes
+    val parsed = mutableListOf<CostLineItem>()
+    val remaining = mutableListOf<String>()
+    lines.forEachIndexed { idx, line ->
+        if (idx < headerIdx) {
+            remaining.add(line)
+        } else if (idx > headerIdx) {
+            val trimmed = line.trim()
+            if (trimmed.startsWith("• ")) {
+                val body = trimmed.removePrefix("• ")
+                val sep = body.lastIndexOf(": ")
+                val name = if (sep > 0) body.substring(0, sep).trim() else ""
+                val amt = if (sep > 0) body.substring(sep + 2).trim().toDoubleOrNull() else null
+                if (name.isNotBlank() && amt != null && amt > 0.0) {
+                    parsed.add(CostLineItem(name, amt))
+                } else {
+                    remaining.add(line)
+                }
+            } else if (trimmed.isNotEmpty()) {
+                remaining.add(line)
+            }
+        }
+    }
+    return parsed to remaining.joinToString("\n").trim()
+}

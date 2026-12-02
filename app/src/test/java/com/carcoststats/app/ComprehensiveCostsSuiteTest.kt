@@ -210,4 +210,22 @@ class ComprehensiveCostsSuiteTest {
         assertEquals(updated, updated.withInsuranceExpense(serviceExpense, "2028-01-01"))
         assertEquals(updated, updated.withInsuranceExpense(insExpense, ""))
     }
+
+    @Test
+    fun multipleLineItemsSumAndRoundTripThroughNotes() {
+        val items = listOf(
+            CostLineItem("Engine oil", 2800.0),
+            CostLineItem("Oil filter", 450.0),
+            CostLineItem("Service labour", 1250.0)
+        )
+        assertEquals(4500.0, sumCostLineItems(items), 0.001)
+
+        val merged = mergeLineItemsIntoNotes("Paid via UPI", items)
+        val (parsed, remainingNotes) = parseLineItemsFromNotes(merged)
+        assertEquals("Paid via UPI", remainingNotes)
+        assertEquals(3, parsed.size)
+        assertEquals("Engine oil", parsed[0].name)
+        assertEquals(2800.0, parsed[0].amount, 0.001)
+        assertEquals(4500.0, sumCostLineItems(parsed), 0.001)
+    }
 }

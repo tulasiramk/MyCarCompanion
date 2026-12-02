@@ -35,23 +35,32 @@ class CostCatalogueAndClassificationTest {
             "Cleaning & Detailing",
             "Vehicle Services & Emergency",
             "Documents & Insurance",
-            "Toll & Parking Charges"
+            "Road, Toll, Parking & Trip Vehicle Charges"
         )
         assertEquals(expected, CatalogueMainCategory.entries.map { it.label })
-        assertEquals(28, CostCatalogue.SUBCATEGORIES.size)
+        assertEquals(29, CostCatalogue.SUBCATEGORIES.size)
         val labels = CatalogueMainCategory.entries.map { it.label }.toSet()
         assertFalse("Fuel & Energy" in labels)
         assertFalse("Ownership/Financial Costs" in labels)
         assertFalse("Trips/Usage Expenses" in labels)
+        assertFalse("Trips & Usage Expenses" in labels)
     }
 
     @Test
     fun hierarchicalSubcategoryAndItemFilteringWorks() {
         val tollSubs = CostCatalogue.subcategoriesFor(CatalogueMainCategory.TOLL_PARKING_CHARGES)
-        assertEquals(listOf("10.1", "10.2", "10.3", "10.4"), tollSubs.map { it.code })
-        val ferryItems = CostCatalogue.itemsForSubcategory(CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.3")
-        assertEquals(listOf("Ferry charges", "Vehicle ferry charges"), ferryItems.map { it.name })
-        assertTrue(ferryItems.all { it.accountingClass == AccountingClassification.RUNNING_COST })
+        assertEquals(listOf("10.1", "10.2", "10.3", "10.4", "10.5"), tollSubs.map { it.code })
+        val ferryBorderItems = CostCatalogue.itemsForSubcategory(CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.3")
+        assertEquals(
+            listOf("Ferry charges", "Vehicle ferry charges", "State border fee", "Entry fee", "Road permit fee", "Congestion charge"),
+            ferryBorderItems.map { it.name }
+        )
+        assertEquals(AccountingClassification.OWNERSHIP_COST, CostCatalogue.byId("road_permit_fee")!!.accountingClass)
+        assertEquals(AccountingClassification.RUNNING_COST, CostCatalogue.byId("highway_parking")!!.accountingClass)
+        val breakdownTaxi = CostCatalogue.byId("taxi_alternate_transport_breakdown")!!
+        assertEquals("10.4", breakdownTaxi.subcategoryCode)
+        assertEquals(AccountingClassification.BREAKDOWN_ALTERNATE_TRANSPORT, breakdownTaxi.accountingClass)
+        assertEquals(7, CostCatalogue.itemsForSubcategory(CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.5").size)
     }
 
     @Test

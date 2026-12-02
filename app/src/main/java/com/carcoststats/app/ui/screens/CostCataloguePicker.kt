@@ -421,6 +421,7 @@ fun classificationColor(classification: AccountingClassification): Color = when 
     AccountingClassification.RUNNING_COST -> TealSecondary
     AccountingClassification.OWNERSHIP_COST -> MaterialTheme.colorScheme.primary
     AccountingClassification.INCOME_RECOVERY -> Color(0xFF16A34A)
+    AccountingClassification.BREAKDOWN_ALTERNATE_TRANSPORT -> AmberAccent
     AccountingClassification.EXCLUDED_NON_VEHICLE -> CoralRepair
 }
 

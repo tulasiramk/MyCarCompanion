@@ -62,4 +62,48 @@ class ExpenseMigrationTest {
         assertEquals("", migrated.catalogueItemId)
         assertEquals(ExpenseMigration.UNMAPPED_LABEL, migrated.catalogueMainCategory)
     }
+
+    @Test
+    fun oldCategory10AndCategory25ItemsMigrateToMergedCategory10() {
+        val oldToll = ExpenseLog(
+            id = 101L, vehicleId = 1L, date = "2026-06-02", odometerKm = 2100,
+            category = ExpenseCategory.TOLL, title = "Highway toll", cost = 180.0,
+            catalogueItemId = "highway_toll",
+            catalogueMainCategory = "Toll & Parking Charges",
+            catalogueSubcategory = "Toll Charges",
+            accountingClass = AccountingClassification.RUNNING_COST.name
+        )
+        val migratedToll = ExpenseMigration.migrateLog(oldToll)
+        assertEquals(101L, migratedToll.id)
+        assertEquals("Road, Toll, Parking & Trip Vehicle Charges", migratedToll.catalogueMainCategory)
+        assertEquals("highway_toll", migratedToll.catalogueItemId)
+
+        val borderFee = ExpenseLog(
+            id = 102L, vehicleId = 1L, date = "2026-06-03", odometerKm = 2200,
+            category = ExpenseCategory.OTHER, title = "State border fee", cost = 300.0,
+            catalogueMainCategory = "Trips & Usage Expenses"
+        )
+        val migratedBorder = ExpenseMigration.migrateLog(borderFee)
+        assertEquals("state_border_fee", migratedBorder.catalogueItemId)
+        assertEquals("Ferry & Border Charges", migratedBorder.catalogueSubcategory)
+        assertEquals(AccountingClassification.RUNNING_COST.name, migratedBorder.accountingClass)
+
+        val breakdownTaxi = ExpenseLog(
+            id = 103L, vehicleId = 1L, date = "2026-06-04", odometerKm = 2250,
+            category = ExpenseCategory.OTHER, title = "Breakdown taxi", cost = 650.0,
+            catalogueMainCategory = "Trips & Usage Expenses"
+        )
+        val migratedTaxi = ExpenseMigration.migrateLog(breakdownTaxi)
+        assertEquals("taxi_alternate_transport_breakdown", migratedTaxi.catalogueItemId)
+        assertEquals(AccountingClassification.BREAKDOWN_ALTERNATE_TRANSPORT.name, migratedTaxi.accountingClass)
+
+        val driverFood = ExpenseLog(
+            id = 104L, vehicleId = 1L, date = "2026-06-05", odometerKm = 2300,
+            category = ExpenseCategory.OTHER, title = "Driver food", cost = 250.0,
+            catalogueMainCategory = "Trips & Usage Expenses"
+        )
+        val migratedDriverFood = ExpenseMigration.migrateLog(driverFood)
+        assertEquals(ExpenseMigration.UNMAPPED_LABEL, migratedDriverFood.catalogueMainCategory)
+        assertEquals(AccountingClassification.EXCLUDED_NON_VEHICLE.name, migratedDriverFood.accountingClass)
+    }
 }

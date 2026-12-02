@@ -51,7 +51,35 @@ object ExpenseMigration {
         Regex("(?i)\\b(road tax)\\b") to "road_tax",
         Regex("(?i)\\b(fastag recharge|fastag topup|toll tag issuance)\\b") to "fastag_recharge",
         Regex("(?i)\\b(challan|fine)\\b") to "challan",
+        Regex("(?i)\\b(highway parking)\\b") to "highway_parking",
+        Regex("(?i)\\b(valet parking)\\b") to "valet_parking",
+        Regex("(?i)\\b(airport parking)\\b") to "airport_parking",
+        Regex("(?i)\\b(hotel parking)\\b") to "hotel_parking",
+        Regex("(?i)\\b(overnight parking)\\b") to "overnight_parking",
+        Regex("(?i)\\b(railway station parking)\\b") to "railway_station_parking",
+        Regex("(?i)\\b(mall parking)\\b") to "mall_parking",
+        Regex("(?i)\\b(private parking)\\b") to "private_parking",
+        Regex("(?i)\\b(fastag toll|fastag deduction)\\b") to "fastag_toll_deduction",
+        Regex("(?i)\\b(expressway toll)\\b") to "expressway_toll",
+        Regex("(?i)\\b(bridge toll)\\b") to "bridge_toll",
+        Regex("(?i)\\b(tunnel toll)\\b") to "tunnel_toll",
+        Regex("(?i)\\b(state border fee|border fee)\\b") to "state_border_fee",
+        Regex("(?i)\\b(entry fee)\\b") to "entry_fee",
+        Regex("(?i)\\b(road permit)\\b") to "road_permit_fee",
+        Regex("(?i)\\b(congestion charge)\\b") to "congestion_charge",
+        Regex("(?i)\\b(vehicle ferry)\\b") to "vehicle_ferry_charges",
         Regex("(?i)\\b(ferry)\\b") to "ferry_charges",
+        Regex("(?i)\\b(car transport by trailer)\\b") to "car_transport_by_trailer",
+        Regex("(?i)\\b(car transport by truck|car transport)\\b") to "car_transport_by_truck",
+        Regex("(?i)\\b(vehicle carrier)\\b") to "vehicle_carrier_charges",
+        Regex("(?i)\\b(transportation by train|car by train)\\b") to "vehicle_transportation_by_train",
+        Regex("(?i)\\b(breakdown taxi|alternate transport|cab during breakdown)\\b") to "taxi_alternate_transport_breakdown",
+        Regex("(?i)\\b(trip cleaning)\\b") to "trip_cleaning",
+        Regex("(?i)\\b(trip inspection)\\b") to "trip_inspection",
+        Regex("(?i)\\b(trip preparation)\\b") to "trip_preparation",
+        Regex("(?i)\\b(trip repair)\\b") to "trip_repair",
+        Regex("(?i)\\b(trip consumables)\\b") to "trip_consumables",
+        Regex("(?i)\\b(carpool)\\b") to "carpooling_related_vehicle_expense",
         Regex("(?i)\\b(parking)\\b") to "public_parking",
         Regex("(?i)\\b(toll)\\b") to "highway_toll",
         Regex("(?i)\\b(tow|towing)\\b") to "towing"
@@ -77,8 +105,18 @@ object ExpenseMigration {
             return applyItem(log, item)
         }
 
-        // 3. Deterministic regex match on known historical titles
+        // 3. Keep non-vehicle driver/rental expenses out of Running Cost
         val title = log.title.trim()
+        if (Regex("(?i)\\b(driver food|driver accommodation|driver allowance|vehicle rental)\\b").containsMatchIn(title)) {
+            return log.copy(
+                catalogueItemId = "",
+                catalogueMainCategory = UNMAPPED_LABEL,
+                catalogueSubcategory = UNMAPPED_LABEL,
+                accountingClass = AccountingClassification.EXCLUDED_NON_VEHICLE.name
+            )
+        }
+
+        // 4. Deterministic regex match on known historical titles
         for ((pattern, itemId) in TITLE_TO_ITEM_ID) {
             if (pattern.containsMatchIn(title)) {
                 CostCatalogue.byId(itemId)?.let { item ->

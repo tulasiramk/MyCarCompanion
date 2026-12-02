@@ -4,6 +4,7 @@ enum class AccountingClassification(val label: String, val shortLabel: String) {
     RUNNING_COST("Running Cost", "Running"),
     OWNERSHIP_COST("Ownership Cost", "Ownership"),
     INCOME_RECOVERY("Income / Recovery", "Income"),
+    BREAKDOWN_ALTERNATE_TRANSPORT("Breakdown / Alternate Transport", "Alt. Transport"),
     EXCLUDED_NON_VEHICLE("Excluded / Non-vehicle Expense", "Excluded")
 }
 
@@ -31,7 +32,7 @@ enum class CatalogueMainCategory(val number: Int, val code: String, val label: S
     CLEANING_DETAILING(7, "7", "Cleaning & Detailing"),
     VEHICLE_SERVICES_EMERGENCY(8, "8", "Vehicle Services & Emergency"),
     DOCUMENTS_INSURANCE(9, "9", "Documents & Insurance"),
-    TOLL_PARKING_CHARGES(10, "10", "Toll & Parking Charges")
+    TOLL_PARKING_CHARGES(10, "10", "Road, Toll, Parking & Trip Vehicle Charges")
 }
 
 data class CatalogueSubcategory(val mainCategory: CatalogueMainCategory, val code: String, val label: String)
@@ -85,8 +86,9 @@ object CostCatalogue {
         CatalogueSubcategory(CatalogueMainCategory.DOCUMENTS_INSURANCE, "9.2", "Insurance & Protection"),
         CatalogueSubcategory(CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.1", "Toll Charges"),
         CatalogueSubcategory(CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.2", "Parking Charges"),
-        CatalogueSubcategory(CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.3", "Ferry Charges"),
-        CatalogueSubcategory(CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.4", "Vehicle Transport Charges")
+        CatalogueSubcategory(CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.3", "Ferry & Border Charges"),
+        CatalogueSubcategory(CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.4", "Vehicle Transport & Alternate Transport"),
+        CatalogueSubcategory(CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.5", "Trip-Related Vehicle Expenses")
     )
 
     val ITEMS: List<CostCatalogueItem> = listOf(
@@ -619,7 +621,7 @@ object CostCatalogue {
         CostCatalogueItem("tunnel_toll", "Tunnel toll", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.1", "Toll Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.TOLL, TransactionType.EXPENSE, emptyList(), false, ""),
         CostCatalogueItem("city_entry_toll", "City entry toll", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.1", "Toll Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.TOLL, TransactionType.EXPENSE, emptyList(), false, ""),
         CostCatalogueItem("electronic_toll_deduction", "Electronic toll deduction", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.1", "Toll Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.TOLL, TransactionType.EXPENSE, emptyList(), false, ""),
-        CostCatalogueItem("fastag_toll_deduction", "FASTag toll deduction", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.1", "Toll Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.TOLL, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("fastag_toll_deduction", "FASTag toll deduction", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.1", "Toll Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.TOLL, TransactionType.EXPENSE, listOf("fastag toll"), false, ""),
         CostCatalogueItem("public_parking", "Public parking", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.2", "Parking Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.PARKING, TransactionType.EXPENSE, listOf("parking"), false, ""),
         CostCatalogueItem("private_parking", "Private parking", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.2", "Parking Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.PARKING, TransactionType.EXPENSE, emptyList(), false, ""),
         CostCatalogueItem("mall_parking", "Mall parking", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.2", "Parking Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.PARKING, TransactionType.EXPENSE, emptyList(), false, ""),
@@ -628,13 +630,26 @@ object CostCatalogue {
         CostCatalogueItem("hotel_parking", "Hotel parking", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.2", "Parking Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.PARKING, TransactionType.EXPENSE, emptyList(), false, ""),
         CostCatalogueItem("overnight_parking", "Overnight parking", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.2", "Parking Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.PARKING, TransactionType.EXPENSE, emptyList(), false, ""),
         CostCatalogueItem("valet_parking", "Valet parking", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.2", "Parking Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.PARKING, TransactionType.EXPENSE, emptyList(), false, ""),
-        CostCatalogueItem("ferry_charges", "Ferry charges", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.3", "Ferry Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
-        CostCatalogueItem("vehicle_ferry_charges", "Vehicle ferry charges", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.3", "Ferry Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
-        CostCatalogueItem("car_transport_by_truck", "Car transport by truck", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.4", "Vehicle Transport Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
-        CostCatalogueItem("car_transport_by_trailer", "Car transport by trailer", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.4", "Vehicle Transport Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
-        CostCatalogueItem("vehicle_carrier_charges", "Vehicle carrier charges", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.4", "Vehicle Transport Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
-        CostCatalogueItem("vehicle_transportation_by_train", "Vehicle transportation by train", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.4", "Vehicle Transport Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
-        CostCatalogueItem("other_vehicle_transport_charges", "Other vehicle transport charges", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.4", "Vehicle Transport Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, "")
+        CostCatalogueItem("highway_parking", "Highway parking", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.2", "Parking Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.PARKING, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("ferry_charges", "Ferry charges", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.3", "Ferry & Border Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("vehicle_ferry_charges", "Vehicle ferry charges", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.3", "Ferry & Border Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("state_border_fee", "State border fee", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.3", "Ferry & Border Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, listOf("border fee"), false, ""),
+        CostCatalogueItem("entry_fee", "Entry fee", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.3", "Ferry & Border Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("road_permit_fee", "Road permit fee", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.3", "Ferry & Border Charges", AccountingClassification.OWNERSHIP_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("congestion_charge", "Congestion charge", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.3", "Ferry & Border Charges", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("car_transport_by_truck", "Car transport by truck", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.4", "Vehicle Transport & Alternate Transport", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("car_transport_by_trailer", "Car transport by trailer", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.4", "Vehicle Transport & Alternate Transport", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("vehicle_carrier_charges", "Vehicle carrier charges", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.4", "Vehicle Transport & Alternate Transport", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("vehicle_transportation_by_train", "Vehicle transportation by train", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.4", "Vehicle Transport & Alternate Transport", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("other_vehicle_transport_charges", "Other vehicle transport charges", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.4", "Vehicle Transport & Alternate Transport", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("taxi_alternate_transport_breakdown", "Taxi / alternate transport during vehicle breakdown", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.4", "Vehicle Transport & Alternate Transport", AccountingClassification.BREAKDOWN_ALTERNATE_TRANSPORT, ExpenseCategory.OTHER, TransactionType.PERSONAL_TRIP, listOf("breakdown taxi", "alternate transport", "cab during breakdown"), false, "Separately tracked from vehicle Running Cost."),
+        CostCatalogueItem("trip_cleaning", "Trip cleaning", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.5", "Trip-Related Vehicle Expenses", AccountingClassification.RUNNING_COST, ExpenseCategory.MAINTENANCE, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("trip_inspection", "Trip inspection", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.5", "Trip-Related Vehicle Expenses", AccountingClassification.RUNNING_COST, ExpenseCategory.SERVICE, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("trip_preparation", "Trip preparation", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.5", "Trip-Related Vehicle Expenses", AccountingClassification.RUNNING_COST, ExpenseCategory.MAINTENANCE, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("trip_repair", "Trip repair", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.5", "Trip-Related Vehicle Expenses", AccountingClassification.RUNNING_COST, ExpenseCategory.REPAIR, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("trip_consumables", "Trip consumables", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.5", "Trip-Related Vehicle Expenses", AccountingClassification.RUNNING_COST, ExpenseCategory.MAINTENANCE, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("carpooling_related_vehicle_expense", "Carpooling-related vehicle expense", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.5", "Trip-Related Vehicle Expenses", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
+        CostCatalogueItem("other_trip_related_vehicle_expense", "Other trip-related vehicle expense", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.5", "Trip-Related Vehicle Expenses", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, "")
     )
 
     val MASTER_MANIFEST: Map<String, String> = mapOf(
@@ -1199,13 +1214,26 @@ object CostCatalogue {
         "Hotel parking" to "hotel_parking",
         "Overnight parking" to "overnight_parking",
         "Valet parking" to "valet_parking",
+        "Highway parking" to "highway_parking",
         "Ferry charges" to "ferry_charges",
         "Vehicle ferry charges" to "vehicle_ferry_charges",
+        "State border fee" to "state_border_fee",
+        "Entry fee" to "entry_fee",
+        "Road permit fee" to "road_permit_fee",
+        "Congestion charge" to "congestion_charge",
         "Car transport by truck" to "car_transport_by_truck",
         "Car transport by trailer" to "car_transport_by_trailer",
         "Vehicle carrier charges" to "vehicle_carrier_charges",
         "Vehicle transportation by train" to "vehicle_transportation_by_train",
-        "Other vehicle transport charges" to "other_vehicle_transport_charges"
+        "Other vehicle transport charges" to "other_vehicle_transport_charges",
+        "Taxi / alternate transport during vehicle breakdown" to "taxi_alternate_transport_breakdown",
+        "Trip cleaning" to "trip_cleaning",
+        "Trip inspection" to "trip_inspection",
+        "Trip preparation" to "trip_preparation",
+        "Trip repair" to "trip_repair",
+        "Trip consumables" to "trip_consumables",
+        "Carpooling-related vehicle expense" to "carpooling_related_vehicle_expense",
+        "Other trip-related vehicle expense" to "other_trip_related_vehicle_expense"
     )
 
     private val byIdMap: Map<String, CostCatalogueItem> = ITEMS.associateBy { it.id }

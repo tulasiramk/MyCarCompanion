@@ -46,6 +46,11 @@ import com.carcoststats.app.ui.theme.AmberAccent
 import com.carcoststats.app.ui.theme.CoralRepair
 import com.carcoststats.app.ui.theme.IndigoSpares
 import com.carcoststats.app.ui.theme.TealSecondary
+import androidx.compose.material.icons.filled.Close
+import com.carcoststats.app.data.CostLineItem
+import com.carcoststats.app.data.mergeLineItemsIntoNotes
+import com.carcoststats.app.data.parseLineItemsFromNotes
+import com.carcoststats.app.data.sumCostLineItems
 import java.time.LocalDate
 
 @Composable
@@ -503,15 +508,33 @@ private fun AddEditExpenseDialog(
     var title by remember(existing, catalogueSelection) {
         mutableStateOf(catalogueSelection?.item?.name ?: existing?.title ?: "")
     }
+    val parsedExisting = remember(existing) { parseLineItemsFromNotes(existing?.notes.orEmpty()) }
+    var useItemizedParts by remember(existing) { mutableStateOf(parsedExisting.first.isNotEmpty()) }
+    var lineItems by remember(existing, catalogueSelection) {
+        mutableStateOf(
+            when {
+                parsedExisting.first.isNotEmpty() -> parsedExisting.first.map { it.name to money(it.amount) }
+                catalogueSelection != null -> listOf(catalogueSelection.item.name to "")
+                else -> listOf("" to "")
+            }
+        )
+    }
+    var showAddPartPicker by remember { mutableStateOf(false) }
+
     // The amount typed is the full bill; what the owner pays is the bill minus the insurer's share
     var billText by remember { mutableStateOf(existing?.let { money(it.billAmount) } ?: "") }
     var claimText by remember { mutableStateOf(existing?.insuranceClaim?.takeIf { it > 0 }?.let { money(it) } ?: "") }
     var vendor by remember { mutableStateOf(existing?.vendor ?: "") }
-    var notes by remember { mutableStateOf(existing?.notes ?: "") }
+    var notes by remember { mutableStateOf(if (parsedExisting.first.isNotEmpty()) parsedExisting.second else existing?.notes.orEmpty()) }
     var receiptUri by remember { mutableStateOf(existing?.receiptUri ?: "") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    val bill = billText.trim().toDoubleOrNull()
+    val parsedLineItems = lineItems.mapNotNull { (name, amtStr) ->
+        val amt = amtStr.trim().toDoubleOrNull()
+        if (name.isNotBlank() && amt != null && amt > 0.0) CostLineItem(name.trim(), amt) else null
+    }
+    val itemizedTotal = sumCostLineItems(parsedLineItems)
+    val bill = if (useItemizedParts) (if (parsedLineItems.isNotEmpty()) itemizedTotal else null) else billText.trim().toDoubleOrNull()
     val claim = if (category.claimable) (claimText.trim().toDoubleOrNull() ?: 0.0) else 0.0
     val youPay = if (bill != null) bill - claim else null
     val titleChips = (recentTitles[category].orEmpty() + QUICK_TITLES[category].orEmpty()).distinct().take(8)
@@ -622,14 +645,129 @@ private fun AddEditExpenseDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                OutlinedTextField(
-                    value = billText,
-                    onValueChange = { billText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = { Text(if (category.claimable) "Total bill ($currencySymbol)" else "Cost ($currencySymbol)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = !useItemizedParts,
+                        onClick = {
+                            if (useItemizedParts && itemizedTotal > 0.0) {
+                                billText = money(itemizedTotal)
+                            }
+                            useItemizedParts = false
+                        },
+                        label = { Text("Whole sum") }
+                    )
+                    FilterChip(
+                        selected = useItemizedParts,
+                        onClick = {
+                            if (!useItemizedParts) {
+                                val currentAmt = billText.trim()
+                                val firstName = title.trim().ifBlank { catalogueSelection?.item?.name.orEmpty() }
+                                if (lineItems.size == 1 && lineItems[0].second.isBlank() && currentAmt.isNotBlank()) {
+                                    lineItems = listOf((lineItems[0].first.ifBlank { firstName }) to currentAmt)
+                                } else if (lineItems.isEmpty()) {
+                                    lineItems = listOf(firstName to currentAmt)
+                                }
+                            }
+                            useItemizedParts = true
+                        },
+                        label = { Text("Multiple items") }
+                    )
+                }
+                if (!useItemizedParts) {
+                    OutlinedTextField(
+                        value = billText,
+                        onValueChange = { billText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text(if (category.claimable) "Total bill ($currencySymbol)" else "Cost ($currencySymbol)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            lineItems.forEachIndexed { index, (itemName, itemAmt) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = itemName,
+                                        onValueChange = { updated ->
+                                            lineItems = lineItems.toMutableList().also {
+                                                it[index] = updated to itemAmt
+                                            }
+                                        },
+                                        label = { Text("Item ${index + 1}") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1.4f)
+                                    )
+                                    OutlinedTextField(
+                                        value = itemAmt,
+                                        onValueChange = { updated ->
+                                            val filtered = updated.filter { ch -> ch.isDigit() || ch == '.' }
+                                            lineItems = lineItems.toMutableList().also {
+                                                it[index] = itemName to filtered
+                                            }
+                                        },
+                                        label = { Text(currencySymbol) },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                        singleLine = true,
+                                        modifier = Modifier.weight(0.9f)
+                                    )
+                                    if (lineItems.size > 1) {
+                                        IconButton(
+                                            onClick = {
+                                                lineItems = lineItems.toMutableList().also { it.removeAt(index) }
+                                            },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(Icons.Default.Close, contentDescription = "Remove item")
+                                        }
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TextButton(
+                                    onClick = { lineItems = lineItems + ("" to "") }
+                                ) { Text("+ Add item") }
+                                TextButton(
+                                    onClick = { showAddPartPicker = true }
+                                ) { Text("+ From catalogue") }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Total (${parsedLineItems.size} items)",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    formatCurrency(itemizedTotal, currencySymbol),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TealSecondary
+                                )
+                            }
+                        }
+                    }
+                }
                 if (category.claimable) {
                     OutlinedTextField(
                         value = claimText,
@@ -689,7 +827,22 @@ private fun AddEditExpenseDialog(
                 Button(
                     onClick = {
                         val odo = odoText.trim().toIntOrNull() ?: 0
-                        val effectiveTitle = title.trim().ifBlank { category.label }
+                        val nonEmptyRows = lineItems.filter { it.first.isNotBlank() || it.second.isNotBlank() }
+                        val hasIncompleteRow = useItemizedParts && nonEmptyRows.any {
+                            val amt = it.second.trim().toDoubleOrNull()
+                            it.first.isBlank() || amt == null || amt <= 0.0
+                        }
+                        val effectiveTitle = title.trim().ifBlank {
+                            if (useItemizedParts && parsedLineItems.isNotEmpty()) {
+                                if (parsedLineItems.size == 1) parsedLineItems[0].name
+                                else "${parsedLineItems[0].name} + ${parsedLineItems.size - 1} more"
+                            } else category.label
+                        }
+                        val effectiveNotes = if (useItemizedParts) {
+                            mergeLineItemsIntoNotes(notes, parsedLineItems)
+                        } else {
+                            notes.trim()
+                        }
                         val trimmedInsEnd = if (category == ExpenseCategory.INSURANCE) insuranceEndDate.trim() else ""
                         if (!isValidIsoDate(date.trim())) {
                             errorMsg = "Pick a valid date."
@@ -697,17 +850,34 @@ private fun AddEditExpenseDialog(
                             errorMsg = "Pick a valid insurance end date."
                         } else if (category == ExpenseCategory.INSURANCE && LocalDate.parse(trimmedInsEnd).isBefore(LocalDate.parse(date.trim()))) {
                             errorMsg = "Insurance end date must be on or after the start date."
+                        } else if (hasIncompleteRow) {
+                            errorMsg = "Enter a name and positive amount for each item, or remove empty rows."
                         } else if (bill == null || bill <= 0) {
-                            errorMsg = "Enter the amount."
+                            errorMsg = if (useItemizedParts) "Add at least one item with an amount." else "Enter the amount."
                         } else if (claim < 0 || claim > bill) {
                             errorMsg = "The insurance claim cannot be more than the bill."
                         } else {
-                            onSave(date.trim(), odo, category, effectiveTitle, bill - claim, vendor.trim(), notes.trim(), receiptUri.trim(), claim, catItemId, catMain, catSub, catAcc, catPurpose, trimmedInsEnd)
+                            onSave(date.trim(), odo, category, effectiveTitle, bill - claim, vendor.trim(), effectiveNotes, receiptUri.trim(), claim, catItemId, catMain, catSub, catAcc, catPurpose, trimmedInsEnd)
                         }
                     },
                     modifier = Modifier.weight(1f)
                 ) { Text(if (existing == null) "Save" else "Update") }
             }
         }
+    }
+    if (showAddPartPicker) {
+        CostCataloguePickerSheet(
+            onSelect = { resolved ->
+                val pickedName = resolved.item.name
+                val emptyIdx = lineItems.indexOfFirst { it.first.isBlank() && it.second.isBlank() }
+                lineItems = if (emptyIdx >= 0) {
+                    lineItems.toMutableList().also { it[emptyIdx] = pickedName to "" }
+                } else {
+                    lineItems + (pickedName to "")
+                }
+                showAddPartPicker = false
+            },
+            onDismiss = { showAddPartPicker = false }
+        )
     }
 }
