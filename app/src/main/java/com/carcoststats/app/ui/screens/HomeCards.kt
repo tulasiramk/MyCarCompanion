@@ -631,6 +631,14 @@ fun CostSummaryCommandCard(
     }
 }
 
+data class RecentActivityItem(
+    val date: String,
+    val kind: String,
+    val title: String,
+    val detail: String,
+    val amountText: String = ""
+)
+
 @Composable
 fun RecentActivityCard(
     items: List<RecentActivityItem>,
