@@ -80,6 +80,7 @@ fun VehicleScreen(
     var insProvider by remember(profile) { mutableStateOf(profile.insuranceProvider) }
     var insTermValue by remember(profile) { mutableStateOf(profile.insuranceTermValue.toString()) }
     var insTermUnit by remember(profile) { mutableStateOf(profile.insuranceTermUnit) }
+    var fuelType by remember(profile) { mutableStateOf(profile.fuelType) }
     var insLastDate by remember(profile) { mutableStateOf(profile.insuranceLastDate) }
     var insNextDate by remember(profile) { mutableStateOf(profile.insuranceNextDueDate) }
     var insPremium by remember(profile) { mutableStateOf(if (profile.insurancePremium > 0) profile.insurancePremium.toLong().toString() else "") }
@@ -120,7 +121,8 @@ fun VehicleScreen(
         insuranceLastDate = insLastDate.trim(),
         insuranceNextDueDate = insNextDate.trim(),
         insurancePremium = insPremium.toDoubleOrNull() ?: 0.0,
-        isArchived = profile.isArchived
+        isArchived = profile.isArchived,
+        fuelType = fuelType
     )
 
     val liveProfile = buildCurrentProfile()
@@ -138,7 +140,7 @@ fun VehicleScreen(
                     Text(
                         liveProfile.name,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                     val facts = buildList {
                         if (liveProfile.registrationNumber.isNotBlank()) add("Registration" to liveProfile.registrationNumber)
@@ -202,6 +204,19 @@ fun VehicleScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Text("Fuel type", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.carcoststats.app.data.FuelType.entries.forEach { type ->
+                        FilterChip(
+                            selected = fuelType == type,
+                            onClick = { fuelType = type; savedBanner = false },
+                            label = { Text(type.label) }
+                        )
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DatePickerField(
                         value = purchaseDate,
@@ -298,7 +313,7 @@ fun VehicleScreen(
                 Text(
                     "Total On-Road Purchase: ${formatCurrency(liveProfile.totalPurchaseCost, cur)}",
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
                 Button(
                     onClick = {
@@ -394,7 +409,7 @@ fun VehicleScreen(
                         Text(
                             "EMI Interest Paid (${liveProfile.emiMonthsPaid} EMIs): ${formatCurrency(interestPaid, cur)} • Counted in total ownership cost only",
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
@@ -552,7 +567,7 @@ internal fun FolderCard(
                     Icon(Icons.Default.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
-                        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

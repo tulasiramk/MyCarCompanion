@@ -112,3 +112,63 @@ fun vehicleFuelSummary(vehicleId: Long, name: String, logs: List<FuelLog>): Vehi
 
 /** Fill-ups that cannot be used for mileage because they have no odometer reading. */
 fun fillsWithoutOdometer(logs: List<FuelLog>): Int = logs.count { it.odometerKm <= 0 }
+
+/** A rough guess at the next fill-up, from how often and how much the person has recently filled. */
+data class FuelForecast(
+    val nextDate: LocalDate,
+    val daysLeft: Int,
+    val avgIntervalDays: Double,
+    val estimatedCost: Double
+)
+
+/**
+ * Looks at the most recent fill-ups (up to [window]) and projects the next one: the average gap in
+ * days between them and the average amount paid. Needs at least 3 dated fill-ups; null otherwise.
+ * [daysLeft] is negative when the guess is already in the past (a fill-up is overdue).
+ */
+fun fuelForecast(logs: List<FuelLog>, today: LocalDate = LocalDate.now(), window: Int = 6): FuelForecast? {
+    val recent = logs.mapNotNull { l -> runCatching { LocalDate.parse(l.date) }.getOrNull()?.let { it to l } }
+        .sortedBy { it.first }
+        .takeLast(window)
+    if (recent.size < 3) return null
+    val gaps = recent.zipWithNext { a, b -> ChronoUnit.DAYS.between(a.first, b.first) }.filter { it > 0 }
+    if (gaps.isEmpty()) return null
+    val avgGap = gaps.average()
+    val next = recent.last().first.plusDays(avgGap.toLong().coerceAtLeast(1L))
+    val cost = recent.map { it.second.totalCost }.filter { it > 0 }.let { if (it.isEmpty()) 0.0 else it.average() }
+    return FuelForecast(
+        nextDate = next,
+        daysLeft = ChronoUnit.DAYS.between(today, next).toInt(),
+        avgIntervalDays = avgGap,
+        estimatedCost = cost
+    )
+}
+
+/** Best, worst and average mileage across complete tank spans (km/L); null until one exists. */
+data class MileageRange(val best: Double, val worst: Double, val average: Double)
+
+fun mileageRange(logs: List<FuelLog>): MileageRange? {
+    val spans = fuelSpans(logs).filter { it.kmPerLiter > 0 }
+    if (spans.isEmpty()) return null
+    val km = spans.sumOf { it.distanceKm }.toDouble()
+    val liters = spans.sumOf { it.liters }
+    return MileageRange(
+        best = spans.maxOf { it.kmPerLiter },
+        worst = spans.minOf { it.kmPerLiter },
+        average = if (liters > 0) km / liters else 0.0
+    )
+}
+
+/** Most recently used distinct stations (case-insensitive), newest first, for one-tap re-use. */
+fun recentStations(logs: List<FuelLog>, limit: Int = 4): List<String> =
+    logs.sortedWith(compareByDescending<FuelLog> { it.date }.thenByDescending { it.id })
+        .map { it.station.trim() }
+        .filter { it.isNotEmpty() }
+        .distinctBy { it.lowercase() }
+        .take(limit)
+
+/** Price per litre paid at a station the last time, or null if never used or no usable fill-up. */
+fun lastPriceAtStation(logs: List<FuelLog>, station: String): Double? =
+    logs.filter { it.station.trim().equals(station.trim(), ignoreCase = true) && it.liters > 0 && it.totalCost > 0 }
+        .maxWithOrNull(compareBy<FuelLog> { it.date }.thenBy { it.id })
+        ?.let { it.totalCost / it.liters }

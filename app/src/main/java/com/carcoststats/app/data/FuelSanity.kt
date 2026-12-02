@@ -49,7 +49,7 @@ fun fuelEntryWarnings(
     if (isFullTank && prev != null && prev.isFullTank && odometerKm > prev.odometerKm && liters > 0.0) {
         val e = (odometerKm - prev.odometerKm) / liters
         if (e < 3.0 || e > 40.0) {
-            out.add("That works out to ${"%.1f".format(e)} km/L, which looks like a typo.")
+            out.add("That works out to ${formatEconomy(e)}, which looks like a typo.")
         }
     }
     return out

@@ -1,5 +1,9 @@
 package com.carcoststats.app.ui.screens
 
+import com.carcoststats.app.data.priceUnitSuffix
+import com.carcoststats.app.data.formatQuantity
+import com.carcoststats.app.data.economyUnitLabel
+import com.carcoststats.app.data.formatEconomy
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,7 +60,7 @@ fun MonthlyFuelChart(months: List<MonthlyFuel>, cur: String) {
     val maxCost = months.maxOf { it.cost }.coerceAtLeast(1.0)
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Monthly fuel spend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Monthly fuel spend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             val sel = months.getOrNull(selected)
             if (sel != null) {
                 Text(
@@ -64,7 +68,7 @@ fun MonthlyFuelChart(months: List<MonthlyFuel>, cur: String) {
                     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    "${"%.1f".format(sel.liters)} L \u2022 ${sel.fills} fill-up(s) \u2022 avg ${formatCurrencyDecimal(sel.avgPricePerLiter, cur)}/L",
+                    "${formatQuantity(sel.liters)} \u2022 ${sel.fills} fill-up(s) \u2022 avg ${formatCurrencyDecimal(sel.avgPricePerLiter, cur)}$priceUnitSuffix",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
@@ -125,16 +129,16 @@ fun FuelPriceChart(points: List<PricePoint>, cur: String, dateFormat: DateFormat
     val lineColor = TealSecondary
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Fuel price per litre", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Fuel price per litre", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             val p = points[selected.coerceIn(0, n - 1)]
             Text(
-                "${formatDate(p.date, dateFormat)} \u2022 ${formatCurrencyDecimal(p.pricePerLiter, cur)}/L",
+                "${formatDate(p.date, dateFormat)} \u2022 ${formatCurrencyDecimal(p.pricePerLiter, cur)}$priceUnitSuffix",
                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary
             )
             val gridColor = MaterialTheme.colorScheme.outlineVariant
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Min ${formatCurrencyDecimal(minV, cur)}/L", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Max ${formatCurrencyDecimal(maxV, cur)}/L", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Min ${formatCurrencyDecimal(minV, cur)}$priceUnitSuffix", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Max ${formatCurrencyDecimal(maxV, cur)}$priceUnitSuffix", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Canvas(
                 modifier = Modifier.fillMaxWidth().height(110.dp)
@@ -174,17 +178,17 @@ fun FuelPriceChart(points: List<PricePoint>, cur: String, dateFormat: DateFormat
 fun VehicleFuelComparison(summaries: List<VehicleFuelSummary>, cur: String) {
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Vehicle comparison", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Vehicle comparison", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             summaries.forEach { v ->
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(v.name.ifBlank { "Vehicle" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(
                         buildString {
-                            append(v.kmPerLiter?.let { "${"%.1f".format(it)} km/L" } ?: "km/L --")
+                            append(v.kmPerLiter?.let { formatEconomy(it) } ?: "${economyUnitLabel} --")
                             append(" \u2022 ")
                             append(v.costPerKm?.let { "${formatCurrencyDecimal(it, cur)}/km" } ?: "cost/km --")
                             append(" \u2022 ")
-                            append(if (v.avgPricePerLiter > 0) "${formatCurrencyDecimal(v.avgPricePerLiter, cur)}/L" else "price --")
+                            append(if (v.avgPricePerLiter > 0) "${formatCurrencyDecimal(v.avgPricePerLiter, cur)}$priceUnitSuffix" else "price --")
                         },
                         style = MaterialTheme.typography.bodySmall
                     )

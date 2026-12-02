@@ -109,7 +109,7 @@ fun DocumentsScreen(
             item {
                 FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Document locker", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Document locker", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (attention == 0) "Nothing expiring soon" else "$attention document(s) expired or due for renewal",
                             style = MaterialTheme.typography.titleSmall,

@@ -83,6 +83,8 @@ enum class ReminderType(val label: String) {
     INSURANCE("Insurance"),
     PUC("PUC / Emission"),
     TYRES("Tyres / Alignment"),
+    BATTERY("Battery"),
+    CHALLAN("Fine / Challan"),
     OTHER("Other")
 }
 
@@ -112,7 +114,8 @@ data class CarProfile(
     val insuranceLastDate: String = "",
     val insuranceNextDueDate: String = "",
     val insurancePremium: Double = 0.0,
-    val isArchived: Boolean = false
+    val isArchived: Boolean = false,
+    val fuelType: FuelType = FuelType.PETROL
 ) {
     val totalPurchaseCost: Double
         get() = exShowroomPrice + registrationAndTax + initialInsurance + accessoriesCost

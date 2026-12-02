@@ -1,5 +1,8 @@
 package com.carcoststats.app.ui.screens
 
+import com.carcoststats.app.data.costBenchmark
+import com.carcoststats.app.data.CostBenchmark
+import com.carcoststats.app.ui.theme.SwipeToDeleteRow
 import androidx.compose.foundation.verticalScroll
 import com.carcoststats.app.data.DateRange
 import com.carcoststats.app.data.inDateRange
@@ -134,7 +137,7 @@ fun ExpensesScreen(
                     Text(
                         formatCurrency(filteredTotal, cur),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -166,13 +169,16 @@ fun ExpensesScreen(
                             MonthHeader(month, entries.sumOf { it.cost }, entries.size, cur)
                         }
                         items(entries, key = { it.id }) { item ->
-                            ExpenseLogCard(
-                                log = item,
-                                cur = cur,
-                                dateFormat = dateFormat,
-                                onEdit = { editingExpense = item },
-                                onRequestDelete = { pendingDeleteExpense = item }
-                            )
+                            SwipeToDeleteRow(onRequestDelete = { pendingDeleteExpense = item }) {
+                                ExpenseLogCard(
+                                    log = item,
+                                    benchmark = remember(item, state.expenseLogs) { costBenchmark(item, state.expenseLogs) },
+                                    cur = cur,
+                                    dateFormat = dateFormat,
+                                    onEdit = { editingExpense = item },
+                                    onRequestDelete = { pendingDeleteExpense = item }
+                                )
+                            }
                         }
                     }
                 }
@@ -251,6 +257,7 @@ fun ExpensesScreen(
 @Composable
 private fun ExpenseLogCard(
     log: ExpenseLog,
+    benchmark: CostBenchmark?,
     cur: String,
     dateFormat: DateFormatOption,
     onEdit: () -> Unit,
@@ -275,11 +282,19 @@ private fun ExpenseLogCard(
                             log.category.label,
                             color = badgeColor,
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
                     Text(log.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    benchmark?.let { b ->
+                        val pct = kotlin.math.abs(b.percentDiff).toInt()
+                        Text(
+                            if (b.percentDiff > 0) "$pct% above your usual ${formatCurrency(b.typical, cur)}" else "$pct% below your usual ${formatCurrency(b.typical, cur)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (b.percentDiff > 0) CoralRepair else TealSecondary
+                        )
+                    }
                     Text(
                         buildString {
                             append("${formatDate(log.date, dateFormat)} • Odo: ${formatKm(log.odometerKm)}")
@@ -302,7 +317,7 @@ private fun ExpenseLogCard(
                 Text(
                     formatCurrency(log.cost, cur),
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
@@ -413,7 +428,7 @@ private fun AddEditExpenseDialog(
             Text(
                 if (existing == null) "Add expense" else "Edit expense",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),

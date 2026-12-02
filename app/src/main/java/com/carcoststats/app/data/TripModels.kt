@@ -9,7 +9,11 @@ data class Trip(
     val endDate: String = "",
     val startOdometerKm: Int = 0,
     val endOdometerKm: Int = 0,
-    val notes: String = ""
+    val notes: String = "",
+    /** Optional: money received from occasional carpooling on this trip (0 = none). */
+    val carpoolIncome: Double = 0.0,
+    /** Optional: how many riders shared the trip (0 = not recorded). */
+    val carpoolRiders: Int = 0
 )
 
 enum class TripItemType { FUEL, EXPENSE }

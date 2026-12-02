@@ -14,6 +14,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -123,6 +126,9 @@ class MainActivity : FragmentActivity() {
             val autoTripId by vm.autoTripId.collectAsState()
             val monthlyBudgets by vm.monthlyBudgets.collectAsState()
             val setupCardDismissed by vm.setupCardDismissed.collectAsState()
+
+            // Wording and units (litres, kWh, kg) follow the vehicle on screen
+            SideEffect { com.carcoststats.app.data.DisplayUnits.fuelType = state.carProfile.fuelType }
 
             val useDarkTheme = when (themeMode) {
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -458,6 +464,8 @@ class MainActivity : FragmentActivity() {
                                 onSetThemeMode = vm::setThemeMode,
                                 onSetColorScheme = vm::setColorScheme,
                                 onSetTextSize = vm::setTextSize,
+                                onSetEconomyUnit = vm::setEconomyUnit,
+                                onSetNumberStyle = vm::setNumberStyle,
                                 onSetAutoBackupEnabled = vm::setAutoBackupEnabled,
                                 onRegisterAutoBackupUri = vm::registerAutoBackupUri,
                                 onExportBackupUri = vm::exportBackupToUri,
@@ -676,6 +684,8 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         lastStopElapsed = SystemClock.elapsedRealtime()
+        // Keep the home-screen widget in step with what was just saved
+        runCatching { com.carcoststats.app.widget.QuickAddWidgetProvider.refresh(applicationContext) }
     }
 
     override fun onStart() {
@@ -724,7 +734,8 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-/** Home-screen "+" button that fans out into Fuel, Expense and Trip shortcuts. */
+/** Home-screen "+" button: one calm FAB that opens a short sheet with Fuel, Expense and Trip. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SpeedDialFab(
     open: Boolean,
@@ -733,31 +744,27 @@ private fun SpeedDialFab(
     onExpense: () -> Unit,
     onTrip: () -> Unit
 ) {
-    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AnimatedVisibility(visible = open) {
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ExtendedFloatingActionButton(
-                    onClick = onTrip,
-                    icon = { Icon(Icons.Default.DirectionsCar, contentDescription = null) },
-                    text = { Text("Trip") }
-                )
-                ExtendedFloatingActionButton(
-                    onClick = onExpense,
-                    icon = { Icon(Icons.Default.Build, contentDescription = null) },
-                    text = { Text("Expense") }
-                )
-                ExtendedFloatingActionButton(
-                    onClick = onFuel,
-                    icon = { Icon(Icons.Default.LocalGasStation, contentDescription = null) },
-                    text = { Text("Fuel") }
-                )
+    FloatingActionButton(onClick = onToggle) {
+        Icon(Icons.Default.Add, contentDescription = "Quick add")
+    }
+    if (open) {
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = onToggle) {
+            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+                listOf(
+                    Triple("Fuel fill-up", Icons.Default.LocalGasStation, onFuel),
+                    Triple("Expense", Icons.Default.Build, onExpense),
+                    Triple("Trip", Icons.Default.DirectionsCar, onTrip)
+                ).forEach { (label, icon, action) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable(onClick = action).padding(horizontal = 24.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Text(label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
             }
-        }
-        FloatingActionButton(onClick = onToggle) {
-            Icon(
-                if (open) Icons.Default.Close else Icons.Default.Add,
-                contentDescription = if (open) "Close quick add" else "Quick add"
-            )
         }
     }
 }

@@ -7,7 +7,7 @@ package com.carcoststats.app.data
  * Kept free of Android classes so the migration can be unit-tested against a real SQLite engine.
  */
 object Schema {
-    const val VERSION = 8
+    const val VERSION = 9
 
     const val TABLE_MAINT_CATEGORY = "maintenance_category"
     const val TABLE_MAINT_INTERVAL = "maintenance_interval"
@@ -73,7 +73,9 @@ object Schema {
                 end_date TEXT NOT NULL DEFAULT '',
                 start_odometer_km INTEGER NOT NULL DEFAULT 0,
                 end_odometer_km INTEGER NOT NULL DEFAULT 0,
-                notes TEXT NOT NULL DEFAULT ''
+                notes TEXT NOT NULL DEFAULT '',
+                carpool_income REAL NOT NULL DEFAULT 0,
+                carpool_riders INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent(),
             // An entry can belong to only one trip: the primary key is the entry itself.

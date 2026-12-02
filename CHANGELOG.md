@@ -1,3 +1,33 @@
+# Changelog
+
+## 1.6.0 (versionCode 12)
+
+Same application ID and signing identity: installs over 1.5.2 and keeps your data. Database version 8 -> 9
+(additive: two optional columns on trips).
+
+- **Carpool earnings (optional)**: a trip can record what riders paid you and how many there were. The trip
+  shows your net cost, net cost per km and how much of the trip carpooling covered; trip history and the PDF
+  report include the totals. Trips without carpooling look and behave exactly as before. Backups carry the
+  new fields (older backups restore fine).
+- **Minimalist Home**: one calm hero card (spend, change vs previous period, a thin budget line, odometer,
+  cost per day). Budget details, fuel insights and the setup checklist sit behind one "More insights" row.
+  The period change is red when spending went up and green when it went down.
+- **Cleaner look**: cards no longer have outlines; titles use a lighter weight; stat tiles are borderless.
+- **Quick add**: the "+" button now opens a short sheet (Fuel, Expense, Trip) instead of fanning out.
+- **Units**: choose how mileage is shown (km/L, L/100 km, mpg US or UK) and the digit grouping (Indian or
+  international) in Settings > App Appearance. Stored data is unchanged; distances are still in km and fuel in litres.
+- **Fuel**: best / worst mileage line, a next fill-up forecast (date and rough cost, from your recent
+  fill-ups), and one-tap recent-station chips that also fill in the last price paid there.
+- **Fuel type and electric cars**: each vehicle can be Petrol, Diesel, Hybrid, CNG or Electric (Garage > vehicle). Wording and units follow it: "Charge", kWh and km/kWh for electric; kg and km/kg for CNG. Existing vehicles stay Petrol. Backups carry the fuel type.
+- **Widget with real data**: the home-screen widget now shows the top lines of your car summary (spend, next service, what needs attention) above Add fuel / Add expense, and refreshes when you leave the app and every 30 minutes. If the summary can't be read, the buttons still work. Remove and re-add the widget once if it keeps the old small size.
+- **Tyres, battery and fines**: new reminder types Battery and Fine / Challan, plus one-tap quick starts (tyre rotation every 10,000 km, tyre pressure monthly, battery check every 6 months, pay a fine within 30 days). They repeat automatically once marked done.
+- **Service cost benchmark**: an expense that is 15% or more above or below your usual for the same kind of job shows "30% above your usual Rs 2,000" (needs 3 earlier entries; only your own history is used).
+- **Pre-trip checklist**: a quick tick-list when creating a trip (electric cars get battery and cable items instead of fuel and oil).
+- **Swipe to delete**: swipe a fuel or expense row left; it asks for the usual confirmation, so a stray swipe never deletes anything.
+- **Backups**: each vehicle's monthly budget is now saved in backups and restored onto the right vehicle.
+- **Tests**: new tests for carpool maths, the fuel forecast, station helpers and unit conversion;
+  the schema-version assertion is now 9.
+
 ## 1.5.2
 
 Same application ID and signing identity: installs over 1.5.1 and keeps your data. No database changes.
@@ -21,8 +51,6 @@ Same application ID and signing identity: installs over 1.5.1 and keeps your dat
 - **Dashboard & Charts**: Added `+ Fuel`, `+ Expense`, and `+ Trip` quick actions, clickable `Coming up` reminders and backup warnings, short month/year labels with gridlines on charts, and `StatTile` overflow protection.
 - **Forms & Garage**: Upgraded Fuel, Expense, and Reminder forms to keyboard-aware `ModalBottomSheet`s, added immediate save toasts, separated `Clear All Logs` into a **Danger Zone**, and added non-destructive **Vehicle Archiving** (DB v8).
 - **Backup & Reports**: Added optional AES-256-GCM passphrase encryption for backups (backwards-compatible with v1–v3) and date-range filtered PDF reports with category/monthly charts and trip summaries.
-
-# Changelog
 
 ## 1.5.0 (versionCode 9)
 

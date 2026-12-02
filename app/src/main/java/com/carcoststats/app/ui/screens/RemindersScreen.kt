@@ -79,7 +79,7 @@ fun RemindersScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Insurance Policy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("Insurance Policy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             }
                             StatusPill(dueDate = profile.insuranceNextDueDate, dueOdo = 0, currentOdo = currentOdo)
                         }
@@ -114,7 +114,7 @@ fun RemindersScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = AmberAccent)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Service & Renewal Reminders", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Service & Renewal Reminders", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -218,10 +218,10 @@ private fun ReminderCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(item.type.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text(item.type.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                 StatusPill(dueDate = item.dueDate, dueOdo = item.dueOdometerKm, currentOdo = currentOdo)
             }
-            Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             val details = buildString {
                 if (item.dueDate.isNotBlank()) append("Due Date: ${formatDate(item.dueDate, dateFormat)}")
                 if (item.dueOdometerKm > 0) {
@@ -295,7 +295,7 @@ private fun StatusPill(dueDate: String, dueOdo: Int, currentOdo: Int) {
             label,
             color = color,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
     }
@@ -336,8 +336,39 @@ private fun ReminderDialog(
             Text(
                 if (existing == null) "Add Reminder" else "Edit Reminder",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
+            if (existing == null) {
+                // Quick starts for the things people most often forget: tyres, battery and fines
+                Text("Quick start", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        Triple("Tyre rotation", ReminderType.TYRES, Pair(10000, 0)),
+                        Triple("Tyre pressure check", ReminderType.TYRES, Pair(0, 1)),
+                        Triple("Battery check", ReminderType.BATTERY, Pair(0, 6)),
+                        Triple("Pay fine / challan", ReminderType.CHALLAN, Pair(0, 0))
+                    ).forEach { (name, preset, repeat) ->
+                        androidx.compose.material3.SuggestionChip(
+                            onClick = {
+                                type = preset
+                                title = name
+                                repeatKmText = if (repeat.first > 0) repeat.first.toString() else ""
+                                repeatMonthsText = if (repeat.second > 0) repeat.second.toString() else ""
+                                dueOdoText = if (repeat.first > 0 && currentOdo > 0) (currentOdo + repeat.first).toString() else dueOdoText
+                                dueDate = when {
+                                    repeat.second > 0 -> LocalDate.now().plusMonths(repeat.second.toLong()).toString()
+                                    preset == ReminderType.CHALLAN -> LocalDate.now().plusDays(30).toString()
+                                    else -> dueDate
+                                }
+                            },
+                            label = { Text(name) }
+                        )
+                    }
+                }
+            }
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)

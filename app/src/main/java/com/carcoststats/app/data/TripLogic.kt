@@ -15,11 +15,21 @@ data class TripSummary(
     val itemCount: Int,
     /** Km driven: from the trip's start/end odometer, else the span of linked readings; null if unknown. */
     val distanceKm: Int?,
-    val durationDays: Int?
+    val durationDays: Int?,
+    /** Optional carpool earnings recorded on the trip; 0 when the trip was not shared. */
+    val carpoolIncome: Double = 0.0,
+    val carpoolRiders: Int = 0
 ) {
     val totalCost: Double get() = fuelCost + tollCost + parkingCost + foodCost + accommodationCost + otherCost
+    val hasCarpool: Boolean get() = carpoolIncome > 0
+    /** What the trip really cost you after carpool earnings (never below zero). */
+    val netCost: Double get() = (totalCost - carpoolIncome).coerceAtLeast(0.0)
     val costPerKm: Double? get() = distanceKm?.takeIf { it > 0 }?.let { totalCost / it }
+    val netCostPerKm: Double? get() = distanceKm?.takeIf { it > 0 }?.let { netCost / it }
     val costPerDay: Double? get() = durationDays?.takeIf { it > 0 }?.let { totalCost / it }
+    /** Share of the trip's cost that carpooling paid back, 0..100; null when there was no carpool income. */
+    val carpoolRecoveredPercent: Double? get() =
+        if (carpoolIncome > 0 && totalCost > 0) (carpoolIncome / totalCost * 100).coerceAtMost(100.0) else null
     val isOngoing: Boolean get() = trip.endDate.isBlank()
 }
 
@@ -59,7 +69,9 @@ fun summarizeTrip(trip: Trip, fuel: List<FuelLog>, expenses: List<ExpenseLog>): 
         fuelLiters = fuel.sumOf { it.liters },
         itemCount = fuel.size + expenses.size,
         distanceKm = distance,
-        durationDays = days
+        durationDays = days,
+        carpoolIncome = trip.carpoolIncome,
+        carpoolRiders = trip.carpoolRiders
     )
 }
 
@@ -92,7 +104,8 @@ data class TripOverview(
     val cheapestPerKm: TripSummary?,
     val costliestPerKm: TripSummary?,
     val mostExpensive: TripSummary?,
-    val yearlyTotals: List<Pair<String, Double>>
+    val yearlyTotals: List<Pair<String, Double>>,
+    val totalCarpoolIncome: Double = 0.0
 )
 
 /** Historical analytics across all trips, and which trips stand out in a comparison. */
@@ -113,7 +126,8 @@ fun tripOverview(summaries: List<TripSummary>): TripOverview {
             .filter { it.trip.startDate.length >= 4 }
             .groupBy { it.trip.startDate.take(4) }
             .map { (year, list) -> year to list.sumOf { it.totalCost } }
-            .sortedBy { it.first }
+            .sortedBy { it.first },
+        totalCarpoolIncome = summaries.sumOf { it.carpoolIncome }
     )
 }
 

@@ -117,8 +117,8 @@ private fun appTypography(textSize: AppTextSize): Typography {
     return Typography(
         headlineLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = (32f * s).sp, lineHeight = (40f * s).sp, letterSpacing = (-0.5).sp, fontFeatureSettings = "tnum"),
         headlineMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = (26f * s).sp, lineHeight = (34f * s).sp, letterSpacing = (-0.3).sp, fontFeatureSettings = "tnum"),
-        titleLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = (22f * s).sp, lineHeight = (28f * s).sp),
-        titleMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = (18f * s).sp, lineHeight = (24f * s).sp, letterSpacing = 0.1.sp),
+        titleLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = (22f * s).sp, lineHeight = (28f * s).sp),
+        titleMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = (18f * s).sp, lineHeight = (24f * s).sp, letterSpacing = 0.1.sp),
         titleSmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.SemiBold, fontSize = (16f * s).sp, lineHeight = (22f * s).sp, letterSpacing = 0.1.sp, fontFeatureSettings = "tnum"),
         bodyLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = (16f * s).sp, lineHeight = (24f * s).sp),
         bodyMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = (15f * s).sp, lineHeight = (22f * s).sp, fontFeatureSettings = "tnum"),

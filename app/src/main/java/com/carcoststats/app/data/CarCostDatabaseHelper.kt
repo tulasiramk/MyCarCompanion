@@ -35,7 +35,8 @@ class CarCostDatabaseHelper(context: Context) :
                 insurance_last_date TEXT NOT NULL DEFAULT '',
                 insurance_next_due_date TEXT NOT NULL DEFAULT '',
                 insurance_premium REAL NOT NULL DEFAULT 0,
-                is_archived INTEGER NOT NULL DEFAULT 0
+                is_archived INTEGER NOT NULL DEFAULT 0,
+                fuel_type TEXT NOT NULL DEFAULT 'PETROL'
             )
             """.trimIndent()
         )
@@ -144,6 +145,8 @@ class CarCostDatabaseHelper(context: Context) :
         addColumnIfMissing(db, TABLE_CAR, "initial_insurance", "REAL NOT NULL DEFAULT 0")
         addColumnIfMissing(db, TABLE_CAR, "accessories_cost", "REAL NOT NULL DEFAULT 0")
         addColumnIfMissing(db, TABLE_CAR, "is_archived", "INTEGER NOT NULL DEFAULT 0")
+        // v9: fuel type (petrol, diesel, CNG, hybrid, electric)
+        addColumnIfMissing(db, TABLE_CAR, "fuel_type", "TEXT NOT NULL DEFAULT 'PETROL'")
 
         addColumnIfMissing(db, TABLE_FUEL, "station", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, TABLE_FUEL, "notes", "TEXT NOT NULL DEFAULT ''")
@@ -193,6 +196,9 @@ class CarCostDatabaseHelper(context: Context) :
         addColumnIfMissing(db, Schema.TABLE_TRIP, "start_odometer_km", "INTEGER NOT NULL DEFAULT 0")
         addColumnIfMissing(db, Schema.TABLE_TRIP, "end_odometer_km", "INTEGER NOT NULL DEFAULT 0")
         addColumnIfMissing(db, Schema.TABLE_TRIP, "notes", "TEXT NOT NULL DEFAULT ''")
+        // v9: optional carpool earnings on a trip
+        addColumnIfMissing(db, Schema.TABLE_TRIP, "carpool_income", "REAL NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, Schema.TABLE_TRIP, "carpool_riders", "INTEGER NOT NULL DEFAULT 0")
         addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "doc_number", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "issue_date", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "expiry_date", "TEXT NOT NULL DEFAULT ''")
@@ -261,7 +267,8 @@ class CarCostDatabaseHelper(context: Context) :
                         insuranceLastDate = c.str("insurance_last_date"),
                         insuranceNextDueDate = c.str("insurance_next_due_date"),
                         insurancePremium = c.dbl("insurance_premium"),
-                        isArchived = c.int("is_archived") == 1
+                        isArchived = c.int("is_archived") == 1,
+                        fuelType = runCatching { FuelType.valueOf(c.str("fuel_type")) }.getOrDefault(FuelType.PETROL)
                     )
                 )
             }
@@ -295,6 +302,7 @@ class CarCostDatabaseHelper(context: Context) :
             put("insurance_next_due_date", profile.insuranceNextDueDate)
             put("insurance_premium", profile.insurancePremium)
             put("is_archived", if (profile.isArchived) 1 else 0)
+            put("fuel_type", profile.fuelType.name)
         }
         return writableDatabase.insertWithOnConflict(TABLE_CAR, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -670,7 +678,9 @@ class CarCostDatabaseHelper(context: Context) :
                         endDate = c.str("end_date"),
                         startOdometerKm = c.int("start_odometer_km"),
                         endOdometerKm = c.int("end_odometer_km"),
-                        notes = c.str("notes")
+                        notes = c.str("notes"),
+                        carpoolIncome = c.dbl("carpool_income"),
+                        carpoolRiders = c.int("carpool_riders")
                     )
                 )
             }
@@ -686,6 +696,8 @@ class CarCostDatabaseHelper(context: Context) :
         put("start_odometer_km", t.startOdometerKm)
         put("end_odometer_km", t.endOdometerKm)
         put("notes", t.notes)
+        put("carpool_income", t.carpoolIncome)
+        put("carpool_riders", t.carpoolRiders)
     }
 
     fun insertTrip(t: Trip): Long = writableDatabase.insert(Schema.TABLE_TRIP, null, tripValues(t))

@@ -5,8 +5,7 @@ plugins {
 }
 
 // Empty values (unset GitHub secrets arrive as "") count as missing.
-fun envOrNull(name: String): String? =
-    System.getenv(name)?.takeIf { it.isNotBlank() }
+fun envOrNull(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }
 
 // Signing credentials come only from the environment (never from source control).
 val signingStoreFile = file(envOrNull("KEYSTORE_FILE") ?: "mycar-signing.keystore")
@@ -24,8 +23,8 @@ android {
         applicationId = "com.carcoststats.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.5.2"
+        versionCode = 12
+        versionName = "1.6.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -45,12 +44,13 @@ android {
 
     buildTypes {
         debug {
-            if (hasSigningCredentials) {
-                signingConfig = signingConfigs.getByName("persistentDebug")
-            }
+            // Without credentials a local debug build falls back to Android's default debug key.
+            if (hasSigningCredentials) signingConfig = signingConfigs.getByName("persistentDebug")
         }
         release {
             isMinifyEnabled = false
+            // Release is always bound to the persistent key; the check below fails the build
+            // clearly if the credentials are missing (no silent unsigned or re-keyed release).
             signingConfig = signingConfigs.getByName("persistentDebug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -91,26 +91,24 @@ dependencies {
     implementation("androidx.car.app:app:1.4.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.biometric:biometric:1.1.0")
+    // biometric 1.1.0 pulls an old fragment that breaks activity-result launchers (file pickers)
     implementation("androidx.fragment:fragment-ktx:1.8.5")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 
+    // On-device receipt OCR: bundled Latin text recognizer (works offline, about 4 MB per CPU architecture)
     implementation("com.google.mlkit:text-recognition:16.0.1")
 
     testImplementation("junit:junit:4.13.2")
+    // Real org.json for JVM unit tests (the android.jar stub throws "not mocked")
     testImplementation("org.json:json:20240303")
+    // Real SQLite engine for JVM tests of the schema migration (test-only)
     testImplementation("org.xerial:sqlite-jdbc:3.46.1.0")
 }
 
 gradle.taskGraph.whenReady {
-    val buildsRelease = allTasks.any {
-        it.project == project &&
-        it.name.contains("Release") &&
-        (it.name.startsWith("assemble") ||
-         it.name.startsWith("bundle") ||
-         it.name.startsWith("package"))
-    }
-
+    val buildsRelease = allTasks.any { it.project == project && it.name.contains("Release") && 
+        (it.name.startsWith("assemble") || it.name.startsWith("bundle") || it.name.startsWith("package")) }
     if (buildsRelease && !hasSigningCredentials) {
         throw GradleException(
             "Release build needs signing credentials: set KEYSTORE_FILE (or place " +

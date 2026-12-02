@@ -1,5 +1,15 @@
 package com.carcoststats.app.ui.screens
 
+import com.carcoststats.app.ui.theme.SwipeToDeleteRow
+import com.carcoststats.app.data.priceUnitSuffix
+import com.carcoststats.app.data.formatQuantity
+import com.carcoststats.app.data.DisplayUnits
+import androidx.compose.foundation.horizontalScroll
+import com.carcoststats.app.data.lastPriceAtStation
+import com.carcoststats.app.data.recentStations
+import com.carcoststats.app.data.mileageRange
+import com.carcoststats.app.data.fuelForecast
+import com.carcoststats.app.data.formatEconomy
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.carcoststats.app.data.DateRange
@@ -80,22 +90,44 @@ fun FuelScreen(
                 ) {
                     Column {
                         Text("Total Fuel", style = MaterialTheme.typography.labelSmall)
-                        Text(formatCurrency(state.stats.totalFuelCost, cur), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(formatCurrency(state.stats.totalFuelCost, cur), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     }
                     Column {
-                        Text("Avg Price/L", style = MaterialTheme.typography.labelSmall)
+                        Text("Avg Price$priceUnitSuffix", style = MaterialTheme.typography.labelSmall)
                         Text(
-                            if (state.stats.avgPricePerLiter > 0) "${formatCurrencyDecimal(state.stats.avgPricePerLiter, cur)}/L" else "--",
+                            if (state.stats.avgPricePerLiter > 0) "${formatCurrencyDecimal(state.stats.avgPricePerLiter, cur)}$priceUnitSuffix" else "--",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text("Avg Economy", style = MaterialTheme.typography.labelSmall)
                         Text(
-                            if (state.stats.averageFuelEconomyKmPerL > 0) String.format("%.2f km/L", state.stats.averageFuelEconomyKmPerL) else "--",
+                            if (state.stats.averageFuelEconomyKmPerL > 0) formatEconomy(state.stats.averageFuelEconomyKmPerL, 2) else "--",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            val allFuelLogs = remember(state.fuelLogs) { state.fuelLogs.map { it.log } }
+            val forecast = remember(allFuelLogs) { fuelForecast(allFuelLogs) }
+            val mileage = remember(allFuelLogs) { mileageRange(allFuelLogs) }
+            if (forecast != null || mileage != null) {
+                Column(modifier = Modifier.padding(top = 8.dp, start = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    mileage?.let {
+                        Text(
+                            "Best ${formatEconomy(it.best)}  \u2022  Worst ${formatEconomy(it.worst)}",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    forecast?.let { f ->
+                        val cost = if (f.estimatedCost > 0) "  \u2022  about ${formatCurrency(f.estimatedCost, cur)}" else ""
+                        Text(
+                            if (f.daysLeft >= 0) "Next ${DisplayUnits.fuelType.fillName.lowercase()} around ${formatDate(f.nextDate.toString(), dateFormat)} (in ~${f.daysLeft} day(s))$cost"
+                            else "A ${DisplayUnits.fuelType.fillName.lowercase()} looks due: you usually go every ~${f.avgIntervalDays.toInt()} days$cost",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -118,11 +150,11 @@ fun FuelScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            if (state.fuelLogs.isEmpty()) "No fuel fill-ups logged yet." else "No entries match your filters.",
+                            if (state.fuelLogs.isEmpty()) "No ${DisplayUnits.fuelType.fillName.lowercase()}s logged yet." else "No entries match your filters.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (state.fuelLogs.isEmpty()) {
-                            androidx.compose.material3.Button(onClick = { showAddDialog = true }) { Text("Add first fill-up") }
+                            androidx.compose.material3.Button(onClick = { showAddDialog = true }) { Text("Add first ${DisplayUnits.fuelType.fillName.lowercase()}") }
                         }
                     }
                 }
@@ -136,13 +168,15 @@ fun FuelScreen(
                             MonthHeader(month, entries.sumOf { it.log.totalCost }, entries.size, cur)
                         }
                         items(entries, key = { it.log.id }) { item ->
-                            FuelLogCard(
-                                item = item,
-                                cur = cur,
-                                dateFormat = dateFormat,
-                                onEdit = { editingLog = item.log },
-                                onRequestDelete = { pendingDeleteLog = item.log }
-                            )
+                            SwipeToDeleteRow(onRequestDelete = { pendingDeleteLog = item.log }) {
+                                FuelLogCard(
+                                    item = item,
+                                    cur = cur,
+                                    dateFormat = dateFormat,
+                                    onEdit = { editingLog = item.log },
+                                    onRequestDelete = { pendingDeleteLog = item.log }
+                                )
+                            }
                         }
                     }
                 }
@@ -234,7 +268,7 @@ private fun FuelLogCard(
                 verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(formatDate(log.date, dateFormat), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(formatDate(log.date, dateFormat), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(
                         buildString {
                             append("Odo: ${formatKm(log.odometerKm)}")
@@ -246,7 +280,7 @@ private fun FuelLogCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "${String.format("%.2f", log.liters)} L @ ${formatCurrencyDecimal(log.pricePerLiter, cur)}/L",
+                        "${formatQuantity(log.liters, 2)} @ ${formatCurrencyDecimal(log.pricePerLiter, cur)}$priceUnitSuffix",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 2.dp)
                     )
@@ -255,7 +289,7 @@ private fun FuelLogCard(
                     Text(
                         formatCurrency(log.totalCost, cur),
                         style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     item.economyKmPerLiter?.let { econ ->
@@ -265,10 +299,10 @@ private fun FuelLogCard(
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
-                                String.format("%.2f km/L", econ),
+                                formatEconomy(econ, 2),
                                 color = TealSecondary,
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -374,9 +408,9 @@ private fun AddEditFuelDialog(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                if (existing == null) "Log Fuel Fill-up" else "Edit Fuel Fill-up",
+                if (existing == null) "Log ${DisplayUnits.fuelType.fillName}" else "Edit ${DisplayUnits.fuelType.fillName}",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DatePickerField(
@@ -407,7 +441,7 @@ private fun AddEditFuelDialog(
                                 costText = String.format(java.util.Locale.US, "%.2f", l * p)
                             }
                         },
-                        label = { Text("Liters") },
+                        label = { Text(DisplayUnits.fuelType.quantityName) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -422,7 +456,7 @@ private fun AddEditFuelDialog(
                                 costText = String.format(java.util.Locale.US, "%.2f", l * p)
                             }
                         },
-                        label = { Text("Cost/L") },
+                        label = { Text("Cost$priceUnitSuffix") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -446,10 +480,29 @@ private fun AddEditFuelDialog(
                 OutlinedTextField(
                     value = station,
                     onValueChange = { station = it },
-                    label = { Text("Fuel Station (optional)") },
+                    label = { Text("Station (optional)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                val stationChoices = remember(allLogs) { recentStations(allLogs) }
+                if (existing == null && stationChoices.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        stationChoices.forEach { name ->
+                            androidx.compose.material3.SuggestionChip(
+                                onClick = {
+                                    station = name
+                                    if (pricePerLText.isBlank()) {
+                                        lastPriceAtStation(allLogs, name)?.let { pricePerLText = String.format(java.util.Locale.US, "%.2f", it) }
+                                    }
+                                },
+                                label = { Text(name, maxLines = 1) }
+                            )
+                        }
+                    }
+                }
                 ReceiptField(value = receiptUri, onValueChange = { receiptUri = it })
                 ReceiptScanPanel(
                     receiptPath = receiptUri, dateFormat = dateFormat, currencySymbol = currencySymbol,
@@ -468,7 +521,7 @@ private fun AddEditFuelDialog(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = isFullTank, onCheckedChange = { isFullTank = it })
-                    Text("Full tank (for tank-to-tank km/L)")
+                    Text("Full tank (for tank-to-tank mileage)")
                 }
                 errorMsg?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

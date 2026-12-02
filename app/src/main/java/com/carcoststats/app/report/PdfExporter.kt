@@ -1,5 +1,9 @@
 package com.carcoststats.app.report
 
+import com.carcoststats.app.data.DisplayUnits
+import com.carcoststats.app.data.economyUnitLabel
+import com.carcoststats.app.data.formatEconomy
+import com.carcoststats.app.data.formatEconomyValue
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -73,7 +77,7 @@ object PdfExporter {
         if (costSummary.depreciation > 0) {
             b.kv("Depreciation", formatCurrency(costSummary.depreciation, cur))
         }
-        if (s.averageFuelEconomyKmPerL > 0) b.kv("Average fuel economy", String.format("%.2f km/L", s.averageFuelEconomyKmPerL))
+        if (s.averageFuelEconomyKmPerL > 0) b.kv("Average fuel economy", formatEconomy(s.averageFuelEconomyKmPerL, 2))
         if (s.avgPricePerLiter > 0) b.kv("Average fuel price", formatCurrencyDecimal(s.avgPricePerLiter, cur) + "/L")
         b.gap(10f)
 
@@ -118,6 +122,9 @@ object PdfExporter {
                     ),
                     xs, b.text
                 )
+                if (t.hasCarpool) {
+                    b.line("   Carpool earned ${formatCurrency(t.carpoolIncome, cur)} - net cost ${formatCurrency(t.netCost, cur)}", b.text, 11f)
+                }
             }
             b.gap(8f)
         }
@@ -157,7 +164,7 @@ object PdfExporter {
         if (periodFuel.isNotEmpty()) {
             b.line("Fuel log (${periodFuel.size})", b.heading, 18f)
             val xs = listOf(36f, 100f, 170f, 235f, 310f, 380f)
-            b.row(listOf("Date", "Odometer", "Litres", "Cost", "km/L", "Station"), xs, b.bold)
+            b.row(listOf("Date", "Odometer", DisplayUnits.fuelType.quantityName.substringBefore(" "), "Cost", economyUnitLabel, "Station"), xs, b.bold)
             periodFuel.forEach { item ->
                 val l = item.log
                 b.row(
@@ -166,7 +173,7 @@ object PdfExporter {
                         l.odometerKm.toString(),
                         String.format("%.2f", l.liters),
                         formatCurrency(l.totalCost, cur),
-                        item.economyKmPerLiter?.let { String.format("%.1f", it) } ?: "-",
+                        item.economyKmPerLiter?.let { formatEconomyValue(it) } ?: "-",
                         l.station
                     ),
                     xs, b.text

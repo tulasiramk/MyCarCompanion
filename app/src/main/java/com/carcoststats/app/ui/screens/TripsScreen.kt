@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.screens
 
+import com.carcoststats.app.data.formatQuantity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -132,7 +133,7 @@ fun TripsScreen(
                 } else {
                     item { OverviewCard(summaries, cur) }
                     if (summaries.size >= 2) item { ComparisonCard(summaries, cur) }
-                    item { Text("Your trips", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
+                    item { Text("Your trips", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
                     items(summaries, key = { it.trip.id }) { s ->
                         FlatCard(
                             shape = RoundedCornerShape(14.dp),
@@ -141,7 +142,7 @@ fun TripsScreen(
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(s.trip.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                    Text(formatCurrency(s.totalCost, cur), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                                    Text(formatCurrency(s.totalCost, cur), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                                 }
                                 Text(
                                     dateRange(s.trip, dateFormat) + if (s.isOngoing) " \u2022 ongoing" else "",
@@ -152,6 +153,7 @@ fun TripsScreen(
                                         append(s.distanceKm?.let { formatKm(it) } ?: "distance unknown")
                                         s.costPerKm?.let { append(" \u2022 ${formatCurrencyDecimal(it, cur)}/km") }
                                         append(" \u2022 ${s.itemCount} entries")
+                                        if (s.hasCarpool) append(" \u2022 +${formatCurrency(s.carpoolIncome, cur)} carpool")
                                     },
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -180,11 +182,14 @@ private fun OverviewCard(summaries: List<TripSummary>, cur: String) {
     val o = remember(summaries) { tripOverview(summaries) }
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Trip history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Trip history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text("${o.tripCount} trip(s) \u2022 ${formatCurrency(o.totalCost, cur)} in total", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             Text("Average per trip: ${formatCurrency(o.avgCostPerTrip, cur)}", style = MaterialTheme.typography.bodySmall)
             o.avgCostPerKm?.let {
                 Text("Average cost per km: ${formatCurrencyDecimal(it, cur)} over ${formatKm(o.totalDistanceKm)}", style = MaterialTheme.typography.bodySmall)
+            }
+            if (o.totalCarpoolIncome > 0) {
+                Text("Carpool earnings: ${formatCurrency(o.totalCarpoolIncome, cur)} (net cost ${formatCurrency((o.totalCost - o.totalCarpoolIncome).coerceAtLeast(0.0), cur)})", style = MaterialTheme.typography.bodySmall, color = TealSecondary)
             }
             if (o.yearlyTotals.size > 1) {
                 Text(
@@ -203,7 +208,7 @@ private fun ComparisonCard(summaries: List<TripSummary>, cur: String) {
     val o = remember(summaries) { tripOverview(summaries) }
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Compare trips", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Compare trips", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             recent.forEach { s ->
                 Column {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -273,13 +278,19 @@ private fun TripDetail(
         item {
             FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(trip.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(trip.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text(dateRange(trip, dateFormat) + if (summary.isOngoing) " \u2022 ongoing" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(formatCurrency(summary.totalCost, cur), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                     Text(summary.distanceKm?.let { "Distance: ${formatKm(it)}" } ?: "Distance unknown - add start and end odometer", style = MaterialTheme.typography.bodySmall)
                     summary.costPerKm?.let { Text("Cost per km: ${formatCurrencyDecimal(it, cur)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
+                    if (summary.hasCarpool) {
+                        val riders = if (summary.carpoolRiders > 0) " from ${summary.carpoolRiders} rider(s)" else ""
+                        Text("Carpool earned: ${formatCurrency(summary.carpoolIncome, cur)}$riders", style = MaterialTheme.typography.bodyMedium, color = TealSecondary, fontWeight = FontWeight.SemiBold)
+                        Text("Your net cost: ${formatCurrency(summary.netCost, cur)}" + (summary.netCostPerKm?.let { " \u2022 ${formatCurrencyDecimal(it, cur)}/km" } ?: ""), style = MaterialTheme.typography.bodyMedium)
+                        summary.carpoolRecoveredPercent?.let { Text("Carpooling covered ${it.toInt()}% of the trip's cost", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
                     summary.costPerDay?.let { Text("Cost per day: ${formatCurrency(it, cur)} over ${summary.durationDays} day(s)", style = MaterialTheme.typography.bodySmall) }
-                    if (summary.fuelLiters > 0) Text("Fuel: ${"%.1f".format(summary.fuelLiters)} L", style = MaterialTheme.typography.bodySmall)
+                    if (summary.fuelLiters > 0) Text("Fuel: ${formatQuantity(summary.fuelLiters)}", style = MaterialTheme.typography.bodySmall)
                     if (trip.notes.isNotBlank()) Text(trip.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -296,7 +307,7 @@ private fun TripDetail(
             if (parts.isNotEmpty()) {
                 FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Where it went", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("Where it went", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         parts.forEach { (label, amount, color) ->
                             Column {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -316,7 +327,7 @@ private fun TripDetail(
                 OutlinedButton(onClick = { linking = true }, modifier = Modifier.weight(1f)) { Text("Link entries") }
             }
         }
-        item { Text("Entries on this trip", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
+        item { Text("Entries on this trip", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
         if (rows.isEmpty()) {
             item {
                 Text(
@@ -391,6 +402,11 @@ private fun TripFormDialog(
     var startOdo by remember { mutableStateOf((initial?.startOdometerKm ?: defaultOdo).takeIf { it > 0 }?.toString() ?: "") }
     var endOdo by remember { mutableStateOf(initial?.endOdometerKm?.takeIf { it > 0 }?.toString() ?: "") }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
+    // Optional carpool earnings: hidden until switched on, so a normal trip form stays short
+    var carpool by remember { mutableStateOf((initial?.carpoolIncome ?: 0.0) > 0.0) }
+    var carpoolAmount by remember { mutableStateOf(initial?.carpoolIncome?.takeIf { it > 0 }?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: "") }
+    var carpoolRiders by remember { mutableStateOf(initial?.carpoolRiders?.takeIf { it > 0 }?.toString() ?: "") }
+    var showChecklist by remember { mutableStateOf(false) }
     val endOk = end.isBlank() || (isValidIsoDate(end) && end >= start)
     val odoOk = (endOdo.toIntOrNull() ?: 0) == 0 || (endOdo.toIntOrNull() ?: 0) > (startOdo.toIntOrNull() ?: 0)
     val valid = name.isNotBlank() && isValidIsoDate(start) && endOk && odoOk
@@ -415,6 +431,34 @@ private fun TripFormDialog(
                 )
                 if (!odoOk) Text("End odometer must be higher than the start.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Carpooled on this trip?", style = MaterialTheme.typography.bodyMedium)
+                        Text("Optional: record what riders paid you", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = carpool, onCheckedChange = { carpool = it })
+                }
+                if (carpool) {
+                    OutlinedTextField(
+                        value = carpoolAmount,
+                        onValueChange = { v -> carpoolAmount = v.filter { it.isDigit() || it == '.' }.let { f -> if (f.count { it == '.' } > 1) carpoolAmount else f } },
+                        label = { Text("Carpool earnings") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = carpoolRiders, onValueChange = { carpoolRiders = it.filter(Char::isDigit).take(2) },
+                        label = { Text("Riders (optional)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (initial == null) {
+                    androidx.compose.material3.TextButton(onClick = { showChecklist = true }) { Text("Pre-trip checklist") }
+                }
+                if (showChecklist) PreTripChecklistDialog(onDismiss = { showChecklist = false })
             }
         },
         confirmButton = {
@@ -423,7 +467,9 @@ private fun TripFormDialog(
                     Trip(
                         name = name.trim(), startDate = start, endDate = end,
                         startOdometerKm = startOdo.toIntOrNull() ?: 0, endOdometerKm = endOdo.toIntOrNull() ?: 0,
-                        notes = notes.trim()
+                        notes = notes.trim(),
+                        carpoolIncome = if (carpool) (carpoolAmount.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0) else 0.0,
+                        carpoolRiders = if (carpool) (carpoolRiders.toIntOrNull() ?: 0) else 0
                     )
                 )
             }) { Text("Save") }
@@ -541,5 +587,49 @@ private fun LinkEntriesDialog(
             Button(enabled = pickedFuel.isNotEmpty() || pickedExp.isNotEmpty(), onClick = { onLink(pickedFuel.toList(), pickedExp.toList()) }) { Text("Link") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+
+/** A quick "ready to go?" list before a journey. Ticks are not saved: it is a prompt, not a record. */
+@Composable
+private fun PreTripChecklistDialog(onDismiss: () -> Unit) {
+    val electric = com.carcoststats.app.data.DisplayUnits.fuelType == com.carcoststats.app.data.FuelType.EV
+    val items = remember(electric) {
+        listOf(
+            if (electric) "Battery charged for the whole trip (and chargers on the route)" else "Fuel level enough for the next stretch",
+            "Tyre pressure, including the spare",
+            if (electric) "Charging cable and adapters packed" else "Engine oil and coolant levels",
+            "Lights, indicators and horn",
+            "Wipers and washer fluid",
+            "RC, insurance, PUC and driving licence",
+            "FASTag / toll balance and some cash",
+            "Phone charger, first-aid kit, warning triangle"
+        )
+    }
+    val checked = remember { androidx.compose.runtime.mutableStateListOf<Int>() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Pre-trip checklist") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items.forEachIndexed { index, label ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = index in checked,
+                            onCheckedChange = { on -> if (on) checked.add(index) else checked.remove(index) }
+                        )
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Text(
+                    if (checked.size == items.size) "All set. Safe travels!" else "${checked.size} of ${items.size} done",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Done") } }
     )
 }

@@ -1,5 +1,8 @@
 package com.carcoststats.app.ui.screens
 
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
+import com.carcoststats.app.data.formatEconomy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -388,11 +391,11 @@ fun FuelInsightsCard(
                 val pct = String.format("%.0f", i.percent)
                 val (text, good) = when (i.kind) {
                     FuelTrendKind.MILEAGE_DOWN -> Pair(
-                        "Mileage dropped $pct% (${String.format("%.1f", i.latest)} km/L vs ${String.format("%.1f", i.baseline)} km/L recently). Worth checking tyre pressure and the air filter.",
+                        "Mileage dropped $pct% (${formatEconomy(i.latest)} vs ${formatEconomy(i.baseline)} recently). Worth checking tyre pressure and the air filter.",
                         false
                     )
                     FuelTrendKind.MILEAGE_UP -> Pair(
-                        "Mileage improved $pct% (${String.format("%.1f", i.latest)} km/L vs ${String.format("%.1f", i.baseline)} km/L recently).",
+                        "Mileage improved $pct% (${formatEconomy(i.latest)} vs ${formatEconomy(i.baseline)} recently).",
                         true
                     )
                     FuelTrendKind.PRICE_UP -> Pair(
@@ -417,5 +420,74 @@ fun FuelInsightsCard(
                 }
             }
         }
+    }
+}
+
+
+/** One thin budget line for the hero card: spent of budget with a slim progress bar. Tap to edit. */
+@Composable
+fun HeroBudgetLine(
+    budget: Double,
+    spentThisMonth: Double,
+    currency: String,
+    onEdit: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (budget <= 0.0) return
+    val status = BudgetStatus(budget, spentThisMonth)
+    val color = when (status.level) {
+        BudgetLevel.OK -> MaterialTheme.colorScheme.primary
+        BudgetLevel.NEAR -> AmberAccent
+        BudgetLevel.OVER -> CoralRepair
+    }
+    Column(
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onEdit).padding(vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("This month", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (status.remaining >= 0) "${formatCurrency(status.remaining, currency)} left of ${formatCurrency(budget, currency)}"
+                else "Over budget by ${formatCurrency(-status.remaining, currency)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (status.level == BudgetLevel.OVER) CoralRepair else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Box(
+            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxHeight().fillMaxWidth(status.fraction.toFloat().coerceIn(0.02f, 1f)).background(color, RoundedCornerShape(2.dp))
+            )
+        }
+    }
+}
+
+/** Single quiet row that opens or closes the secondary Home cards (budget details, insights, checklist). */
+@Composable
+fun InsightsToggle(
+    count: Int,
+    open: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("More insights", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        if (count > 0) {
+            Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        Icon(
+            if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            contentDescription = if (open) "Hide insights" else "Show insights",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

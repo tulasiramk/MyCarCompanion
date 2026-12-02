@@ -89,7 +89,7 @@ fun buildAutoSummaryRows(state: CarCostDataState, today: LocalDate = LocalDate.n
         rows += AutoRow("Insurance (${profile.insuranceTermLabel})", "Next due: ${profile.insuranceNextDueDate}")
     }
 
-    val economy = if (stats.averageFuelEconomyKmPerL > 0) String.format("%.2f km/L", stats.averageFuelEconomyKmPerL) else "--"
+    val economy = if (stats.averageFuelEconomyKmPerL > 0) formatEconomy(stats.averageFuelEconomyKmPerL, 2, fuelType = state.carProfile.fuelType) else "--"
     val price = if (stats.avgPricePerLiter > 0) "${formatCurrencyDecimal(stats.avgPricePerLiter, cur)}/L" else "--"
     rows += AutoRow("Fuel economy: $economy", "Avg price: $price \u2022 Fuel/km: ${formatCurrencyDecimal(stats.fuelCostPerKm, cur)}")
 

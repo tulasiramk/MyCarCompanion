@@ -511,7 +511,8 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
                         val tripId = dbHelper.insertTrip(
                             Trip(
                                 vehicleId = match.id, name = t.name, startDate = t.startDate, endDate = t.endDate,
-                                startOdometerKm = t.startOdometerKm, endOdometerKm = t.endOdometerKm, notes = t.notes
+                                startOdometerKm = t.startOdometerKm, endOdometerKm = t.endOdometerKm, notes = t.notes,
+                                carpoolIncome = t.carpoolIncome, carpoolRiders = t.carpoolRiders
                             )
                         )
                         t.fuelIndexes.mapNotNull { v.fuelLogs.getOrNull(it) }
@@ -569,7 +570,8 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
         val tripId = dbHelper.insertTrip(
             Trip(
                 vehicleId = vehicleId, name = t.name, startDate = t.startDate, endDate = t.endDate,
-                startOdometerKm = t.startOdometerKm, endOdometerKm = t.endOdometerKm, notes = t.notes
+                startOdometerKm = t.startOdometerKm, endOdometerKm = t.endOdometerKm, notes = t.notes,
+                                carpoolIncome = t.carpoolIncome, carpoolRiders = t.carpoolRiders
             )
         )
         t.fuelIndexes.mapNotNull { fuelIds.getOrNull(it) }.forEach { dbHelper.linkTripItem(tripId, TripItemType.FUEL, it) }
@@ -588,6 +590,8 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
     }
 
     private fun insertVehicleLogs(v: VehicleBackup, vehicleId: Long, categories: MutableList<MaintenanceCategory>) {
+        // Budgets live in app settings keyed by vehicle id, so re-key the saved one to the restored vehicle
+        if (v.monthlyBudget > 0) prefs?.edit()?.putString("monthly_budget_$vehicleId", v.monthlyBudget.toString())?.apply()
         val fuelIds = v.fuelLogs.map { dbHelper.insertFuelLog(it.copy(vehicleId = vehicleId)) }
         val expenseIds = v.expenseLogs.map { dbHelper.insertExpenseLog(it.copy(vehicleId = vehicleId)) }
         v.reminders.forEach { dbHelper.insertReminder(it.copy(vehicleId = vehicleId)) }

@@ -1,6 +1,7 @@
 package com.carcoststats.app.ui.screens
 
 import com.carcoststats.app.data.DateFormatOption
+import com.carcoststats.app.data.DisplayUnits
 import com.carcoststats.app.data.VehicleCostStandard
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -17,7 +18,7 @@ fun formatPerKm(value: Double?, symbol: String = "₹"): String =
     VehicleCostStandard.formatPerKm(value, symbol)
 
 fun formatKm(km: Int): String {
-    val nf = NumberFormat.getNumberInstance(Locale("en", "IN"))
+    val nf = NumberFormat.getNumberInstance(DisplayUnits.numberLocale())
     return "${nf.format(km)} km"
 }
 

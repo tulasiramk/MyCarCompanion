@@ -39,7 +39,7 @@ object BackupManager {
         Scheduler.enqueueBackup(context, 8L)
     }
 
-    fun collect(db: CarCostDatabaseHelper): List<VehicleBackup> {
+    fun collect(db: CarCostDatabaseHelper, budgetPrefs: android.content.SharedPreferences? = null): List<VehicleBackup> {
         val categories = db.getMaintenanceCategories().associateBy { it.id }
         return db.getAllVehicles().map { v ->
             val expenses = db.getExpenseLogsForVehicle(v.id)
@@ -48,6 +48,7 @@ object BackupManager {
             val indexByFuelId = fuelLogs.withIndex().associate { it.value.id to it.index }
             val links = db.getTripLinks(v.id)
             VehicleBackup(
+                monthlyBudget = budgetPrefs?.getString("monthly_budget_${v.id}", null)?.toDoubleOrNull() ?: 0.0,
                 carProfile = v,
                 fuelLogs = fuelLogs,
                 expenseLogs = expenses,
@@ -73,6 +74,7 @@ object BackupManager {
                     TripBackup(
                         name = t.name, startDate = t.startDate, endDate = t.endDate,
                         startOdometerKm = t.startOdometerKm, endOdometerKm = t.endOdometerKm, notes = t.notes,
+                        carpoolIncome = t.carpoolIncome, carpoolRiders = t.carpoolRiders,
                         fuelIndexes = mine.filter { it.type == TripItemType.FUEL }.mapNotNull { indexByFuelId[it.itemId] },
                         expenseIndexes = mine.filter { it.type == TripItemType.EXPENSE }.mapNotNull { indexByExpenseId[it.itemId] }
                     )
@@ -102,7 +104,7 @@ object BackupManager {
     fun buildZip(context: Context): ByteArray {
         val db = CarCostDatabaseHelper(context.applicationContext)
         try {
-            val vehicles = collect(db)
+            val vehicles = collect(db, prefs(context))
             // Receipt files that exist on disk, de-duplicated, with size + SHA-256 for validation on restore
             val files = linkedMapOf<String, File>()
             vehicles.forEach { v ->

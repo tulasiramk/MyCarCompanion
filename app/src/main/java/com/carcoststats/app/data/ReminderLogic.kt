@@ -32,8 +32,9 @@ fun reminderStage(dueDate: String, dueOdometerKm: Int, currentOdoKm: Int, today:
 fun expenseCategoryFor(type: ReminderType): ExpenseCategory = when (type) {
     ReminderType.SERVICE -> ExpenseCategory.SERVICE
     ReminderType.INSURANCE -> ExpenseCategory.INSURANCE
-    ReminderType.TYRES -> ExpenseCategory.MAINTENANCE
+    ReminderType.TYRES, ReminderType.BATTERY -> ExpenseCategory.MAINTENANCE
     ReminderType.PUC, ReminderType.OTHER -> ExpenseCategory.OTHER
+    ReminderType.CHALLAN -> ExpenseCategory.OTHER
 }
 
 /** Next due date / odometer after a repeating reminder is marked done. Returns null when it does not repeat. */

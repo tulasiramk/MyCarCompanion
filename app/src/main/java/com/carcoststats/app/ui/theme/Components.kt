@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,7 +43,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Flat, bordered card used everywhere instead of ElevatedCard (cleaner, no shadows).
+ * Flat card used everywhere instead of ElevatedCard: no shadow and no outline, separated from the
+ * page only by its surface colour and whitespace (the minimalist look).
  * Optional [accent] draws a thin coloured edge on the left (used for reminder urgency).
  */
 @Composable
@@ -57,7 +59,7 @@ fun FlatCard(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = null
     ) {
         Column(
             modifier = if (accent != Color.Unspecified) {
@@ -176,4 +178,44 @@ fun VehicleSwitcher(
             }
         }
     }
+}
+
+/**
+ * Swipe a row left to ask for it to be deleted. The row always springs back: the caller shows its usual
+ * confirmation dialog (and the existing undo), so a stray swipe can never delete anything by itself.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeToDeleteRow(
+    onRequestDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) onRequestDelete()
+            false
+        }
+    )
+    androidx.compose.material3.SwipeToDismissBox(
+        state = state,
+        modifier = modifier,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(vertical = 2.dp)
+                    .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(14.dp))
+                    .padding(end = 20.dp),
+                contentAlignment = androidx.compose.ui.Alignment.CenterEnd
+            ) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.material.icons.Icons.Default.Delete,
+                    contentDescription = "Delete",
+                    tint = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+        }
+    ) { content() }
 }

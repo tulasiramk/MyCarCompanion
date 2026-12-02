@@ -1,5 +1,10 @@
 package com.carcoststats.app.ui.screens
 
+import com.carcoststats.app.data.priceUnitSuffix
+import com.carcoststats.app.data.formatQuantity
+import com.carcoststats.app.data.DisplayUnits
+import com.carcoststats.app.data.economyUnitLabel
+import com.carcoststats.app.data.formatEconomy
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -146,6 +151,7 @@ fun DashboardScreen(
     val cur = profile.currencySymbol
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var insightsOpen by rememberSaveable { mutableStateOf(false) }
 
     val periodFuel = remember(state.fuelLogs, range) {
         state.fuelLogs.map { it.log }.filter { inDateRange(it.date, range) }
@@ -216,28 +222,26 @@ fun DashboardScreen(
     ) {
         backupWarningItem(backupWarning, onClick = onOpenBackupSettings)
 
-        // Hero card: the period's spend, how it compares, and the car's odometer in one place
+        // Hero: one calm card with the period's spend, how it compares, the month's budget and the odometer
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                val fg = MaterialTheme.colorScheme.onPrimaryContainer
+                val fg = MaterialTheme.colorScheme.onSurface
+                val quiet = MaterialTheme.colorScheme.onSurfaceVariant
                 var menuOpen by remember { mutableStateOf(false) }
-                Column(modifier = Modifier.padding(start = 20.dp, top = 12.dp, end = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(modifier = Modifier.padding(start = 20.dp, top = 12.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Spent", style = MaterialTheme.typography.labelSmall, color = fg)
+                        Text("Spent", style = MaterialTheme.typography.labelMedium, color = quiet)
                         Box {
-                            androidx.compose.material3.TextButton(
-                                onClick = { menuOpen = true },
-                                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = fg)
-                            ) {
+                            androidx.compose.material3.TextButton(onClick = { menuOpen = true }) {
                                 Text(range.label, style = MaterialTheme.typography.labelMedium)
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Icon(Icons.Default.ExpandMore, contentDescription = "Change period", modifier = Modifier.size(18.dp))
@@ -254,19 +258,30 @@ fun DashboardScreen(
                     }
                     Text(formatCurrency(periodTotal, cur), style = MaterialTheme.typography.headlineLarge, color = fg)
                     if (periodChange != null) {
+                        // For spending, up is the worrying direction
                         val up = periodChange >= 0
                         Text(
                             "${if (up) "\u25B2" else "\u25BC"} ${String.format("%.0f", kotlin.math.abs(periodChange))}% vs previous period",
                             style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = fg
+                            fontWeight = FontWeight.Medium,
+                            color = if (up) CoralRepair else TealSecondary
                         )
                     }
+                    HeroBudgetLine(budget = monthlyBudget, spentThisMonth = spentMonth, currency = cur, onEdit = { showBudgetDialog = true })
                     Text(
                         "$entryCount entries \u2022 Odo ${formatKm(stats.currentOdometerKm)} \u2022 Driven ${formatKm(stats.totalDistanceKm)}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = fg
+                        color = quiet
                     )
+                    if (spentMonth > 0) {
+                        val day = java.time.LocalDate.now().dayOfMonth.coerceAtLeast(1)
+                        Text(
+                            "About ${formatCurrency(spentMonth / day, cur)}/day this month" +
+                                (typicalMonth?.let { " \u2022 ~${formatCurrency(it * 12, cur)}/yr at a typical month" } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = quiet
+                        )
+                    }
                 }
             }
         }
@@ -306,26 +321,33 @@ fun DashboardScreen(
             }
         }
 
-        // This month vs the monthly budget
+        // Everything secondary sits behind one quiet row so Home stays short
+        val showChecklist = showSetupCard && setup.any { !it.done }
         item {
-            BudgetCard(
-                budget = monthlyBudget,
-                spentThisMonth = spentMonth,
-                projectedMonth = projectMonthSpend(spentMonth),
-                typicalMonth = typicalMonth,
-                currency = cur,
-                onEdit = { showBudgetDialog = true }
+            InsightsToggle(
+                count = trends.size + (if (showChecklist) 1 else 0) + (if (monthlyBudget <= 0.0) 1 else 0),
+                open = insightsOpen,
+                onToggle = { insightsOpen = !insightsOpen }
             )
         }
-
-        // Mileage and fuel price notes
-        if (trends.isNotEmpty()) {
-            item { FuelInsightsCard(insights = trends, currency = cur) }
-        }
-
-        // Setup checklist for anything not filled in yet
-        if (showSetupCard && setup.any { !it.done }) {
-            item { SetupChecklistCard(items = setup, onStep = onSetupStep, onDismiss = onDismissSetupCard) }
+        if (insightsOpen) {
+            // Budget detail (the hero shows the short version once a budget is set)
+            item {
+                BudgetCard(
+                    budget = monthlyBudget,
+                    spentThisMonth = spentMonth,
+                    projectedMonth = projectMonthSpend(spentMonth),
+                    typicalMonth = typicalMonth,
+                    currency = cur,
+                    onEdit = { showBudgetDialog = true }
+                )
+            }
+            if (trends.isNotEmpty()) {
+                item { FuelInsightsCard(insights = trends, currency = cur) }
+            }
+            if (showChecklist) {
+                item { SetupChecklistCard(items = setup, onStep = onSetupStep, onDismiss = onDismissSetupCard) }
+            }
         }
 
         // Segmented tabs
@@ -361,9 +383,9 @@ fun DashboardScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val bg = MaterialTheme.colorScheme.surfaceVariant
                         val fg = MaterialTheme.colorScheme.onSurfaceVariant
-                        StatTile("Avg economy", if (stats.averageFuelEconomyKmPerL > 0) String.format("%.1f km/L", stats.averageFuelEconomyKmPerL) else "--", bg, fg, Modifier.weight(1f))
-                        StatTile("Latest tank", stats.latestFuelEconomyKmPerL?.let { String.format("%.1f km/L", it) } ?: "--", bg, fg, Modifier.weight(1f))
-                        StatTile("Avg price/L", if (stats.avgPricePerLiter > 0) formatCurrencyDecimal(stats.avgPricePerLiter, cur) else "--", bg, fg, Modifier.weight(1f))
+                        StatTile("Avg economy", if (stats.averageFuelEconomyKmPerL > 0) formatEconomy(stats.averageFuelEconomyKmPerL, 1) else "--", bg, fg, Modifier.weight(1f))
+                        StatTile("Latest tank", stats.latestFuelEconomyKmPerL?.let { formatEconomy(it, 1) } ?: "--", bg, fg, Modifier.weight(1f))
+                        StatTile("Avg price$priceUnitSuffix", if (stats.avgPricePerLiter > 0) formatCurrencyDecimal(stats.avgPricePerLiter, cur) else "--", bg, fg, Modifier.weight(1f))
                     }
                 }
                 run {
@@ -409,18 +431,18 @@ fun DashboardScreen(
                     }
                 }
                 item {
-                    ExpandCard("Fuel totals", "${state.fuelLogs.size} fill-ups • ${String.format("%.0f L", stats.totalFuelLiters)}") {
+                    ExpandCard("Fuel totals", "${state.fuelLogs.size} fill-ups • ${formatQuantity(stats.totalFuelLiters, 0)}") {
                         KeyValue("Total fuel spent", formatCurrency(stats.totalFuelCost, cur), bold = true)
-                        KeyValue("Total litres", String.format("%.1f L", stats.totalFuelLiters))
+                        KeyValue("Total ${DisplayUnits.fuelType.quantityUnit}", formatQuantity(stats.totalFuelLiters, 1))
                         KeyValue("Fuel cost / km", formatCurrencyDecimal(stats.fuelCostPerKm, cur))
                         if (state.fuelLogs.isNotEmpty()) {
                             KeyValue("Average per fill-up", formatCurrency(stats.totalFuelCost / state.fuelLogs.size, cur))
                         }
                         if (points.isNotEmpty()) {
-                            KeyValue("Best tank", String.format("%.1f km/L", points.maxOf { it.value }))
-                            KeyValue("Worst tank", String.format("%.1f km/L", points.minOf { it.value }))
+                            KeyValue("Best tank", formatEconomy(points.maxOf { it.value }, 1))
+                            KeyValue("Worst tank", formatEconomy(points.minOf { it.value }, 1))
                         }
-                        stats.latestPricePerLiter?.let { KeyValue("Latest price / L", formatCurrencyDecimal(it, cur)) }
+                        stats.latestPricePerLiter?.let { KeyValue("Latest price $priceUnitSuffix", formatCurrencyDecimal(it, cur)) }
                     }
                 }
                 if (state.fuelLogs.isNotEmpty()) {
@@ -428,8 +450,8 @@ fun DashboardScreen(
                         ExpandCard("Recent fill-ups", "Last ${minOf(5, state.fuelLogs.size)}") {
                             state.fuelLogs.take(5).forEach { f ->
                                 KeyValue(
-                                    "${formatDate(f.log.date, dateFormat)} • ${String.format("%.1f L", f.log.liters)}" +
-                                        (f.economyKmPerLiter?.let { " • ${String.format("%.1f", it)} km/L" } ?: ""),
+                                    "${formatDate(f.log.date, dateFormat)} • ${formatQuantity(f.log.liters, 1)}" +
+                                        (f.economyKmPerLiter?.let { " • ${formatEconomy(it)}" } ?: ""),
                                     formatCurrency(f.log.totalCost, cur)
                                 )
                             }
@@ -589,12 +611,11 @@ private fun StatTile(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(bg)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(value, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -602,7 +623,7 @@ private fun StatTile(
 private fun KeyValue(label: String, value: String, bold: Boolean = false) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 
@@ -622,7 +643,7 @@ private fun ExpandCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     if (summary != null && !expanded) {
                         Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -668,7 +689,7 @@ private fun MonthlyChart(months: List<MonthlyCostSummary>, cur: String) {
 
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Monthly spend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Monthly spend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             val sel = months.getOrNull(selected)
             if (sel != null) {
                 Text(
@@ -761,18 +782,18 @@ private fun EconomyChart(points: List<EconPoint>, dateFormat: DateFormatOption) 
 
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Mileage trend (km/L)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Mileage trend ($economyUnitLabel)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             val p = points[selected.coerceIn(0, n - 1)]
             Text(
-                "${formatDate(p.date, dateFormat)} • ${String.format("%.1f", p.value)} km/L" +
+                "${formatDate(p.date, dateFormat)} • ${formatEconomy(p.value)}" +
                     if (p.fills > 1) " (avg of ${p.fills} fills)" else "",
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary
             )
             val gridColor = MaterialTheme.colorScheme.outlineVariant
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Min ${String.format("%.1f", minV)} km/L", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Max ${String.format("%.1f", maxV)} km/L", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Min ${formatEconomy(minV)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Max ${formatEconomy(maxV)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Canvas(
                 modifier = Modifier
@@ -837,7 +858,7 @@ private fun CategoryCard(
 
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Where the money went • ${range.label}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Where the money went • ${range.label}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (slices.isEmpty() || sliceTotal <= 0.0) {
                 Text("No spending logged in this period.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
@@ -887,7 +908,7 @@ private fun CategoryCard(
                     Text(
                         formatCurrency(sel?.amount ?: total, cur),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                     if (sel != null) {
                         Text("${(sel.amount / sliceTotal * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall)

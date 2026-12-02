@@ -30,7 +30,9 @@ data class TripBackup(
     val endOdometerKm: Int,
     val notes: String,
     val fuelIndexes: List<Int> = emptyList(),
-    val expenseIndexes: List<Int> = emptyList()
+    val expenseIndexes: List<Int> = emptyList(),
+    val carpoolIncome: Double = 0.0,
+    val carpoolRiders: Int = 0
 )
 
 data class DocumentBackup(
@@ -68,7 +70,9 @@ data class VehicleBackup(
     val trips: List<TripBackup> = emptyList(),
     val documents: List<DocumentBackup> = emptyList(),
     /** Depreciation assumptions the user customised; null if they use the defaults. */
-    val depreciation: DepreciationAssumptions? = null
+    val depreciation: DepreciationAssumptions? = null,
+    /** Optional monthly spending budget for this vehicle (0 = none); lives in app settings, carried here for backups. */
+    val monthlyBudget: Double = 0.0
 )
 
 /**
@@ -201,6 +205,7 @@ object BackupJsonHelper {
             put("insuranceNextDueDate", p.insuranceNextDueDate)
             put("insurancePremium", p.insurancePremium)
             if (p.isArchived) put("isArchived", true)
+            if (p.fuelType != FuelType.PETROL) put("fuelType", p.fuelType.name)
         }
 
         val fuelArr = JSONArray()
@@ -250,6 +255,7 @@ object BackupJsonHelper {
         }
 
         return JSONObject().apply {
+            if (v.monthlyBudget > 0) put("monthlyBudget", v.monthlyBudget)
             put("carProfile", profileJson)
             put("fuelLogs", fuelArr)
             put("expenseLogs", expArr)
@@ -287,6 +293,8 @@ object BackupJsonHelper {
                         put("startOdometerKm", t.startOdometerKm)
                         put("endOdometerKm", t.endOdometerKm)
                         put("notes", t.notes)
+                        put("carpoolIncome", t.carpoolIncome)
+                        put("carpoolRiders", t.carpoolRiders)
                         put("fuelIndexes", JSONArray(t.fuelIndexes))
                         put("expenseIndexes", JSONArray(t.expenseIndexes))
                     })
@@ -406,7 +414,8 @@ object BackupJsonHelper {
             insuranceLastDate = pObj.optString("insuranceLastDate", ""),
             insuranceNextDueDate = pObj.optString("insuranceNextDueDate", ""),
             insurancePremium = pObj.optDouble("insurancePremium", 0.0),
-            isArchived = pObj.optBoolean("isArchived", false)
+            isArchived = pObj.optBoolean("isArchived", false),
+            fuelType = runCatching { FuelType.valueOf(pObj.optString("fuelType", "PETROL")) }.getOrDefault(FuelType.PETROL)
         )
 
         val fuels = mutableListOf<FuelLog>()
@@ -506,7 +515,9 @@ object BackupJsonHelper {
                     endOdometerKm = t.optInt("endOdometerKm", 0),
                     notes = t.optString("notes", ""),
                     fuelIndexes = ints(t.optJSONArray("fuelIndexes")),
-                    expenseIndexes = ints(t.optJSONArray("expenseIndexes"))
+                    expenseIndexes = ints(t.optJSONArray("expenseIndexes")),
+                    carpoolIncome = t.optDouble("carpoolIncome", 0.0),
+                    carpoolRiders = t.optInt("carpoolRiders", 0)
                 )
             }
         }
@@ -521,6 +532,6 @@ object BackupJsonHelper {
                 extraKmPenaltyPercentPer10k = d.optDouble("extraKmPenaltyPercentPer10k", 0.0)
             ).sanitized()
         }
-        return VehicleBackup(profile, fuels, expenses, reminders, maintenance, intervals, trips, parseDocuments(obj.optJSONArray("documents")), depreciation)
+        return VehicleBackup(profile, fuels, expenses, reminders, maintenance, intervals, trips, parseDocuments(obj.optJSONArray("documents")), depreciation, monthlyBudget = obj.optDouble("monthlyBudget", 0.0))
     }
 }

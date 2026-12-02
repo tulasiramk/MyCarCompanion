@@ -71,7 +71,7 @@ fun FirstVehicleOnboardingScreen(
                     modifier = Modifier.size(48.dp)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Text("Welcome to My Car Companion", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Welcome to My Car Companion", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     "Add your first vehicle to start tracking fuel, service, spares, repairs, loan EMIs, and insurance.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -83,7 +83,7 @@ fun FirstVehicleOnboardingScreen(
         item {
             FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Vehicle Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Vehicle Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it; errorMsg = null },
@@ -126,7 +126,7 @@ fun FirstVehicleOnboardingScreen(
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    Text("Purchase Cost (Optional)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("Purchase Cost (Optional)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = exShowroom,

@@ -110,7 +110,7 @@ fun DepreciationScreen(
             item {
                 FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Estimated value", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Estimated value", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(formatCurrency(estimate.currentValue, cur), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                         Text("Vehicle age: ${estimate.ageLabel}", style = MaterialTheme.typography.bodySmall)
                         Line(if (localOptions.includeRegistrationInDepreciation) "Purchase basis (ex-showroom + reg.)" else "Purchase basis (ex-showroom only)", formatCurrency(estimate.basePrice, cur))
@@ -136,7 +136,7 @@ fun DepreciationScreen(
                     val diff = profile.estimatedResaleValue - estimate.resaleEstimate
                     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Your own resale figure", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text("Your own resale figure", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Line("You entered (Vehicle tab)", formatCurrency(profile.estimatedResaleValue, cur))
                             Line("This calculator estimates", formatCurrency(estimate.resaleEstimate, cur))
                             Text(
@@ -162,7 +162,7 @@ fun DepreciationScreen(
             item {
                 FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Estimated value ahead", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("Estimated value ahead", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         listOf(1, 2, 3, 5).forEach { y ->
                             val v = valueInYears(base, estimate.ageYears, y.toDouble(), a, kmDriven, kmPerYear)
                             Line("In $y year${if (y > 1) "s" else ""}", "${formatCurrency(v, cur)} (resale ~${formatCurrency(v * (1 - a.resaleHaircutPercent / 100), cur)})")
@@ -194,7 +194,7 @@ fun DepreciationScreen(
 private fun Line(label: String, value: String, bold: Boolean = false) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
+        Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 
@@ -209,7 +209,7 @@ private fun ValueChart(points: List<com.carcoststats.app.data.ValuePoint>, ageYe
     val horizon = points.last().years.coerceAtLeast(1.0)
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Value over time (estimate)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Value over time (estimate)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             val p = points[selected.coerceIn(0, n - 1)]
             Text(
                 "Year ${p.years.toInt()}: about ${formatCurrency(p.value, cur)}",
@@ -270,7 +270,7 @@ private fun AssumptionsEditor(
 
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Your assumptions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Your assumptions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
                 if (isCustom) "Using your saved assumptions for this vehicle." else "Using generic starting values. Change them to match your car and market.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -329,7 +329,7 @@ private fun CostOptionsCard(
 ) {
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Cost Calculation Options", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Cost Calculation Options", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             OptionSwitchRow(
                 title = "Include registration charges in depreciation",
                 subtitle = "Adds registration charges and road tax to the depreciation base price.",

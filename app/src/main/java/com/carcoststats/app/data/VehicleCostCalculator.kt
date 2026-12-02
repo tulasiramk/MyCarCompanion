@@ -49,7 +49,7 @@ object VehicleCostStandard {
     )
 
     fun formatInr(amount: Double, symbol: String = "₹"): String {
-        val nf = NumberFormat.getNumberInstance(Locale("en", "IN")).apply {
+        val nf = NumberFormat.getNumberInstance(DisplayUnits.numberLocale()).apply {
             maximumFractionDigits = 0
             minimumFractionDigits = 0
         }
@@ -57,7 +57,7 @@ object VehicleCostStandard {
     }
 
     fun formatInrDecimal(amount: Double, symbol: String = "₹"): String {
-        val nf = NumberFormat.getNumberInstance(Locale("en", "IN")).apply {
+        val nf = NumberFormat.getNumberInstance(DisplayUnits.numberLocale()).apply {
             maximumFractionDigits = 2
             minimumFractionDigits = 2
         }

@@ -75,7 +75,7 @@ fun CostClassificationGuideCard(modifier: Modifier = Modifier) {
             Text(
                 "Cost Classification Guide",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
             Text(
             "How every expense is grouped across Running Cost, Net Ownership Cost, and TCO without double-counting.",
@@ -108,7 +108,7 @@ fun CostClassificationGuideCard(modifier: Modifier = Modifier) {
                     if (showDefinitions) {
                         VehicleCostStandard.DEFINITIONS.forEach { def ->
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(def.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                Text(def.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                                 Text(def.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(def.formula, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             }
@@ -178,7 +178,7 @@ private fun TableHeaderCell(text: String, align: TextAlign, modifier: Modifier =
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             textAlign = align,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -195,7 +195,7 @@ private fun GuideStatusCell(kind: CellKind, modifier: Modifier = Modifier) {
             CellKind.INCLUDED -> Text(
                 "✓",
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 color = TealSecondary
             )
             CellKind.EXCLUDED -> Text(

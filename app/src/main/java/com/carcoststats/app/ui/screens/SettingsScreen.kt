@@ -78,6 +78,8 @@ fun SettingsScreen(
     onSetThemeMode: (AppThemeMode) -> Unit,
     onSetColorScheme: (AppColorScheme) -> Unit,
     onSetTextSize: (AppTextSize) -> Unit,
+    onSetEconomyUnit: (com.carcoststats.app.data.EconomyUnit) -> Unit,
+    onSetNumberStyle: (com.carcoststats.app.data.NumberStyle) -> Unit,
     onSetAutoBackupEnabled: (Boolean) -> Unit,
     onRegisterAutoBackupUri: (Uri) -> Unit,
     onExportBackupUri: (Uri, String?) -> Unit,
@@ -165,6 +167,26 @@ fun SettingsScreen(
                             selected = textSize == sizeOption,
                             onClick = { onSetTextSize(sizeOption) },
                             label = { Text(sizeOption.label) }
+                        )
+                    }
+                }
+                Text("Mileage shown as", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.carcoststats.app.data.EconomyUnit.entries.forEach { unit ->
+                        FilterChip(
+                            selected = com.carcoststats.app.data.DisplayUnits.economy == unit,
+                            onClick = { onSetEconomyUnit(unit) },
+                            label = { Text(unit.label) }
+                        )
+                    }
+                }
+                Text("Number grouping", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.carcoststats.app.data.NumberStyle.entries.forEach { style ->
+                        FilterChip(
+                            selected = com.carcoststats.app.data.DisplayUnits.numberStyle == style,
+                            onClick = { onSetNumberStyle(style) },
+                            label = { Text("${style.label} (${style.example})") }
                         )
                     }
                 }
@@ -324,7 +346,7 @@ fun SettingsScreen(
                         Text(
                             "Archive Vehicle",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             "Hides ${profile.name} from the vehicle switcher while keeping all fuel, expense, trip, maintenance, and document records intact.",

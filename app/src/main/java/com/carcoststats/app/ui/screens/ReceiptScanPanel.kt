@@ -1,5 +1,7 @@
 package com.carcoststats.app.ui.screens
 
+import com.carcoststats.app.data.formatQuantity
+import com.carcoststats.app.data.DisplayUnits
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -122,9 +124,9 @@ fun ReceiptScanPanel(
                     }
                 }
                 if (onUseLiters != null && s.liters.isNotEmpty()) {
-                    SuggestionRow("Litres") {
+                    SuggestionRow(DisplayUnits.fuelType.quantityName) {
                         s.liters.forEach { l ->
-                            FilterChip(selected = "l:$l" in used, onClick = { onUseLiters(l); used = used + "l:$l" }, label = { Text("%.2f L".format(l)) })
+                            FilterChip(selected = "l:$l" in used, onClick = { onUseLiters(l); used = used + "l:$l" }, label = { Text(formatQuantity(l, 2)) })
                         }
                     }
                 }

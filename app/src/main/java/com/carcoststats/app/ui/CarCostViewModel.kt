@@ -183,6 +183,16 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         _colorScheme.value = scheme
     }
 
+    fun setEconomyUnit(unit: com.carcoststats.app.data.EconomyUnit) {
+        prefs.edit().putString("economy_unit", unit.name).apply()
+        com.carcoststats.app.data.DisplayUnits.economy = unit
+    }
+
+    fun setNumberStyle(style: com.carcoststats.app.data.NumberStyle) {
+        prefs.edit().putString("number_style", style.name).apply()
+        com.carcoststats.app.data.DisplayUnits.numberStyle = style
+    }
+
     fun setTextSize(size: AppTextSize) {
         prefs.edit().putString("text_size", size.name).apply()
         _textSize.value = size
@@ -389,6 +399,7 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     withContext(Dispatchers.IO) { BackupManager.createSafetyBackup(appContext) }
                 }
                 repository.restoreBackup(pending.staged.parsed.payload, mode)
+                _monthlyBudgets.value = loadMonthlyBudgets()
             }
             outcome.onSuccess { res ->
                 val failedReceipts = runCatching {
