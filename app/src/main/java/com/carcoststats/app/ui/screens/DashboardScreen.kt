@@ -102,6 +102,11 @@ import com.carcoststats.app.data.inDateRange
 import com.carcoststats.app.ui.theme.AmberAccent
 import com.carcoststats.app.ui.theme.CoralRepair
 import com.carcoststats.app.ui.theme.IndigoSpares
+import com.carcoststats.app.data.isIncomeOrRecovery
+import com.carcoststats.app.data.reportableExpenses
+import com.carcoststats.app.ui.theme.AdaptiveTwoColumn
+import com.carcoststats.app.ui.theme.AdaptiveWidthClass
+import com.carcoststats.app.ui.theme.LocalAdaptiveWidthClass
 import com.carcoststats.app.ui.theme.TealSecondary
 import java.time.LocalDate
 import java.time.YearMonth
@@ -143,6 +148,14 @@ fun DashboardScreen(
     onOpenTrips: () -> Unit = {},
     onSetupStep: (SetupStep) -> Unit = {},
     onOpenBackupSettings: () -> Unit = {},
+    onQuickAddFuel: () -> Unit = {},
+    onQuickAddExpense: () -> Unit = {},
+    onQuickAddTrip: () -> Unit = {},
+    onQuickAddMaintenance: () -> Unit = {},
+    onQuickAddReminder: () -> Unit = {},
+    onQuickAddDocument: () -> Unit = {},
+    onOpenGarage: () -> Unit = {},
+    onOpenFuel: () -> Unit = {},
     costOptions: VehicleCostOptions = VehicleCostOptions(),
     modifier: Modifier = Modifier
 ) {
@@ -156,8 +169,10 @@ fun DashboardScreen(
     val periodFuel = remember(state.fuelLogs, range) {
         state.fuelLogs.map { it.log }.filter { inDateRange(it.date, range) }
     }
+    val widthClass = LocalAdaptiveWidthClass.current
+    val useTwoColumns = widthClass != AdaptiveWidthClass.COMPACT
     val periodExpenses = remember(state.expenseLogs, range) {
-        state.expenseLogs.filter { inDateRange(it.date, range) }
+        state.expenseLogs.reportableExpenses().filterNot { it.isIncomeOrRecovery() }.filter { inDateRange(it.date, range) }
     }
     val fuelTotal = remember(periodFuel) { periodFuel.sumOf { it.totalCost } }
     val otherTotal = remember(periodExpenses) { periodExpenses.sumOf { it.cost } }
@@ -182,18 +197,59 @@ fun DashboardScreen(
 
     val previousTotal = remember(state.fuelLogs, state.expenseLogs, range) {
         state.fuelLogs.filter { inPreviousPeriod(it.log.date, range) }.sumOf { it.log.totalCost } +
-            state.expenseLogs.filter { inPreviousPeriod(it.date, range) }.sumOf { it.cost }
+            state.expenseLogs.reportableExpenses().filterNot { it.isIncomeOrRecovery() }
+                .filter { inPreviousPeriod(it.date, range) }.sumOf { it.cost }
     }
     val periodChange = if (range == DateRange.ALL) null else percentChange(periodTotal, previousTotal)
 
     val attention = remember(state) { state.attentionItems() }
     val spentMonth = remember(state.fuelLogs, state.expenseLogs) {
-        spentThisMonth(state.fuelLogs.map { it.log.date to it.log.totalCost } + state.expenseLogs.map { it.date to it.cost })
+        val reportable = state.expenseLogs.reportableExpenses().filterNot { it.isIncomeOrRecovery() }
+        spentThisMonth(state.fuelLogs.map { it.log.date to it.log.totalCost } + reportable.map { it.date to it.cost })
     }
     val typicalMonth = remember(stats.monthlyBreakdown) { typicalMonthlySpend(stats.monthlyBreakdown) }
-    val ongoingTrip = remember(state.trips, state.tripLinks, state.fuelLogs, state.expenseLogs) {
+    val tripSummaries = remember(state.trips, state.tripLinks, state.fuelLogs, state.expenseLogs) {
         summarizeAllTrips(state.trips, state.tripLinks, state.fuelLogs.map { it.log }, state.expenseLogs)
-            .firstOrNull { it.isOngoing }
+    }
+    val ongoingTrip = remember(tripSummaries) { tripSummaries.firstOrNull { it.isOngoing } }
+    val recentActivity = remember(state.fuelLogs, state.expenseLogs, state.maintenanceRecords, state.trips, state.documents, cur) {
+        val list = mutableListOf<RecentActivityItem>()
+        state.fuelLogs.take(4).forEach { f ->
+            list += RecentActivityItem(
+                date = f.log.date,
+                kind = DisplayUnits.fuelType.fillName,
+                title = f.log.station.ifBlank { "${DisplayUnits.fuelType.fillName} entry" },
+                detail = formatQuantity(f.log.liters, 1),
+                amountText = formatCurrency(f.log.totalCost, cur)
+            )
+        }
+        state.expenseLogs.take(4).forEach { e ->
+            list += RecentActivityItem(
+                date = e.date,
+                kind = if (e.isWalletTransfer()) "Transfer" else if (e.isIncomeOrRecovery()) "Income" else e.category.label,
+                title = e.title.ifBlank { e.category.label },
+                detail = e.vendor.ifBlank { e.catalogueMainCategory },
+                amountText = formatCurrency(e.cost, cur)
+            )
+        }
+        state.maintenanceRecords.take(3).forEach { m ->
+            val catName = state.maintenanceCategories.firstOrNull { it.id == m.categoryId }?.name ?: "Service"
+            list += RecentActivityItem(
+                date = m.date,
+                kind = "Service",
+                title = catName,
+                detail = if (m.odometerKm > 0) formatKm(m.odometerKm) else m.notes
+            )
+        }
+        state.trips.take(2).forEach { t ->
+            list += RecentActivityItem(
+                date = t.startDate,
+                kind = "Trip",
+                title = t.name,
+                detail = if (t.endDate.isBlank()) "Ongoing" else "Completed"
+            )
+        }
+        list.sortedByDescending { it.date }.take(6)
     }
     val trends = remember(state.fuelLogs) {
         fuelTrendInsights(
@@ -223,6 +279,33 @@ fun DashboardScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         backupWarningItem(backupWarning, onClick = onOpenBackupSettings)
+
+        item {
+            VehicleIdentityCard(
+                vehicleName = profile.name,
+                registrationNumber = profile.registrationNumber,
+                fuelTypeLabel = profile.fuelType.label,
+                currentOdometerKm = state.odometerKm,
+                distanceDrivenKm = stats.totalDistanceKm,
+                ownershipStatus = buildString {
+                    append(if (profile.isArchived) "Archived" else "Active")
+                    if (profile.purchaseDate.isNotBlank()) append(" • Since ${formatDate(profile.purchaseDate, dateFormat)}")
+                },
+                onOpenGarage = onOpenGarage
+            )
+        }
+
+        item {
+            QuickActionsStrip(
+                onAddFuel = onQuickAddFuel,
+                onAddExpense = onQuickAddExpense,
+                onAddTrip = onQuickAddTrip,
+                onAddMaintenance = onQuickAddMaintenance,
+                onAddReminder = onQuickAddReminder,
+                onAddDocument = onQuickAddDocument,
+                onScanReceipt = onQuickAddExpense
+            )
+        }
 
         // Hero: one calm card with the period's spend, how it compares, the month's budget and the odometer
         item {
@@ -302,6 +385,48 @@ fun DashboardScreen(
                     StatTile(VehicleCostStandard.RUNNING_COST_PER_KM, formatPerKm(periodSummary.runningCostPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
                 }
             }
+        }
+
+        item {
+            CostSummaryCommandCard(
+                summary = periodSummary,
+                rangeLabel = range.label,
+                currency = cur,
+                onOpenOwnership = { tab = 2 }
+            )
+        }
+
+        item {
+            val rawFuel = remember(state.fuelLogs) { state.fuelLogs.map { it.log } }
+            val fCostKm = remember(rawFuel) { fuelCostPerKm(rawFuel) }
+            val totalTripDist = remember(tripSummaries) { tripSummaries.sumOf { it.distanceKm ?: 0 } }
+            val totalTripCost = remember(tripSummaries) { tripSummaries.sumOf { it.totalCost } }
+            AdaptiveTwoColumn(
+                useTwoColumns = useTwoColumns,
+                left = {
+                    FuelSummaryCommandCard(
+                        latestEconomy = stats.latestFuelEconomyKmPerL,
+                        avgEconomy = stats.averageFuelEconomyKmPerL,
+                        fuelSpend = stats.totalFuelCost,
+                        fuelCostPerKm = fCostKm,
+                        currency = cur,
+                        onOpenFuel = onOpenFuel
+                    )
+                },
+                right = {
+                    TripSummaryCommandCard(
+                        tripCount = tripSummaries.size,
+                        totalDistanceKm = totalTripDist,
+                        tripExpenditure = totalTripCost,
+                        currency = cur,
+                        onOpenTrips = onOpenTrips
+                    )
+                }
+            )
+        }
+
+        if (recentActivity.isNotEmpty()) {
+            item { RecentActivityCard(items = recentActivity, dateFormat = dateFormat) }
         }
 
         // Needs attention: reminders, service due, document expiries and insurance in one list

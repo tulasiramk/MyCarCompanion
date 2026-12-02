@@ -43,6 +43,14 @@ import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.FuelLog
 import com.carcoststats.app.data.FuelLogWithEconomy
 import com.carcoststats.app.data.ReceiptStore
+import com.carcoststats.app.data.fuelCostPerKm
+import com.carcoststats.app.data.fuelTrendInsights
+import com.carcoststats.app.data.monthlyFuelSpend
+import com.carcoststats.app.data.priceTrend
+import com.carcoststats.app.ui.theme.AdaptiveTwoColumn
+import com.carcoststats.app.ui.theme.AdaptiveWidthClass
+import com.carcoststats.app.ui.theme.LocalAdaptiveWidthClass
+import com.carcoststats.app.ui.theme.SegmentedTabs
 import com.carcoststats.app.ui.theme.TealSecondary
 import java.time.LocalDate
 
@@ -62,6 +70,8 @@ fun FuelScreen(
     var pendingDeleteLog by remember { mutableStateOf<FuelLog?>(null) }
     val cur = state.carProfile.currencySymbol
     var query by remember { mutableStateOf("") }
+    var fuelSection by remember { mutableIntStateOf(0) }
+    val widthClass = LocalAdaptiveWidthClass.current
     var range by remember { mutableStateOf(DateRange.ALL) }
     LaunchedEffect(autoOpenAdd) {
         if (autoOpenAdd) {
@@ -81,39 +91,55 @@ fun FuelScreen(
             .padding(horizontal = 16.dp)
     ) {
             Spacer(modifier = Modifier.height(12.dp))
+            val allFuelLogs = remember(state.fuelLogs) { state.fuelLogs.map { it.log } }
+            val forecast = remember(allFuelLogs) { fuelForecast(allFuelLogs) }
+            val mileage = remember(allFuelLogs) { mileageRange(allFuelLogs) }
+            val costPerKm = remember(allFuelLogs) { fuelCostPerKm(allFuelLogs) }
             SummaryCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text("Total Fuel", style = MaterialTheme.typography.labelSmall)
-                        Text(formatCurrency(state.stats.totalFuelCost, cur), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text("Total Fuel", style = MaterialTheme.typography.labelSmall)
+                            Text(formatCurrency(state.stats.totalFuelCost, cur), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                        Column {
+                            Text("Avg Price$priceUnitSuffix", style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                if (state.stats.avgPricePerLiter > 0) "${formatCurrencyDecimal(state.stats.avgPricePerLiter, cur)}$priceUnitSuffix" else "--",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Avg / Latest", style = MaterialTheme.typography.labelSmall)
+                            Text(
+                                buildString {
+                                    append(if (state.stats.averageFuelEconomyKmPerL > 0) formatEconomy(state.stats.averageFuelEconomyKmPerL, 1) else "--")
+                                    state.stats.latestFuelEconomyKmPerL?.let { append(" (${formatEconomy(it, 1)})") }
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
-                    Column {
-                        Text("Avg Price$priceUnitSuffix", style = MaterialTheme.typography.labelSmall)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Text(
-                            if (state.stats.avgPricePerLiter > 0) "${formatCurrencyDecimal(state.stats.avgPricePerLiter, cur)}$priceUnitSuffix" else "--",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
+                            "Fuel / km: ${costPerKm?.let { formatCurrencyDecimal(it, cur) + "/km" } ?: "--"}",
+                            style = MaterialTheme.typography.labelSmall
                         )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("Avg Economy", style = MaterialTheme.typography.labelSmall)
                         Text(
-                            if (state.stats.averageFuelEconomyKmPerL > 0) formatEconomy(state.stats.averageFuelEconomyKmPerL, 2) else "--",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
+                            "Distance: ${formatKm(state.stats.totalDistanceKm)}",
+                            style = MaterialTheme.typography.labelSmall
                         )
                     }
                 }
             }
-
-            val allFuelLogs = remember(state.fuelLogs) { state.fuelLogs.map { it.log } }
-            val forecast = remember(allFuelLogs) { fuelForecast(allFuelLogs) }
-            val mileage = remember(allFuelLogs) { mileageRange(allFuelLogs) }
             if (forecast != null || mileage != null) {
                 Column(modifier = Modifier.padding(top = 8.dp, start = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     mileage?.let {
@@ -134,6 +160,52 @@ fun FuelScreen(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
+            SegmentedTabs(
+                titles = listOf("History (${visibleLogs.size})", "Analytics"),
+                selectedIndex = fuelSection,
+                onSelect = { fuelSection = it }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            if (fuelSection == 1) {
+                val monthly = remember(allFuelLogs) { monthlyFuelSpend(allFuelLogs).takeLast(12) }
+                val prices = remember(allFuelLogs) { priceTrend(allFuelLogs).takeLast(30) }
+                val insights = remember(state.fuelLogs) {
+                    fuelTrendInsights(
+                        economyNewestFirst = state.fuelLogs.mapNotNull { it.economyKmPerLiter },
+                        priceNewestFirst = state.fuelLogs.map { it.log.pricePerLiter }
+                    )
+                }
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 84.dp)
+                ) {
+                    if (insights.isNotEmpty()) {
+                        item { FuelInsightsCard(insights = insights, currency = cur) }
+                    }
+                    if (monthly.size >= 2 || prices.size >= 2) {
+                        item {
+                            AdaptiveTwoColumn(
+                                useTwoColumns = widthClass != AdaptiveWidthClass.COMPACT && monthly.size >= 2 && prices.size >= 2,
+                                left = { if (monthly.size >= 2) MonthlyFuelChart(monthly, cur) },
+                                right = { if (prices.size >= 2) FuelPriceChart(prices, cur, dateFormat) }
+                            )
+                        }
+                    }
+                    if (state.vehicleFuelSummaries.size > 1) {
+                        item { VehicleFuelComparison(state.vehicleFuelSummaries, cur) }
+                    }
+                    if (monthly.size < 2 && prices.size < 2 && insights.isEmpty()) {
+                        item {
+                            Text(
+                                "Log at least two fill-ups with odometer readings to unlock fuel trend charts and insights.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
             LogFilterBar(
                 query = query,
                 onQueryChange = { query = it },
@@ -180,6 +252,7 @@ fun FuelScreen(
                         }
                     }
                 }
+            }
             }
     }
 

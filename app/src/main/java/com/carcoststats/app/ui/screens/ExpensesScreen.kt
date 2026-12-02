@@ -51,8 +51,19 @@ import com.carcoststats.app.data.CostLineItem
 import com.carcoststats.app.data.mergeLineItemsIntoNotes
 import com.carcoststats.app.data.parseLineItemsFromNotes
 import com.carcoststats.app.data.sumCostLineItems
+import com.carcoststats.app.data.isIncomeOrRecovery
 import com.carcoststats.app.data.isWalletTransfer
+import com.carcoststats.app.ui.theme.AdaptiveWidthClass
+import com.carcoststats.app.ui.theme.LocalAdaptiveWidthClass
+import com.carcoststats.app.ui.theme.StatusBadge
 import java.time.LocalDate
+
+private enum class ExpenseViewFilter(val label: String) {
+    ALL("All"),
+    ACTUAL("Actual Expenses"),
+    TRANSFERS("Wallet Transfers"),
+    INCOME("Income / Recoveries")
+}
 
 @Composable
 fun ExpensesScreen(
@@ -66,6 +77,8 @@ fun ExpensesScreen(
     modifier: Modifier = Modifier
 ) {
     var selectedMainFilter by remember { mutableStateOf<String?>(null) }
+    var txFilter by remember { mutableStateOf(ExpenseViewFilter.ALL) }
+    val widthClass = LocalAdaptiveWidthClass.current
     var showCataloguePicker by remember { mutableStateOf(false) }
     var pickerForEdit by remember { mutableStateOf(false) }
     var selectedCatalogue by remember { mutableStateOf<ResolvedCatalogueSelection?>(null) }
@@ -95,7 +108,7 @@ fun ExpensesScreen(
         }
     }
 
-    val filtered = remember(state.expenseLogs, selectedMainFilter, query, range) {
+    val filtered = remember(state.expenseLogs, selectedMainFilter, txFilter, query, range) {
         state.expenseLogs.filter { log ->
             val mainLabel = log.catalogueMainCategory.ifBlank { ExpenseMigration.UNMAPPED_LABEL }
             val matchesCat = when (selectedMainFilter) {
@@ -103,12 +116,20 @@ fun ExpensesScreen(
                 ExpenseMigration.UNMAPPED_LABEL -> mainLabel == ExpenseMigration.UNMAPPED_LABEL
                 else -> mainLabel == selectedMainFilter
             }
-            matchesCat &&
+            val matchesTx = when (txFilter) {
+                ExpenseViewFilter.ALL -> true
+                ExpenseViewFilter.ACTUAL -> !log.isWalletTransfer() && !log.isIncomeOrRecovery()
+                ExpenseViewFilter.TRANSFERS -> log.isWalletTransfer()
+                ExpenseViewFilter.INCOME -> log.isIncomeOrRecovery()
+            }
+            matchesCat && matchesTx &&
                 matchesQuery(query, log.title, log.vendor, log.notes, log.date, log.catalogueMainCategory, log.catalogueSubcategory) &&
                 inDateRange(log.date, range)
         }
     }
-    val filteredTotal = filtered.filterNot { it.isWalletTransfer() }.sumOf { it.cost }
+    val filteredActualTotal = filtered.filterNot { it.isWalletTransfer() || it.isIncomeOrRecovery() }.sumOf { it.cost }
+    val filteredTransfersTotal = filtered.filter { it.isWalletTransfer() }.sumOf { it.cost }
+    val filteredIncomeTotal = filtered.filter { it.isIncomeOrRecovery() }.sumOf { it.cost }
 
     Column(
         modifier = modifier
@@ -155,24 +176,57 @@ fun ExpensesScreen(
                 onRangeChange = { range = it },
                 placeholder = "Search item, category, vendor, notes or date"
             )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ExpenseViewFilter.entries.forEach { f ->
+                    FilterChip(
+                        selected = txFilter == f,
+                        onClick = { txFilter = f },
+                        label = { Text(f.label) }
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(8.dp))
 
             SummaryCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        "${selectedMainFilter ?: "All Expenses"} (${filtered.size})",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        formatCurrency(filteredTotal, cur),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "${selectedMainFilter ?: txFilter.label} (${filtered.size})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            formatCurrency(filteredActualTotal, cur),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (filteredTransfersTotal > 0 || filteredIncomeTotal > 0) {
+                        Text(
+                            buildString {
+                                append("Actual expenses ${formatCurrency(filteredActualTotal, cur)}")
+                                if (filteredTransfersTotal > 0) append(" • Transfers ${formatCurrency(filteredTransfersTotal, cur)}")
+                                if (filteredIncomeTotal > 0) append(" • Income ${formatCurrency(filteredIncomeTotal, cur)}")
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        )
+                    }
                 }
             }
 

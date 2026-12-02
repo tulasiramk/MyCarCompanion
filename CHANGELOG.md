@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.0 (versionCode 15)
+
+Same application ID (`com.carcoststats.app`); database schema remains version 13 (non-destructive, 100% compatible with v1.6.x and all v1–v3 backups).
+
+- **Adaptive layout system**: added `AdaptiveWidthClass` (`COMPACT`, `MEDIUM`, `EXPANDED`) and `AdaptiveTwoColumn` grids across Home, Fuel, Universal Add, and wide-screen layouts (up to 1160dp max content width on tablets).
+- **Home – Vehicle Command Centre**: added Vehicle Identity Card, 7-action Quick Actions strip, centralized Cost Summary (`Running Cost`, `Net Ownership Cost`, `TCO`, and `/km` metrics), Fuel & Trip Summary cards, and unified Recent Activity feed. Aligned Home spend calculations with `reportableExpenses()` so FASTag wallet top-ups and recoveries are never double-counted.
+- **Costs**: added Transaction Type filter chips (`All`, `Actual Expenses`, `Wallet Transfers`, `Income / Recoveries`) and explicit actual vs. transfer vs. income totals.
+- **Fuel**: added Fuel cost/km and Distance KPIs in the Fuel dashboard header plus an integrated **Analytics** tab with `MonthlyFuelChart`, `FuelPriceChart`, `VehicleFuelComparison`, and `FuelInsightsCard`.
+- **Care & Garage**: added 3-column KPI dashboards on Maintenance and Reminders, ownership status badges, and a chronological **Vehicle Timeline** in Garage.
+- **Universal Add & Entry Components**: added **Scan Receipt** to `UniversalAddSheet`, adaptive 2-column grid on tablets, and reusable `EntryFormComponents` with duplicate-submit protection and 48dp accessible touch targets.
+
 ## 1.6.2 (versionCode 14)
 
 Same application ID (`com.carcoststats.app`); database schema remains version 13. UX-focused update over v1.6.1; no database migration.

@@ -85,7 +85,9 @@ import com.carcoststats.app.ui.screens.SettingsScreen
 import com.carcoststats.app.ui.screens.VehicleScreen
 import com.carcoststats.app.ui.screens.UniversalAddSheet
 import com.carcoststats.app.ui.theme.CarCostStatsTheme
-import com.carcoststats.app.ui.theme.MaxContentWidth
+import com.carcoststats.app.ui.theme.LocalAdaptiveWidthClass
+import com.carcoststats.app.ui.theme.adaptiveMaxContentWidth
+import com.carcoststats.app.ui.theme.adaptiveWidthClass
 import com.carcoststats.app.ui.theme.VehicleSwitcher
 
 enum class AppTab(val label: String, val icon: ImageVector, val iconSelected: ImageVector) {
@@ -337,7 +339,10 @@ class MainActivity : FragmentActivity() {
                     }
                 } else {
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val widthClass = adaptiveWidthClass(maxWidth)
                     val expandedNavigation = maxWidth >= 640.dp
+                    val maxContentWidth = adaptiveMaxContentWidth(widthClass)
+                    CompositionLocalProvider(LocalAdaptiveWidthClass provides widthClass) {
                     Scaffold(
                         topBar = {
                             TopAppBar(
@@ -404,7 +409,8 @@ class MainActivity : FragmentActivity() {
                                     onTrip = { currentTab = AppTab.EXPENSES; serviceSection = 1; autoOpenTrip = true },
                                     onMaintenance = { currentTab = AppTab.REMINDERS; remindersSection = 1; autoOpenMaintenance = true },
                                     onReminder = { currentTab = AppTab.REMINDERS; remindersSection = 0; autoOpenReminder = true },
-                                    onDocument = { currentTab = AppTab.VEHICLE; garageSection = 1; autoOpenDocument = true }
+                                    onDocument = { currentTab = AppTab.VEHICLE; garageSection = 1; autoOpenDocument = true },
+                                    onScanReceipt = { currentTab = AppTab.EXPENSES; serviceSection = 0; autoOpenExpense = true }
                                 )
                             }
                         },
@@ -462,7 +468,7 @@ class MainActivity : FragmentActivity() {
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                 contentAlignment = Alignment.TopCenter
                             ) {
-                        Box(modifier = Modifier.fillMaxHeight().widthIn(max = MaxContentWidth)) {
+                        Box(modifier = Modifier.fillMaxHeight().widthIn(max = maxContentWidth)) {
                         if (showSettings) {
                             SettingsScreen(
                                 vehicles = state.vehicles,
@@ -555,6 +561,14 @@ class MainActivity : FragmentActivity() {
                                     }
                                 },
                                 onOpenBackupSettings = { showSettings = true },
+                                onQuickAddFuel = { currentTab = AppTab.FUEL; autoOpenFuel = true },
+                                onQuickAddExpense = { currentTab = AppTab.EXPENSES; serviceSection = 0; autoOpenExpense = true },
+                                onQuickAddTrip = { currentTab = AppTab.EXPENSES; serviceSection = 1; autoOpenTrip = true },
+                                onQuickAddMaintenance = { currentTab = AppTab.REMINDERS; remindersSection = 1; autoOpenMaintenance = true },
+                                onQuickAddReminder = { currentTab = AppTab.REMINDERS; remindersSection = 0; autoOpenReminder = true },
+                                onQuickAddDocument = { currentTab = AppTab.VEHICLE; garageSection = 1; autoOpenDocument = true },
+                                onOpenGarage = { currentTab = AppTab.VEHICLE; garageSection = 0 },
+                                onOpenFuel = { currentTab = AppTab.FUEL },
                                 costOptions = vm.getCostOptions(state.activeVehicleId),
                                 modifier = Modifier.padding(innerPadding)
                             )
@@ -681,6 +695,26 @@ class MainActivity : FragmentActivity() {
                                 dateFormat = dateFormat,
                                 onAddVehicle = vm::addVehicleByName,
                                 onSaveProfile = vm::saveCarProfile,
+                                timelineEvents = remember(state.carProfile, state.maintenanceRecords, state.documents, state.trips) {
+                                    buildList {
+                                        if (state.carProfile.purchaseDate.isNotBlank()) {
+                                            add(state.carProfile.purchaseDate to "Vehicle purchased")
+                                        }
+                                        if (state.carProfile.insuranceLastDate.isNotBlank()) {
+                                            add(state.carProfile.insuranceLastDate to "Insurance renewed")
+                                        }
+                                        state.maintenanceRecords.take(5).forEach { m ->
+                                            val catName = state.maintenanceCategories.firstOrNull { it.id == m.categoryId }?.name ?: "Service"
+                                            add(m.date to catName)
+                                        }
+                                        state.documents.take(4).forEach { d ->
+                                            if (d.issueDate.isNotBlank()) add(d.issueDate to "${d.type.label}: ${d.title}")
+                                        }
+                                        state.trips.take(4).forEach { t ->
+                                            add(t.startDate to "Trip: ${t.name}")
+                                        }
+                                    }.sortedByDescending { it.first }
+                                },
                                 modifier = Modifier.weight(1f)
                             )
                                 }
@@ -690,6 +724,7 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                         }
+                    }
                     }
                 }
             }

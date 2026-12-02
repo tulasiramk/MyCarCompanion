@@ -69,6 +69,38 @@ fun RemindersScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
+                val today = LocalDate.now()
+                val overdueCount = state.reminders.count { r ->
+                    val dOver = r.dueDate.isNotBlank() && runCatching { LocalDate.parse(r.dueDate).isBefore(today) }.getOrDefault(false)
+                    val oOver = r.dueOdometerKm > 0 && currentOdo >= r.dueOdometerKm
+                    dOver || oOver
+                }
+                val recurringCount = state.reminders.count { it.repeatEveryKm > 0 || it.repeatEveryMonths > 0 }
+                FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Reminders Overview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            com.carcoststats.app.ui.theme.MetricTile(
+                                label = "Active",
+                                value = state.reminders.size.toString(),
+                                modifier = Modifier.weight(1f)
+                            )
+                            com.carcoststats.app.ui.theme.MetricTile(
+                                label = "Overdue",
+                                value = overdueCount.toString(),
+                                valueColor = if (overdueCount > 0) CoralRepair else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            com.carcoststats.app.ui.theme.MetricTile(
+                                label = "Recurring",
+                                value = recurringCount.toString(),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+            item {
                 FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
