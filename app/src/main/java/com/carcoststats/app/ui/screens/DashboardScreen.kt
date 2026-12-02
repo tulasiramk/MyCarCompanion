@@ -103,6 +103,7 @@ import com.carcoststats.app.ui.theme.AmberAccent
 import com.carcoststats.app.ui.theme.CoralRepair
 import com.carcoststats.app.ui.theme.IndigoSpares
 import com.carcoststats.app.data.isIncomeOrRecovery
+import com.carcoststats.app.data.isWalletTransfer
 import com.carcoststats.app.data.reportableExpenses
 import com.carcoststats.app.ui.theme.AdaptiveTwoColumn
 import com.carcoststats.app.ui.theme.AdaptiveWidthClass

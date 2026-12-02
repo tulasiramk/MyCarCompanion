@@ -104,7 +104,7 @@ fun MaintenanceScreen(
         ) {
             item {
                 val overdueCount = scheduled.count { it.stage == ReminderStage.OVERDUE }
-                val dueSoonCount = scheduled.count { it.stage == ReminderStage.SOON }
+                val dueSoonCount = scheduled.count { it.stage != ReminderStage.NONE && it.stage != ReminderStage.OVERDUE }
                 FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
