@@ -39,7 +39,7 @@ class ComprehensiveCostsSuiteTest {
     fun everyMainCategoryAndSubcategoryHasValidNonEmptyItems() {
         assertEquals(10, CatalogueMainCategory.entries.size)
         assertEquals(10, CatalogueMainCategory.entries.map { it.label }.toSet().size)
-        assertEquals(28, CostCatalogue.SUBCATEGORIES.size)
+        assertEquals(29, CostCatalogue.SUBCATEGORIES.size)
 
         CatalogueMainCategory.entries.forEach { main ->
             val subs = CostCatalogue.subcategoriesFor(main)
