@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1 (decluttered UX)
+
+No schema change. Home is now short: identity, one spend card (with View stats), Needs attention (3 rows), ongoing trip, Recent activity (3 rows) and the More insights row. The Add Fuel / Add Expense text-button strip is removed (the + button covers it), as are the duplicate stat tiles, Cost Summary card and Fuel / Trip summary cards. Spending, Fuel and Ownership moved to a Stats screen (View stats). Fuel stats show 3 headline numbers and one switchable chart. Ownership collapses Loan, Sell-today and Insurance. Costs now has one search row with a filter button (type, period and category filters inside).
+
 ## 1.7.0 (versionCode 15)
 
 Same application ID (`com.carcoststats.app`); database schema remains version 13 (non-destructive, 100% compatible with v1.6.x and all v1–v3 backups).

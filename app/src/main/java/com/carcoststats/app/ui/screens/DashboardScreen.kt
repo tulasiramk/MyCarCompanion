@@ -5,7 +5,11 @@ import com.carcoststats.app.data.formatQuantity
 import com.carcoststats.app.data.DisplayUnits
 import com.carcoststats.app.data.economyUnitLabel
 import com.carcoststats.app.data.formatEconomy
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -166,19 +170,18 @@ fun DashboardScreen(
 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var insightsOpen by rememberSaveable { mutableStateOf(false) }
+    var showStats by rememberSaveable { mutableStateOf(false) }
+    var fuelChart by rememberSaveable { mutableIntStateOf(0) }
 
     val periodFuel = remember(state.fuelLogs, range) {
         state.fuelLogs.map { it.log }.filter { inDateRange(it.date, range) }
     }
-    val widthClass = LocalAdaptiveWidthClass.current
-    val useTwoColumns = widthClass != AdaptiveWidthClass.COMPACT
     val periodExpenses = remember(state.expenseLogs, range) {
         state.expenseLogs.reportableExpenses().filterNot { it.isIncomeOrRecovery() }.filter { inDateRange(it.date, range) }
     }
     val fuelTotal = remember(periodFuel) { periodFuel.sumOf { it.totalCost } }
     val otherTotal = remember(periodExpenses) { periodExpenses.sumOf { it.cost } }
     val periodTotal = fuelTotal + otherTotal
-    val entryCount = periodFuel.size + periodExpenses.size
     val periodSummary = remember(state, range, costOptions) {
         VehicleCostCalculator.calculate(
             profile = profile,
@@ -274,6 +277,8 @@ fun DashboardScreen(
         )
     }
 
+    BackHandler(enabled = showStats) { showStats = false }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
@@ -281,209 +286,138 @@ fun DashboardScreen(
     ) {
         backupWarningItem(backupWarning, onClick = onOpenBackupSettings)
 
-        item {
-            VehicleIdentityCard(
-                vehicleName = profile.name,
-                registrationNumber = profile.registrationNumber,
-                fuelTypeLabel = profile.fuelType.label,
-                currentOdometerKm = state.odometerKm,
-                distanceDrivenKm = stats.totalDistanceKm,
-                ownershipStatus = buildString {
-                    append(if (profile.isArchived) "Archived" else "Active")
-                    if (profile.purchaseDate.isNotBlank()) append(" • Since ${formatDate(profile.purchaseDate, dateFormat)}")
-                },
-                onOpenGarage = onOpenGarage
-            )
-        }
+        if (!showStats) {
+            // ---- HOME: glanceable. Detail lives behind "View stats". ----
+            item {
+                VehicleIdentityCard(
+                    vehicleName = profile.name,
+                    registrationNumber = profile.registrationNumber,
+                    fuelTypeLabel = profile.fuelType.label,
+                    currentOdometerKm = state.odometerKm,
+                    distanceDrivenKm = stats.totalDistanceKm,
+                    ownershipStatus = "",
+                    onOpenGarage = onOpenGarage
+                )
+            }
 
-        item {
-            QuickActionsStrip(
-                onAddFuel = onQuickAddFuel,
-                onAddExpense = onQuickAddExpense,
-                onAddTrip = onQuickAddTrip,
-                onAddMaintenance = onQuickAddMaintenance,
-                onAddReminder = onQuickAddReminder,
-                onAddDocument = onQuickAddDocument,
-                onScanReceipt = onQuickAddExpense
-            )
-        }
-
-        // Hero: one calm card with the period's spend, how it compares, the month's budget and the odometer
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                val fg = MaterialTheme.colorScheme.onSurface
-                val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-                var menuOpen by remember { mutableStateOf(false) }
-                Column(modifier = Modifier.padding(start = 20.dp, top = 12.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Spent", style = MaterialTheme.typography.labelMedium, color = quiet)
-                        Box {
-                            androidx.compose.material3.TextButton(onClick = { menuOpen = true }) {
-                                Text(range.label, style = MaterialTheme.typography.labelMedium)
+            // Hero: spend, change vs previous period, budget, and the way into the numbers
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val fg = MaterialTheme.colorScheme.onSurface
+                    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+                    Column(modifier = Modifier.padding(start = 20.dp, top = 12.dp, end = 12.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Spent", style = MaterialTheme.typography.labelMedium, color = quiet)
+                            RangeMenu(range = range, onRangeChange = onRangeChange)
+                        }
+                        Text(formatCurrency(periodTotal, cur), style = MaterialTheme.typography.headlineLarge, color = fg)
+                        if (periodChange != null) {
+                            // For spending, up is the worrying direction
+                            val up = periodChange >= 0
+                            Text(
+                                "${if (up) "\u25B2" else "\u25BC"} ${String.format("%.0f", kotlin.math.abs(periodChange))}% vs previous period",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = if (up) CoralRepair else TealSecondary
+                            )
+                        }
+                        HeroBudgetLine(budget = monthlyBudget, spentThisMonth = spentMonth, currency = cur, onEdit = { showBudgetDialog = true })
+                        if (spentMonth > 0) {
+                            val day = java.time.LocalDate.now().dayOfMonth.coerceAtLeast(1)
+                            Text(
+                                "About ${formatCurrency(spentMonth / day, cur)}/day this month",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = quiet
+                            )
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { showStats = true }) {
+                                Text("View stats")
                                 Spacer(modifier = Modifier.width(2.dp))
-                                Icon(Icons.Default.ExpandMore, contentDescription = "Change period", modifier = Modifier.size(18.dp))
-                            }
-                            androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                DateRange.entries.forEach { r ->
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(r.label) },
-                                        onClick = { onRangeChange(r); menuOpen = false }
-                                    )
-                                }
+                                Icon(Icons.Default.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
-                    Text(formatCurrency(periodTotal, cur), style = MaterialTheme.typography.headlineLarge, color = fg)
-                    if (periodChange != null) {
-                        // For spending, up is the worrying direction
-                        val up = periodChange >= 0
-                        Text(
-                            "${if (up) "\u25B2" else "\u25BC"} ${String.format("%.0f", kotlin.math.abs(periodChange))}% vs previous period",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = if (up) CoralRepair else TealSecondary
-                        )
-                    }
-                    HeroBudgetLine(budget = monthlyBudget, spentThisMonth = spentMonth, currency = cur, onEdit = { showBudgetDialog = true })
-                    Text(
-                        "$entryCount entries \u2022 Odo ${formatKm(stats.currentOdometerKm)} \u2022 Driven ${formatKm(stats.totalDistanceKm)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = quiet
-                    )
-                    if (spentMonth > 0) {
-                        val day = java.time.LocalDate.now().dayOfMonth.coerceAtLeast(1)
-                        Text(
-                            "About ${formatCurrency(spentMonth / day, cur)}/day this month" +
-                                (typicalMonth?.let { " \u2022 ~${formatCurrency(it * 12, cur)}/yr at a typical month" } ?: ""),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = quiet
-                        )
-                    }
                 }
             }
-        }
 
-        // Neutral stat tiles
-        item {
-            val tileBg = MaterialTheme.colorScheme.surface
-            val tileFg = MaterialTheme.colorScheme.onSurface
-            val showTcoPerKm = periodSummary.depreciation > 0
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Fuel", formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 1 }
-                StatTile("Service & other", formatCurrency(otherTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 0 }
-                if (showTcoPerKm) {
-                    StatTile(VehicleCostStandard.TCO_PER_KM, formatPerKm(periodSummary.tcoPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
-                } else {
-                    StatTile(VehicleCostStandard.RUNNING_COST_PER_KM, formatPerKm(periodSummary.runningCostPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
+            // Needs attention comes first because it is the only part that asks something of you
+            if (attention.isNotEmpty()) {
+                item { NeedsAttentionCard(items = attention, onOpen = onOpenAttention) }
+            }
+
+            ongoingTrip?.let { t ->
+                item {
+                    OngoingTripCard(
+                        tripName = t.trip.name,
+                        totalCost = t.totalCost,
+                        currency = cur,
+                        autoAdd = autoTripId == t.trip.id,
+                        onAutoAddChange = { on -> onSetAutoTrip(if (on) t.trip.id else 0L) },
+                        onOpen = onOpenTrips
+                    )
                 }
             }
-        }
 
-        item {
-            CostSummaryCommandCard(
-                summary = periodSummary,
-                rangeLabel = range.label,
-                currency = cur,
-                onOpenOwnership = { tab = 2 }
-            )
-        }
+            if (recentActivity.isNotEmpty()) {
+                item { RecentActivityCard(items = recentActivity.take(3), dateFormat = dateFormat) }
+            }
 
-        item {
-            val rawFuel = remember(state.fuelLogs) { state.fuelLogs.map { it.log } }
-            val fCostKm = remember(rawFuel) { fuelCostPerKm(rawFuel) }
-            val totalTripDist = remember(tripSummaries) { tripSummaries.sumOf { it.distanceKm ?: 0 } }
-            val totalTripCost = remember(tripSummaries) { tripSummaries.sumOf { it.totalCost } }
-            AdaptiveTwoColumn(
-                useTwoColumns = useTwoColumns,
-                left = {
-                    FuelSummaryCommandCard(
-                        latestEconomy = stats.latestFuelEconomyKmPerL,
-                        avgEconomy = stats.averageFuelEconomyKmPerL,
-                        fuelSpend = stats.totalFuelCost,
-                        fuelCostPerKm = fCostKm,
-                        currency = cur,
-                        onOpenFuel = onOpenFuel
-                    )
-                },
-                right = {
-                    TripSummaryCommandCard(
-                        tripCount = tripSummaries.size,
-                        totalDistanceKm = totalTripDist,
-                        tripExpenditure = totalTripCost,
-                        currency = cur,
-                        onOpenTrips = onOpenTrips
-                    )
-                }
-            )
-        }
-
-        if (recentActivity.isNotEmpty()) {
-            item { RecentActivityCard(items = recentActivity, dateFormat = dateFormat) }
-        }
-
-        // Needs attention: reminders, service due, document expiries and insurance in one list
-        if (attention.isNotEmpty()) {
-            item { NeedsAttentionCard(items = attention, onOpen = onOpenAttention) }
-        }
-
-        // Ongoing trip
-        ongoingTrip?.let { t ->
+            // Everything secondary sits behind one quiet row so Home stays short
+            val showChecklist = showSetupCard && setup.any { !it.done }
             item {
-                OngoingTripCard(
-                    tripName = t.trip.name,
-                    totalCost = t.totalCost,
-                    currency = cur,
-                    autoAdd = autoTripId == t.trip.id,
-                    onAutoAddChange = { on -> onSetAutoTrip(if (on) t.trip.id else 0L) },
-                    onOpen = onOpenTrips
+                InsightsToggle(
+                    count = trends.size + (if (showChecklist) 1 else 0) + (if (monthlyBudget <= 0.0) 1 else 0),
+                    open = insightsOpen,
+                    onToggle = { insightsOpen = !insightsOpen }
                 )
             }
-        }
-
-        // Everything secondary sits behind one quiet row so Home stays short
-        val showChecklist = showSetupCard && setup.any { !it.done }
-        item {
-            InsightsToggle(
-                count = trends.size + (if (showChecklist) 1 else 0) + (if (monthlyBudget <= 0.0) 1 else 0),
-                open = insightsOpen,
-                onToggle = { insightsOpen = !insightsOpen }
-            )
-        }
-        if (insightsOpen) {
-            // Budget detail (the hero shows the short version once a budget is set)
+            if (insightsOpen) {
+                item {
+                    BudgetCard(
+                        budget = monthlyBudget,
+                        spentThisMonth = spentMonth,
+                        projectedMonth = projectMonthSpend(spentMonth),
+                        typicalMonth = typicalMonth,
+                        currency = cur,
+                        onEdit = { showBudgetDialog = true }
+                    )
+                }
+                if (trends.isNotEmpty()) {
+                    item { FuelInsightsCard(insights = trends, currency = cur) }
+                }
+                if (showChecklist) {
+                    item { SetupChecklistCard(items = setup, onStep = onSetupStep, onDismiss = onDismissSetupCard) }
+                }
+            }
+        } else {
+            // ---- STATS: Spending / Fuel / Ownership ----
             item {
-                BudgetCard(
-                    budget = monthlyBudget,
-                    spentThisMonth = spentMonth,
-                    projectedMonth = projectMonthSpend(spentMonth),
-                    typicalMonth = typicalMonth,
-                    currency = cur,
-                    onEdit = { showBudgetDialog = true }
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { showStats = false }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Home")
+                    }
+                    Text("Stats", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    RangeMenu(range = range, onRangeChange = onRangeChange)
+                }
             }
-            if (trends.isNotEmpty()) {
-                item { FuelInsightsCard(insights = trends, currency = cur) }
+            item {
+                SegmentedTabs(titles = TAB_TITLES, selectedIndex = tab, onSelect = { tab = it })
             }
-            if (showChecklist) {
-                item { SetupChecklistCard(items = setup, onStep = onSetupStep, onDismiss = onDismissSetupCard) }
-            }
-        }
 
-        // Segmented tabs
-        item {
-            SegmentedTabs(titles = TAB_TITLES, selectedIndex = tab, onSelect = { tab = it })
-        }
-
-        when (tab) {
+            when (tab) {
             0 -> {
                 val months = stats.monthlyBreakdown.take(12).reversed()
                 if (months.isNotEmpty()) item { MonthlyChart(months, cur) }
@@ -504,68 +438,55 @@ fun DashboardScreen(
             }
 
             1 -> {
+                val rawFuel = state.fuelLogs.map { it.log }
                 val points = state.fuelLogs.mapNotNull { item ->
                     item.economyKmPerLiter?.let { EconPoint(item.log.date, it, item.fillsInSpan) }
                 }.take(20).reversed()
+                val costPerKm = fuelCostPerKm(rawFuel)
+                val monthly = monthlyFuelSpend(rawFuel).takeLast(12)
+                val prices = priceTrend(rawFuel).takeLast(30)
+                val missingOdo = fillsWithoutOdometer(rawFuel)
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val bg = MaterialTheme.colorScheme.surfaceVariant
                         val fg = MaterialTheme.colorScheme.onSurfaceVariant
                         StatTile("Avg economy", if (stats.averageFuelEconomyKmPerL > 0) formatEconomy(stats.averageFuelEconomyKmPerL, 1) else "--", bg, fg, Modifier.weight(1f))
-                        StatTile("Latest tank", stats.latestFuelEconomyKmPerL?.let { formatEconomy(it, 1) } ?: "--", bg, fg, Modifier.weight(1f))
+                        StatTile("Cost / km", costPerKm?.let { formatCurrencyDecimal(it, cur) } ?: "--", bg, fg, Modifier.weight(1f))
                         StatTile("Avg price$priceUnitSuffix", if (stats.avgPricePerLiter > 0) formatCurrencyDecimal(stats.avgPricePerLiter, cur) else "--", bg, fg, Modifier.weight(1f))
                     }
                 }
-                run {
-                    val rawFuel = state.fuelLogs.map { it.log }
-                    val costPerKm = fuelCostPerKm(rawFuel)
-                    val monthly = monthlyFuelSpend(rawFuel).takeLast(12)
-                    val prices = priceTrend(rawFuel).takeLast(30)
-                    val missingOdo = fillsWithoutOdometer(rawFuel)
-                    item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val bg = MaterialTheme.colorScheme.surfaceVariant
-                            val fg = MaterialTheme.colorScheme.onSurfaceVariant
-                            StatTile("Cost / km", costPerKm?.let { formatCurrencyDecimal(it, cur) } ?: "--", bg, fg, Modifier.weight(1f))
-                            StatTile(
-                                "Avg / month",
-                                if (monthly.isNotEmpty()) formatCurrency(monthly.map { it.cost }.average(), cur) else "--",
-                                bg, fg, Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    if (missingOdo > 0) {
-                        item {
-                            Text(
-                                "$missingOdo fill-up(s) have no odometer reading and are left out of mileage and cost per km.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.tertiary
-                            )
-                        }
-                    }
-                    if (monthly.size >= 2) item { MonthlyFuelChart(monthly, cur) }
-                    if (prices.size >= 2) item { FuelPriceChart(prices, cur, dateFormat) }
-                    if (state.vehicleFuelSummaries.size > 1) item { VehicleFuelComparison(state.vehicleFuelSummaries, cur) }
-                }
-                if (points.size >= 2) {
-                    item { EconomyChart(points, dateFormat) }
-                } else {
+                if (missingOdo > 0) {
                     item {
                         Text(
-                            "Log at least two full-tank fill-ups to see your mileage trend.",
+                            "$missingOdo fill-up(s) have no odometer reading and are left out of mileage and cost per km.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.tertiary
                         )
                     }
                 }
+                // One chart at a time instead of three stacked
                 item {
-                    ExpandCard("Fuel totals", "${state.fuelLogs.size} fill-ups • ${formatQuantity(stats.totalFuelLiters, 0)}") {
+                    SegmentedTabs(titles = listOf("Monthly", "Price", "Economy"), selectedIndex = fuelChart, onSelect = { fuelChart = it })
+                }
+                item {
+                    when (fuelChart) {
+                        0 -> if (monthly.size >= 2) MonthlyFuelChart(monthly, cur) else FuelChartHint("Log fill-ups in at least two months to see monthly spend.")
+                        1 -> if (prices.size >= 2) FuelPriceChart(prices, cur, dateFormat) else FuelChartHint("Log at least two fill-ups to see the price trend.")
+                        else -> if (points.size >= 2) EconomyChart(points, dateFormat) else FuelChartHint("Log at least two full-tank fill-ups to see your mileage trend.")
+                    }
+                }
+                if (state.vehicleFuelSummaries.size > 1) {
+                    item { VehicleFuelComparison(state.vehicleFuelSummaries, cur) }
+                }
+                item {
+                    ExpandCard("Fuel totals", "${state.fuelLogs.size} fill-ups \u2022 ${formatQuantity(stats.totalFuelLiters, 0)}") {
                         KeyValue("Total fuel spent", formatCurrency(stats.totalFuelCost, cur), bold = true)
                         KeyValue("Total ${DisplayUnits.fuelType.quantityUnit}", formatQuantity(stats.totalFuelLiters, 1))
-                        KeyValue("Fuel cost / km", formatCurrencyDecimal(stats.fuelCostPerKm, cur))
+                        if (monthly.isNotEmpty()) KeyValue("Average per month", formatCurrency(monthly.map { it.cost }.average(), cur))
                         if (state.fuelLogs.isNotEmpty()) {
                             KeyValue("Average per fill-up", formatCurrency(stats.totalFuelCost / state.fuelLogs.size, cur))
                         }
+                        stats.latestFuelEconomyKmPerL?.let { KeyValue("Latest tank", formatEconomy(it, 1)) }
                         if (points.isNotEmpty()) {
                             KeyValue("Best tank", formatEconomy(points.maxOf { it.value }, 1))
                             KeyValue("Worst tank", formatEconomy(points.minOf { it.value }, 1))
@@ -573,30 +494,15 @@ fun DashboardScreen(
                         stats.latestPricePerLiter?.let { KeyValue("Latest price $priceUnitSuffix", formatCurrencyDecimal(it, cur)) }
                     }
                 }
-                if (state.fuelLogs.isNotEmpty()) {
-                    item {
-                        ExpandCard("Recent fill-ups", "Last ${minOf(5, state.fuelLogs.size)}") {
-                            state.fuelLogs.take(5).forEach { f ->
-                                KeyValue(
-                                    "${formatDate(f.log.date, dateFormat)} • ${formatQuantity(f.log.liters, 1)}" +
-                                        (f.economyKmPerLiter?.let { " • ${formatEconomy(it)}" } ?: ""),
-                                    formatCurrency(f.log.totalCost, cur)
-                                )
-                            }
-                        }
-                    }
-                }
             }
 
             else -> {
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val bg = MaterialTheme.colorScheme.surfaceVariant
-                        val fg = MaterialTheme.colorScheme.onSurfaceVariant
-                        StatTile(VehicleCostStandard.RUNNING_COST, formatCurrency(periodSummary.runningCost, cur), bg, fg, Modifier.weight(1f))
-                        StatTile(VehicleCostStandard.TCO_SHORT, formatCurrency(periodSummary.tco, cur), bg, fg, Modifier.weight(1f))
-                        StatTile(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(periodSummary.netOwnershipCost, cur), bg, fg, Modifier.weight(1f))
-                    }
+                    CostSummaryCommandCard(
+                        summary = periodSummary,
+                        rangeLabel = range.label,
+                        currency = cur
+                    )
                 }
                 item {
                     ExpandCard(VehicleCostStandard.TCO, formatCurrency(periodSummary.tco, cur), startExpanded = true) {
@@ -621,6 +527,7 @@ fun DashboardScreen(
                         HorizontalDivider()
                         KeyValue(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(periodSummary.netOwnershipCost, cur), bold = true)
                         KeyValue(VehicleCostStandard.TCO, formatCurrency(periodSummary.tco, cur), bold = true)
+                        KeyValue("Distance (${range.label})", if (periodSummary.distanceKm > 0) formatKm(periodSummary.distanceKm) else "N/A")
                         if (stats.totalInsuranceBenefit > 0) {
                             HorizontalDivider()
                             KeyValue("Insurance benefit (paid by insurer, not in the costs above)", formatCurrency(stats.totalInsuranceBenefit, cur), bold = true)
@@ -628,23 +535,11 @@ fun DashboardScreen(
                         }
                     }
                 }
-                item {
-                    ExpandCard("Per-KM Cost Breakdown", "${VehicleCostStandard.RUNNING_COST_PER_KM}: ${formatPerKm(periodSummary.runningCostPerKm, cur)}", startExpanded = true) {
-                        val rKm = periodSummary.runningCostPerKm ?: 0.0
-                        val nKm = periodSummary.netOwnershipCostPerKm ?: 0.0
-                        val tKm = periodSummary.tcoPerKm ?: 0.0
-                        val maxV = maxOf(rKm, nKm, tKm, 0.0001)
-                        CostBar(VehicleCostStandard.RUNNING_COST_PER_KM, rKm, maxV, TealSecondary, cur)
-                        CostBar(VehicleCostStandard.NET_OWNERSHIP_COST_PER_KM, nKm, maxV, MaterialTheme.colorScheme.secondary, cur)
-                        CostBar(VehicleCostStandard.TCO_PER_KM, tKm, maxV, MaterialTheme.colorScheme.primary, cur)
-                        KeyValue("Distance (${range.label})", if (periodSummary.distanceKm > 0) formatKm(periodSummary.distanceKm) else "N/A")
-                    }
-                }
                 if (profile.loanPrincipal > 0) {
                     item {
                         val total = profile.emiMonthsTotal.coerceAtLeast(1)
                         val frac = (profile.emiMonthsPaid.toFloat() / total).coerceIn(0f, 1f)
-                        ExpandCard("Loan & EMI", "${profile.emiMonthsPaid}/${profile.emiMonthsTotal} EMIs paid \u2022 ${formatCurrency(stats.remainingLoanBalance, cur)} left", startExpanded = true) {
+                        ExpandCard("Loan & EMI", "${profile.emiMonthsPaid}/${profile.emiMonthsTotal} EMIs paid \u2022 ${formatCurrency(stats.remainingLoanBalance, cur)} left") {
                             LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().height(8.dp))
                             KeyValue("Remaining loan balance", formatCurrency(stats.remainingLoanBalance, cur), bold = true)
                             KeyValue("Monthly EMI", formatCurrency(profile.effectiveMonthlyEmi, cur))
@@ -690,6 +585,7 @@ fun DashboardScreen(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -749,6 +645,31 @@ private fun StatTile(
 }
 
 @Composable
+private fun RangeMenu(range: DateRange, onRangeChange: (DateRange) -> Unit) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { menuOpen = true }) {
+            Text(range.label, style = MaterialTheme.typography.labelMedium)
+            Spacer(modifier = Modifier.width(2.dp))
+            Icon(Icons.Default.ExpandMore, contentDescription = "Change period", modifier = Modifier.size(18.dp))
+        }
+        androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DateRange.entries.forEach { r ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(r.label) },
+                    onClick = { onRangeChange(r); menuOpen = false }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FuelChartHint(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
 private fun KeyValue(label: String, value: String, bold: Boolean = false) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
@@ -789,26 +710,6 @@ private fun ExpandCard(
         }
     }
 }
-
-@Composable
-private fun CostBar(label: String, value: Double, maxValue: Double, color: Color, cur: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.bodySmall)
-            Text("${formatCurrencyDecimal(value, cur)} / km", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-        }
-        Box(modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth((value / maxValue).toFloat().coerceIn(0.02f, 1f))
-                    .background(color, RoundedCornerShape(4.dp))
-            )
-        }
-    }
-}
-
-// ---------- interactive charts ----------
 
 @Composable
 private fun MonthlyChart(months: List<MonthlyCostSummary>, cur: String) {

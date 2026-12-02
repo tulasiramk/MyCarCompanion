@@ -82,10 +82,11 @@ private fun severityLabel(severity: AttentionSeverity): String = when (severity)
 fun NeedsAttentionCard(
     items: List<AttentionItem>,
     onOpen: (AttentionKind) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    maxRows: Int = 3
 ) {
     if (items.isEmpty()) return
-    val shown = items.take(4)
+    val shown = items.take(maxRows)
     FlatCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -579,59 +580,17 @@ fun VehicleIdentityCard(
     }
 }
 
-/** Quick-action strip for all 7 primary entry points from Home. */
-@Composable
-fun QuickActionsStrip(
-    onAddFuel: () -> Unit,
-    onAddExpense: () -> Unit,
-    onAddTrip: () -> Unit,
-    onAddMaintenance: () -> Unit,
-    onAddReminder: () -> Unit,
-    onAddDocument: () -> Unit,
-    onScanReceipt: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val actions = listOf(
-        "Add Fuel" to onAddFuel,
-        "Add Expense" to onAddExpense,
-        "Scan Receipt" to onScanReceipt,
-        "Add Trip" to onAddTrip,
-        "Maintenance" to onAddMaintenance,
-        "Reminder" to onAddReminder,
-        "Document" to onAddDocument
-    )
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        actions.forEach { (label, onClick) ->
-            androidx.compose.material3.FilledTonalButton(
-                onClick = onClick,
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-            ) {
-                Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-            }
-        }
-    }
-}
-
 /** Central accounting cost summary card (Running, Net Ownership, TCO + /km). */
 @Composable
 fun CostSummaryCommandCard(
     summary: com.carcoststats.app.data.VehicleCostSummary,
     rangeLabel: String,
     currency: String,
-    onOpenOwnership: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     FlatCard(modifier = modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier
-                .clickable(onClick = onOpenOwnership)
-                .padding(14.dp),
+            modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -643,11 +602,6 @@ fun CostSummaryCommandCard(
                     text = "Cost Summary ($rangeLabel)",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "Details",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
                 )
             }
             Row(
@@ -676,113 +630,6 @@ fun CostSummaryCommandCard(
         }
     }
 }
-
-/** Compact Fuel & Trip summary cards for the Home command centre. */
-@Composable
-fun FuelSummaryCommandCard(
-    latestEconomy: Double?,
-    avgEconomy: Double,
-    fuelSpend: Double,
-    fuelCostPerKm: Double?,
-    currency: String,
-    onOpenFuel: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    FlatCard(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .clickable(onClick = onOpenFuel)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Fuel Summary", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Icon(Icons.Default.ChevronRight, contentDescription = "Open Fuel", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Latest / Avg", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    "${latestEconomy?.let { formatEconomy(it, 1) } ?: "--"} / ${if (avgEconomy > 0) formatEconomy(avgEconomy, 1) else "--"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Total fuel spend", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(formatCurrency(fuelSpend, currency), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Fuel cost / km", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    fuelCostPerKm?.let { "${formatCurrencyDecimal(it, currency)}/km" } ?: "--",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun TripSummaryCommandCard(
-    tripCount: Int,
-    totalDistanceKm: Int,
-    tripExpenditure: Double,
-    currency: String,
-    onOpenTrips: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val costPerKm = if (totalDistanceKm > 0) tripExpenditure / totalDistanceKm else null
-    FlatCard(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .clickable(onClick = onOpenTrips)
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Trip Summary", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Icon(Icons.Default.ChevronRight, contentDescription = "Open Trips", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Trips / Distance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    "$tripCount trip(s) \u2022 ${formatKm(totalDistanceKm)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Trip expenditure", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(formatCurrency(tripExpenditure, currency), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Trip cost / km", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    costPerKm?.let { "${formatCurrencyDecimal(it, currency)}/km" } ?: "--",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-    }
-}
-
-data class RecentActivityItem(
-    val date: String,
-    val kind: String,
-    val title: String,
-    val detail: String,
-    val amountText: String = ""
-)
 
 @Composable
 fun RecentActivityCard(

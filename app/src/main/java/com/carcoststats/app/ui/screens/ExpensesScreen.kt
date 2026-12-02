@@ -17,6 +17,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.AttachFile
@@ -138,57 +142,99 @@ fun ExpensesScreen(
     ) {
             Spacer(modifier = Modifier.height(10.dp))
 
+            // One search row; category / period / type filters live behind the filter button
+            var filtersOpen by rememberSaveable { mutableStateOf(false) }
+            val activeFilters = (if (selectedMainFilter != null) 1 else 0) +
+                (if (txFilter != ExpenseViewFilter.ALL) 1 else 0) +
+                (if (range != DateRange.ALL) 1 else 0)
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilterChip(
-                    selected = selectedMainFilter == null,
-                    onClick = { selectedMainFilter = null },
-                    label = { Text("All") }
+                androidx.compose.material3.OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search costs") },
+                    leadingIcon = { androidx.compose.material3.Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            androidx.compose.material3.IconButton(onClick = { query = "" }) {
+                                androidx.compose.material3.Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
                 )
-                CatalogueMainCategory.entries.forEach { cat ->
-                    FilterChip(
-                        selected = selectedMainFilter == cat.label,
-                        onClick = { selectedMainFilter = if (selectedMainFilter == cat.label) null else cat.label },
-                        label = { Text("${cat.number}. ${cat.label}") }
-                    )
-                }
-                if (hasUnmapped) {
-                    FilterChip(
-                        selected = selectedMainFilter == ExpenseMigration.UNMAPPED_LABEL,
-                        onClick = {
-                            selectedMainFilter = if (selectedMainFilter == ExpenseMigration.UNMAPPED_LABEL) null
-                            else ExpenseMigration.UNMAPPED_LABEL
-                        },
-                        label = { Text("Needs review") }
-                    )
+                androidx.compose.material3.BadgedBox(
+                    badge = {
+                        if (activeFilters > 0) androidx.compose.material3.Badge { Text("$activeFilters") }
+                    }
+                ) {
+                    androidx.compose.material3.FilledTonalIconButton(onClick = { filtersOpen = !filtersOpen }) {
+                        androidx.compose.material3.Icon(Icons.Default.FilterList, contentDescription = "Filters")
+                    }
                 }
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
-            LogFilterBar(
-                query = query,
-                onQueryChange = { query = it },
-                range = range,
-                onRangeChange = { range = it },
-                placeholder = "Search item, category, vendor, notes or date"
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ExpenseViewFilter.entries.forEach { f ->
-                    FilterChip(
-                        selected = txFilter == f,
-                        onClick = { txFilter = f },
-                        label = { Text(f.label) }
-                    )
+            androidx.compose.animation.AnimatedVisibility(visible = filtersOpen) {
+                Column(
+                    modifier = Modifier.padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text("Type", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ExpenseViewFilter.entries.forEach { f ->
+                            FilterChip(selected = txFilter == f, onClick = { txFilter = f }, label = { Text(f.label) })
+                        }
+                    }
+                    Text("Period", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DateRange.entries.forEach { r ->
+                            FilterChip(selected = range == r, onClick = { range = r }, label = { Text(r.label) })
+                        }
+                    }
+                    Text("Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = selectedMainFilter == null,
+                            onClick = { selectedMainFilter = null },
+                            label = { Text("All") }
+                        )
+                        CatalogueMainCategory.entries.forEach { cat ->
+                            FilterChip(
+                                selected = selectedMainFilter == cat.label,
+                                onClick = { selectedMainFilter = if (selectedMainFilter == cat.label) null else cat.label },
+                                label = { Text("${cat.number}. ${cat.label}") }
+                            )
+                        }
+                        if (hasUnmapped) {
+                            FilterChip(
+                                selected = selectedMainFilter == ExpenseMigration.UNMAPPED_LABEL,
+                                onClick = {
+                                    selectedMainFilter = if (selectedMainFilter == ExpenseMigration.UNMAPPED_LABEL) null
+                                    else ExpenseMigration.UNMAPPED_LABEL
+                                },
+                                label = { Text("Needs review") }
+                            )
+                        }
+                    }
+                    if (activeFilters > 0) {
+                        androidx.compose.material3.TextButton(onClick = {
+                            selectedMainFilter = null
+                            txFilter = ExpenseViewFilter.ALL
+                            range = DateRange.ALL
+                        }) { Text("Clear filters") }
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
