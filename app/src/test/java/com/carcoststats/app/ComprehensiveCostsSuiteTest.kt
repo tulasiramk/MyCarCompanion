@@ -112,10 +112,7 @@ class ComprehensiveCostsSuiteTest {
         assertEquals(42L, updated.id)
         assertEquals("receipts/wash.jpg", updated.receiptUri)
         assertEquals(550.0, updated.cost, 0.0)
-        assertEquals(CatalogueMainCategory.APPEARANCE_STYLING_ACC.label.let {
-            // Ceramic coating is canonical in Accessories & Upgrades (6.3)
-            newItem.mainCategory.label
-        }, updated.catalogueMainCategory)
+        assertEquals(CatalogueMainCategory.ACCESSORIES_UPGRADES.label, updated.catalogueMainCategory)
         assertEquals(AccountingClassification.OWNERSHIP_COST, VehicleCostCalculator.classifyExpense(updated))
     }
 
