@@ -290,7 +290,9 @@ data class DashboardStats(
 
     /** Gross acquisition + financing + operating + ownership expenses before resale deduction. */
     val totalOwnershipCost: Double
-        get() = totalPurchaseCost + totalEmiInterestCost + totalRunningCost +
+        get() = totalPurchaseCost + totalEmiInterestCost +
+            totalFuelCost + totalServiceCost + totalMaintenanceCost + totalSparesCost +
+            totalRepairCost + totalTollCost + totalParkingCost +
             totalInsuranceCost + totalOtherCost + totalAccessoriesCost +
             totalFinesCost + totalFoodCost + totalAccommodationCost
 

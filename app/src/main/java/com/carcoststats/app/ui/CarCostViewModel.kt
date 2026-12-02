@@ -26,6 +26,7 @@ import com.carcoststats.app.data.ExpenseLog
 import com.carcoststats.app.data.FuelLog
 import com.carcoststats.app.data.DepreciationAssumptions
 import com.carcoststats.app.data.DocumentStore
+import com.carcoststats.app.data.ReceiptStore
 import com.carcoststats.app.data.MaintenanceCategory
 import com.carcoststats.app.data.VehicleDocument
 import com.carcoststats.app.data.MaintenanceRecord
@@ -407,8 +408,9 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     withContext(Dispatchers.IO) { BackupManager.commitReceipts(appContext, pending.staged) }
                 }.getOrDefault(pending.staged.stagedReceiptCount)
                 withContext(Dispatchers.IO) { BackupManager.discard(appContext) }
-                // Locker files that no document refers to any more are removed (privacy: no stray copies)
+                // Locker and receipt files that no record refers to any more are removed (privacy: no stray copies)
                 runCatching { DocumentStore.purgeUnreferenced(appContext, repository.allDocumentPaths()) }
+                runCatching { ReceiptStore.purgeUnreferenced(appContext, repository.allReceiptPaths()) }
                 _backupStatus.value = buildString {
                     if (mode == RestoreMode.MERGE) {
                         append("Merged: added ${res.vehicles} vehicle(s), ${res.fuel} fuel, ${res.expenses} expense, ${res.reminders} reminder, ${res.maintenance} service, ${res.trips} trip and ${res.documents} document entries")

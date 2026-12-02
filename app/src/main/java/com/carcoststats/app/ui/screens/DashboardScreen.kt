@@ -159,8 +159,8 @@ fun DashboardScreen(
     val periodExpenses = remember(state.expenseLogs, range) {
         state.expenseLogs.filter { inDateRange(it.date, range) }
     }
-    val fuelTotal = periodFuel.sumOf { it.totalCost }
-    val otherTotal = periodExpenses.sumOf { it.cost }
+    val fuelTotal = remember(periodFuel) { periodFuel.sumOf { it.totalCost } }
+    val otherTotal = remember(periodExpenses) { periodExpenses.sumOf { it.cost } }
     val periodTotal = fuelTotal + otherTotal
     val entryCount = periodFuel.size + periodExpenses.size
     val periodSummary = remember(state, range, costOptions) {
@@ -170,7 +170,8 @@ fun DashboardScreen(
             expenseLogs = state.expenseLogs,
             assumptions = state.depreciation,
             options = costOptions,
-            range = range
+            range = range,
+            maintenanceRecords = state.maintenanceRecords
         )
     }
 

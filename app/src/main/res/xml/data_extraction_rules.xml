@@ -3,7 +3,9 @@
     <cloud-backup>
         <include domain="database" path="car_cost_stats.db" />
         <include domain="sharedpref" path="." />
+        <exclude domain="sharedpref" path="app_settings_prefs.xml" />
         <include domain="file" path="receipts/" />
+        <exclude domain="file" path="last_crash.txt" />
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="car_cost_stats.db" />

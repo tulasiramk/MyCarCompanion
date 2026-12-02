@@ -177,4 +177,10 @@ object ReceiptStore {
     fun delete(context: Context, path: String) {
         runCatching { file(context, path)?.delete() }
     }
+
+    /** Removes receipt files no log refers to any more (e.g. after a replace-restore). */
+    fun purgeUnreferenced(context: Context, referenced: Set<String>) {
+        val keep = referenced.mapNotNull { safeName(it) }.toSet()
+        dir(context).listFiles()?.forEach { if (it.name !in keep) runCatching { it.delete() } }
+    }
 }

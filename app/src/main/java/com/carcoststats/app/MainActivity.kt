@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -129,6 +130,13 @@ class MainActivity : FragmentActivity() {
 
             // Wording and units (litres, kWh, kg) follow the vehicle on screen
             SideEffect { com.carcoststats.app.data.DisplayUnits.fuelType = state.carProfile.fuelType }
+            LaunchedEffect(appLockEnabled) {
+                if (appLockEnabled) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
 
             val useDarkTheme = when (themeMode) {
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()

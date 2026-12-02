@@ -114,10 +114,12 @@ object VehicleCostCalculator {
         assumptions: DepreciationAssumptions = DepreciationAssumptions(),
         options: VehicleCostOptions = VehicleCostOptions(),
         range: DateRange = DateRange.ALL,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        maintenanceRecords: List<MaintenanceRecord> = emptyList()
     ): VehicleCostSummary {
         val filteredFuel = fuelLogs.filter { inDateRange(it.date, range, today) }
         val filteredExpenses = expenseLogs.filter { inDateRange(it.date, range, today) }
+        val filteredMaint = maintenanceRecords.filter { inDateRange(it.date, range, today) }
 
         val distanceKm = calculateDistanceKm(
             profile = profile,
@@ -125,7 +127,10 @@ object VehicleCostCalculator {
             allExpenseLogs = expenseLogs,
             periodFuelLogs = filteredFuel,
             periodExpenseLogs = filteredExpenses,
-            range = range
+            range = range,
+            today = today,
+            allMaintenance = maintenanceRecords,
+            periodMaintenance = filteredMaint
         )
 
         val fuelCost = filteredFuel.sumOf { it.totalCost }
@@ -168,7 +173,10 @@ object VehicleCostCalculator {
             allExpenseLogs = expenseLogs,
             periodFuelLogs = fuelLogs,
             periodExpenseLogs = expenseLogs,
-            range = DateRange.ALL
+            range = DateRange.ALL,
+            today = today,
+            allMaintenance = maintenanceRecords,
+            periodMaintenance = maintenanceRecords
         )
 
         val (depreciation, resaleValue) = calculateDepreciationAndResale(
@@ -224,24 +232,34 @@ object VehicleCostCalculator {
         allExpenseLogs: List<ExpenseLog>,
         periodFuelLogs: List<FuelLog>,
         periodExpenseLogs: List<ExpenseLog>,
-        range: DateRange
+        range: DateRange,
+        today: LocalDate = LocalDate.now(),
+        allMaintenance: List<MaintenanceRecord> = emptyList(),
+        periodMaintenance: List<MaintenanceRecord> = emptyList()
     ): Int {
         if (range == DateRange.ALL) {
             val maxFuel = allFuelLogs.maxOfOrNull { it.odometerKm } ?: 0
             val maxExp = allExpenseLogs.maxOfOrNull { it.odometerKm } ?: 0
-            val currentOdo = maxOf(profile.initialOdometerKm, maxFuel, maxExp)
+            val maxMaint = allMaintenance.maxOfOrNull { it.odometerKm } ?: 0
+            val currentOdo = maxOf(profile.initialOdometerKm, maxFuel, maxExp, maxMaint)
             return (currentOdo - profile.initialOdometerKm).coerceAtLeast(0)
         }
-        val periodOdos = (periodFuelLogs.map { it.odometerKm } + periodExpenseLogs.map { it.odometerKm }).filter { it > 0 }
+        val periodOdos = (
+            periodFuelLogs.map { it.odometerKm } +
+                periodExpenseLogs.map { it.odometerKm } +
+                periodMaintenance.map { it.odometerKm }
+            ).filter { it > 0 }
         if (periodOdos.isEmpty()) return 0
         val maxPeriodOdo = periodOdos.max()
         val minPeriodOdo = periodOdos.min()
         // Use the highest odometer strictly before the period as baseline when available
-        val cutoff = rangeStartDate(range)
+        val cutoff = rangeStartDate(range, today)
         val priorOdo = if (cutoff != null) {
-            val prior = (allFuelLogs.filter { it.date.isNotBlank() && it.date < cutoff.toString() }.map { it.odometerKm } +
-                allExpenseLogs.filter { it.date.isNotBlank() && it.date < cutoff.toString() }.map { it.odometerKm })
-                .filter { it > 0 }
+            val prior = (
+                allFuelLogs.filter { it.date.isNotBlank() && it.date < cutoff.toString() }.map { it.odometerKm } +
+                    allExpenseLogs.filter { it.date.isNotBlank() && it.date < cutoff.toString() }.map { it.odometerKm } +
+                    allMaintenance.filter { it.date.isNotBlank() && it.date < cutoff.toString() }.map { it.odometerKm }
+                ).filter { it > 0 }
             prior.maxOrNull() ?: maxOf(profile.initialOdometerKm, minPeriodOdo)
         } else {
             minPeriodOdo

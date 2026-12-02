@@ -51,21 +51,25 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
             return@withContext
         }
 
-        val active = vehicles.find { it.id == vehicleId } ?: vehicles.first()
+        val active = vehicles.find { it.id == vehicleId }
+            ?: vehicles.firstOrNull { !it.isArchived }
+            ?: vehicles.first()
         currentVehicleId = active.id
 
         val rawFuel = dbHelper.getFuelLogsForVehicle(active.id)
         val expenses = dbHelper.getExpenseLogsForVehicle(active.id)
         val reminders = dbHelper.getRemindersForVehicle(active.id)
+        val maintRecords = safe(emptyList()) { dbHelper.getMaintenanceRecords(active.id) }
+        val savedDepreciation = safe(null) { dbHelper.getDepreciation(active.id) }
 
         val fuelWithEconomy = computeFuelEconomy(rawFuel)
-        val stats = computeStats(active, fuelWithEconomy, expenses)
-        val maintRecords = safe(emptyList()) { dbHelper.getMaintenanceRecords(active.id) }
+        val stats = computeStats(active, fuelWithEconomy, expenses, maintRecords, savedDepreciation)
         val readings = rawFuel.map { it.date to it.odometerKm } +
             expenses.map { it.date to it.odometerKm } +
             maintRecords.map { it.date to it.odometerKm }
-        val fuelSummaries = if (vehicles.size > 1) {
-            safe(emptyList()) { vehicles.map { v -> vehicleFuelSummary(v.id, v.name, dbHelper.getFuelLogsForVehicle(v.id)) } }
+        val activeVehicles = vehicles.filter { !it.isArchived }
+        val fuelSummaries = if (activeVehicles.size > 1) {
+            safe(emptyList()) { activeVehicles.map { v -> vehicleFuelSummary(v.id, v.name, dbHelper.getFuelLogsForVehicle(v.id)) } }
         } else emptyList()
 
         _state.value = CarCostDataState(
@@ -84,8 +88,8 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
             trips = safe(emptyList()) { dbHelper.getTrips(active.id) },
             tripLinks = safe(emptyList()) { dbHelper.getTripLinks(active.id) },
             documents = safe(emptyList()) { dbHelper.getDocuments(active.id) + dbHelper.getDocuments(0L) },
-            depreciation = safe(null) { dbHelper.getDepreciation(active.id) } ?: DepreciationAssumptions(),
-            hasCustomDepreciation = safe(null) { dbHelper.getDepreciation(active.id) } != null,
+            depreciation = savedDepreciation ?: DepreciationAssumptions(),
+            hasCustomDepreciation = savedDepreciation != null,
             vehicleFuelSummaries = fuelSummaries
         )
     }
@@ -351,6 +355,15 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
         dbHelper.getAllDocuments().map { it.filePath }.filter { it.isNotBlank() }.toSet()
     }
 
+    suspend fun allReceiptPaths(): Set<String> = withContext(Dispatchers.IO) {
+        val paths = mutableSetOf<String>()
+        dbHelper.getAllVehicles().forEach { v ->
+            dbHelper.getFuelLogsForVehicle(v.id).forEach { if (it.receiptUri.isNotBlank()) paths += it.receiptUri }
+            dbHelper.getExpenseLogsForVehicle(v.id).forEach { if (it.receiptUri.isNotBlank()) paths += it.receiptUri }
+        }
+        paths
+    }
+
     // ---------------- Depreciation ----------------
 
     suspend fun saveDepreciation(assumptions: DepreciationAssumptions) {
@@ -371,11 +384,27 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
     suspend fun restoreBackup(payload: BackupPayload, mode: RestoreMode = RestoreMode.REPLACE): RestoreResult {
         var newCurrent = currentVehicleId
         var result = RestoreResult(0, 0, 0, 0, 0)
+        val pendingBudgets = mutableListOf<Pair<Long, Double>>()
         withContext(Dispatchers.IO) {
             dbHelper.runInTransaction {
-                val (current, res) = if (mode == RestoreMode.MERGE) mergeBackup(payload) else replaceBackup(payload)
+                val (current, res) = if (mode == RestoreMode.MERGE) {
+                    mergeBackup(payload, pendingBudgets)
+                } else {
+                    replaceBackup(payload, pendingBudgets)
+                }
                 newCurrent = current
                 result = res
+            }
+            // Apply SharedPreferences budget updates only after the DB transaction commits
+            prefs?.let { p ->
+                val editor = p.edit()
+                if (mode == RestoreMode.REPLACE && !payload.isLegacySingle) {
+                    p.all.keys.filter { it.startsWith("monthly_budget_") }.forEach { editor.remove(it) }
+                }
+                pendingBudgets.forEach { (vid, budget) ->
+                    if (budget > 0) editor.putString("monthly_budget_$vid", budget.toString())
+                }
+                editor.apply()
             }
         }
         // Only touch in-memory state after the transaction has committed
@@ -384,7 +413,10 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
         return result
     }
 
-    private fun replaceBackup(payload: BackupPayload): Pair<Long, RestoreResult> {
+    private fun replaceBackup(
+        payload: BackupPayload,
+        pendingBudgets: MutableList<Pair<Long, Double>>
+    ): Pair<Long, RestoreResult> {
         var current = currentVehicleId
         val categories = ensureCustomCategories(payload)
         if (payload.isLegacySingle) {
@@ -396,18 +428,20 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
                 dbHelper.clearLogsForVehicle(current)
                 dbHelper.saveCarProfile(v.carProfile.copy(id = current))
             }
-            insertVehicleLogs(v, current, categories)
+            insertVehicleLogs(v, current, categories, pendingBudgets)
         } else {
             // Full backup: replaces everything with the vehicles in the file
             dbHelper.wipeAll()
             val freshCategories = ensureCustomCategories(payload)
             var firstId = 0L
+            var firstActiveId = 0L
             payload.vehicles.forEachIndexed { index, v ->
                 val newId = dbHelper.insertNewVehicle(v.carProfile)
                 if (index == 0) firstId = newId
-                insertVehicleLogs(v, newId, freshCategories)
+                if (firstActiveId == 0L && !v.carProfile.isArchived) firstActiveId = newId
+                insertVehicleLogs(v, newId, freshCategories, pendingBudgets)
             }
-            current = firstId
+            current = if (firstActiveId > 0L) firstActiveId else firstId
             payload.generalDocuments.forEach { dbHelper.insertDocument(it.toDocument(0L)) }
         }
         return current to RestoreResult(
@@ -422,7 +456,10 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
         )
     }
 
-    private fun mergeBackup(payload: BackupPayload): Pair<Long, RestoreResult> {
+    private fun mergeBackup(
+        payload: BackupPayload,
+        pendingBudgets: MutableList<Pair<Long, Double>>
+    ): Pair<Long, RestoreResult> {
         val known = dbHelper.getAllVehicles().toMutableList()
         val categories = ensureCustomCategories(payload)
         var current = currentVehicleId
@@ -439,7 +476,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
             if (match == null) {
                 val id = dbHelper.insertNewVehicle(v.carProfile)
                 known += v.carProfile.copy(id = id)
-                insertVehicleLogs(v, id, categories)
+                insertVehicleLogs(v, id, categories, pendingBudgets)
                 vehiclesAdded++
                 fuel += v.fuelLogs.size
                 expenses += v.expenseLogs.size
@@ -589,9 +626,13 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
         return cache
     }
 
-    private fun insertVehicleLogs(v: VehicleBackup, vehicleId: Long, categories: MutableList<MaintenanceCategory>) {
-        // Budgets live in app settings keyed by vehicle id, so re-key the saved one to the restored vehicle
-        if (v.monthlyBudget > 0) prefs?.edit()?.putString("monthly_budget_$vehicleId", v.monthlyBudget.toString())?.apply()
+    private fun insertVehicleLogs(
+        v: VehicleBackup,
+        vehicleId: Long,
+        categories: MutableList<MaintenanceCategory>,
+        pendingBudgets: MutableList<Pair<Long, Double>>
+    ) {
+        if (v.monthlyBudget > 0) pendingBudgets += vehicleId to v.monthlyBudget
         val fuelIds = v.fuelLogs.map { dbHelper.insertFuelLog(it.copy(vehicleId = vehicleId)) }
         val expenseIds = v.expenseLogs.map { dbHelper.insertExpenseLog(it.copy(vehicleId = vehicleId)) }
         v.reminders.forEach { dbHelper.insertReminder(it.copy(vehicleId = vehicleId)) }
@@ -698,11 +739,14 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
     private fun computeStats(
         profile: CarProfile,
         fuelLogs: List<FuelLogWithEconomy>,
-        expenses: List<ExpenseLog>
+        expenses: List<ExpenseLog>,
+        maintenanceRecords: List<MaintenanceRecord> = emptyList(),
+        savedDepreciation: DepreciationAssumptions? = null
     ): DashboardStats {
         val maxFuelOdo = fuelLogs.maxOfOrNull { it.log.odometerKm } ?: 0
         val maxExpOdo = expenses.maxOfOrNull { it.odometerKm } ?: 0
-        val currentOdo = maxOf(profile.initialOdometerKm, maxFuelOdo, maxExpOdo)
+        val maxMaintOdo = maintenanceRecords.maxOfOrNull { it.odometerKm } ?: 0
+        val currentOdo = maxOf(profile.initialOdometerKm, maxFuelOdo, maxExpOdo, maxMaintOdo)
         val totalDistance = (currentOdo - profile.initialOdometerKm).coerceAtLeast(0)
 
         val totalFuelCost = fuelLogs.sumOf { it.log.totalCost }
@@ -738,14 +782,15 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
         }
 
         val costOptions = readCostOptions(profile.id)
-        val assump = dbHelper.getDepreciation(profile.id) ?: DepreciationAssumptions()
+        val assump = savedDepreciation ?: DepreciationAssumptions()
         val costSummary = VehicleCostCalculator.calculate(
             profile = profile,
             fuelLogs = fuelLogs.map { it.log },
             expenseLogs = expenses,
             assumptions = assump,
             options = costOptions,
-            range = DateRange.ALL
+            range = DateRange.ALL,
+            maintenanceRecords = maintenanceRecords
         )
         val depreciation = costSummary.depreciation
         val effectiveResale = costSummary.resaleValue

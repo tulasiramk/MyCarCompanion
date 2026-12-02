@@ -147,4 +147,29 @@ class VehicleCostCalculatorTest {
         assertEquals(5.0, resA.runningCostPerKm!!, 0.01)
         assertEquals(5.0, resB.runningCostPerKm!!, 0.01)
     }
+
+    @Test
+    fun customTodayDateRangeUsesPriorOdometerAndIncludesMaintenanceRecords() {
+        val refToday = LocalDate.parse("2026-06-15")
+        val profile = CarProfile(purchaseDate = "2025-01-01", exShowroomPrice = 800_000.0, initialOdometerKm = 100)
+        val fuels = listOf(
+            FuelLog(date = "2026-04-01", odometerKm = 4_000, liters = 40.0, totalCost = 4_000.0),
+            FuelLog(date = "2026-06-01", odometerKm = 5_200, liters = 45.0, totalCost = 4_500.0)
+        )
+        val maint = listOf(
+            com.carcoststats.app.data.MaintenanceRecord(vehicleId = 1L, categoryId = 1L, date = "2026-06-10", odometerKm = 5_500)
+        )
+
+        val recent = VehicleCostCalculator.calculate(
+            profile = profile,
+            fuelLogs = fuels,
+            expenseLogs = emptyList(),
+            range = DateRange.DAYS_30,
+            today = refToday,
+            maintenanceRecords = maint
+        )
+        // Prior odo before 2026-05-16 is 4,000 km; max in period is 5,500 km -> 1,500 km
+        assertEquals(1_500, recent.distanceKm)
+        assertEquals(3.0, recent.runningCostPerKm!!, 0.01)
+    }
 }

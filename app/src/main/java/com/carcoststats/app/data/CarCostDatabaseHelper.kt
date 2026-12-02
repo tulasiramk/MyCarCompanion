@@ -500,14 +500,20 @@ class CarCostDatabaseHelper(context: Context) :
     }
 
     fun clearLogsForVehicle(vehicleId: Long) {
+        val args = arrayOf(vehicleId.toString())
         writableDatabase.delete(
             Schema.TABLE_TRIP_LINK,
             "trip_id IN (SELECT id FROM ${Schema.TABLE_TRIP} WHERE vehicle_id = ?)",
-            arrayOf(vehicleId.toString())
+            args
         )
-        writableDatabase.delete(TABLE_FUEL, "vehicle_id = ?", arrayOf(vehicleId.toString()))
-        writableDatabase.delete(TABLE_EXPENSE, "vehicle_id = ?", arrayOf(vehicleId.toString()))
-        writableDatabase.delete(TABLE_REMINDER, "vehicle_id = ?", arrayOf(vehicleId.toString()))
+        writableDatabase.delete(Schema.TABLE_TRIP, "vehicle_id = ?", args)
+        writableDatabase.delete(Schema.TABLE_MAINT_RECORD, "vehicle_id = ?", args)
+        writableDatabase.delete(Schema.TABLE_MAINT_INTERVAL, "vehicle_id = ?", args)
+        writableDatabase.delete(Schema.TABLE_DOCUMENT, "vehicle_id = ?", args)
+        writableDatabase.delete(Schema.TABLE_DEPRECIATION, "vehicle_id = ?", args)
+        writableDatabase.delete(TABLE_FUEL, "vehicle_id = ?", args)
+        writableDatabase.delete(TABLE_EXPENSE, "vehicle_id = ?", args)
+        writableDatabase.delete(TABLE_REMINDER, "vehicle_id = ?", args)
     }
 
     // ---------------- Maintenance (schema v6) ----------------
@@ -655,7 +661,8 @@ class CarCostDatabaseHelper(context: Context) :
                 cost = c.dbl("cost"),
                 vendor = c.str("vendor"),
                 notes = c.str("notes"),
-                receiptUri = c.str("receipt_uri")
+                receiptUri = c.str("receipt_uri"),
+                insuranceClaim = c.dbl("insurance_claim")
             )
         }
     }

@@ -202,5 +202,11 @@ object ReceiptOcr {
                     continuation.resumeWithException(error)
                 }
             }
+
+            task.addOnCanceledListener {
+                if (continuation.isActive) {
+                    continuation.cancel()
+                }
+            }
         }
 }

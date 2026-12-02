@@ -211,8 +211,6 @@ object ReceiptParser {
 
         if (words.any { it in NOT_A_NAME_WORDS }) return true
 
-        if (words.any { it in NOT_A_NAME_WORDS }) return true
-
         if (lower.startsWith("no:") || lower.startsWith("no.")) return true
 
         return false
