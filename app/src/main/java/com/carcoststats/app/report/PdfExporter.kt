@@ -200,7 +200,7 @@ object PdfExporter {
             b.gap(8f)
         }
 
-        val timelineAll = TimelineLogic.build(rawFuel, state.expenseLogs, state.maintenanceRecords, categoryNames, state.trips)
+        val timelineAll = TimelineLogic.build(rawFuel, state.expenseLogs, state.maintenanceRecords, categoryNames, state.trips, state.documents)
         val timelineFiltered = TimelineLogic.filter(timelineAll, emptySet(), "", range)
         val timelineItems = TimelineLogic.groupBills(timelineFiltered)
         if (timelineItems.isNotEmpty()) {

@@ -946,13 +946,15 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
             expenses = s.expenseLogs,
             records = s.maintenanceRecords,
             categoryNames = categoryNames,
-            trips = s.trips
+            trips = s.trips,
+            documents = s.documents
         )
         timeline.forEach { row ->
             val typeCol = when (row.kind) {
                 TimelineKind.FUEL -> "FUEL"
                 TimelineKind.COST -> row.expenseCategory?.name ?: "COST"
                 TimelineKind.SERVICE -> "SERVICE"
+                TimelineKind.DOCUMENT -> "DOCUMENT"
                 TimelineKind.TRIP -> "TRIP"
             }
             val litersCol = if (row.kind == TimelineKind.FUEL) row.liters.toString() else "0"

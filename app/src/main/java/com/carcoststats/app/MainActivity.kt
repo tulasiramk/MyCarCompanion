@@ -747,6 +747,90 @@ class MainActivity : FragmentActivity() {
                                                 state = state,
                                                 dateFormat = dateFormat,
                                                 onOpenBill = { billId -> billEditId = billId },
+                                                onOpenAttention = { kind ->
+                                                    when (kind) {
+                                                        AttentionKind.REMINDER -> {
+                                                            currentTab = AppTab.MAINTENANCE
+                                                            remindersSection = 0
+                                                        }
+                                                        AttentionKind.MAINTENANCE -> {
+                                                            currentTab = AppTab.MAINTENANCE
+                                                            remindersSection = 1
+                                                        }
+                                                        AttentionKind.DOCUMENT -> {
+                                                            currentTab = AppTab.MORE
+                                                            moreDestination = MoreDestination.DOCUMENTS
+                                                        }
+                                                        AttentionKind.INSURANCE -> {
+                                                            currentTab = AppTab.MORE
+                                                            moreDestination = MoreDestination.VEHICLE
+                                                        }
+                                                    }
+                                                },
+                                                onDuplicate = { e ->
+                                                    val todayStr = java.time.LocalDate.now().toString()
+                                                    when (e.kind) {
+                                                        TimelineKind.FUEL -> {
+                                                            state.fuelLogs.firstOrNull { it.log.id == e.id }?.log?.let { f ->
+                                                                vm.addFuelLog(
+                                                                    date = todayStr,
+                                                                    odometerKm = f.odometerKm,
+                                                                    liters = f.liters,
+                                                                    totalCost = f.totalCost,
+                                                                    isFullTank = f.isFullTank,
+                                                                    station = f.station,
+                                                                    notes = f.notes,
+                                                                    receiptUri = "",
+                                                                    tripId = activeTripId(state.trips, autoTripId)
+                                                                )
+                                                            }
+                                                        }
+                                                        TimelineKind.COST -> {
+                                                            state.expenseLogs.firstOrNull { it.id == e.id }?.let { x ->
+                                                                vm.addExpenses(
+                                                                    listOf(
+                                                                        com.carcoststats.app.data.NewExpense(
+                                                                            date = todayStr,
+                                                                            odometerKm = x.odometerKm,
+                                                                            category = x.category,
+                                                                            title = x.title,
+                                                                            cost = x.cost,
+                                                                            vendor = x.vendor,
+                                                                            notes = x.notes,
+                                                                            receiptUri = "",
+                                                                            insuranceClaim = 0.0,
+                                                                            catalogueItemId = x.catalogueItemId,
+                                                                            catalogueMainCategory = x.catalogueMainCategory,
+                                                                            catalogueSubcategory = x.catalogueSubcategory,
+                                                                            accountingClass = x.accountingClass,
+                                                                            transactionPurpose = x.transactionPurpose,
+                                                                            tripId = activeTripId(state.trips, autoTripId)
+                                                                        )
+                                                                    )
+                                                                )
+                                                            }
+                                                        }
+                                                        TimelineKind.SERVICE -> {
+                                                            state.maintenanceRecords.firstOrNull { it.id == e.id }?.let { r ->
+                                                                val linkedCost = state.expenseLogs.firstOrNull { it.id == r.expenseId }?.cost ?: 0.0
+                                                                vm.addMaintenanceRecord(r.categoryId, todayStr, r.odometerKm, linkedCost, r.notes)
+                                                            }
+                                                        }
+                                                        else -> {}
+                                                    }
+                                                },
+                                                onDelete = { e ->
+                                                    when (e.kind) {
+                                                        TimelineKind.FUEL -> vm.deleteFuelLog(e.id)
+                                                        TimelineKind.COST -> vm.deleteExpenseLog(e.id)
+                                                        TimelineKind.SERVICE -> state.maintenanceRecords.firstOrNull { it.id == e.id }?.let { vm.deleteMaintenanceRecord(it) }
+                                                        TimelineKind.DOCUMENT -> state.documents.firstOrNull { it.id == e.id }?.let { vm.deleteDocument(it) }
+                                                        TimelineKind.TRIP -> vm.deleteTrip(e.id)
+                                                    }
+                                                },
+                                                onDeleteBill = { items ->
+                                                    items.forEach { vm.deleteExpenseLog(it.id) }
+                                                },
                                                 onOpen = { e ->
                                                     when (e.kind) {
                                                         TimelineKind.FUEL -> { fuelEditRequest = e.id; currentTab = AppTab.FUEL }
@@ -763,6 +847,10 @@ class MainActivity : FragmentActivity() {
                                                         TimelineKind.SERVICE -> {
                                                             remindersSection = 1
                                                             currentTab = AppTab.MAINTENANCE
+                                                        }
+                                                        TimelineKind.DOCUMENT -> {
+                                                            currentTab = AppTab.MORE
+                                                            moreDestination = MoreDestination.DOCUMENTS
                                                         }
                                                     }
                                                 }

@@ -1,44 +1,57 @@
 package com.carcoststats.app.ui.screens
 
+import android.content.Context
+import android.content.Intent
 import android.widget.Toast
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,54 +62,73 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.data.AttentionKind
+import com.carcoststats.app.data.AttentionSeverity
 import com.carcoststats.app.data.CarCostDataState
 import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.DateRange
+import com.carcoststats.app.data.DocStatus
+import com.carcoststats.app.data.DocumentStore
 import com.carcoststats.app.data.ReceiptStore
 import com.carcoststats.app.data.TimelineDisplayItem
 import com.carcoststats.app.data.TimelineEntry
 import com.carcoststats.app.data.TimelineKind
 import com.carcoststats.app.data.TimelineLogic
+import com.carcoststats.app.data.attentionItems
 import com.carcoststats.app.data.formatQuantity
 import com.carcoststats.app.ui.theme.AmberAccent
+import com.carcoststats.app.ui.theme.AppSpacing
+import com.carcoststats.app.ui.theme.AttachmentActionButton
 import com.carcoststats.app.ui.theme.CategoryColors
+import com.carcoststats.app.ui.theme.FlatCard
 import com.carcoststats.app.ui.theme.IndigoSpares
+import com.carcoststats.app.ui.theme.SemanticTone
+import com.carcoststats.app.ui.theme.StatusBadge
+import com.carcoststats.app.ui.theme.SwipeToDeleteRow
 import com.carcoststats.app.ui.theme.TealSecondary
+import com.carcoststats.app.ui.theme.semanticColors
 
-private fun kindColor(e: TimelineEntry): Color = when (e.kind) {
-    TimelineKind.FUEL -> AmberAccent
-    TimelineKind.COST -> e.expenseCategory?.let { CategoryColors.of(it) } ?: CategoryColors.Other
-    TimelineKind.SERVICE -> TealSecondary
-    TimelineKind.TRIP -> IndigoSpares
+@Composable
+private fun kindColor(e: TimelineEntry): Color {
+    val sem = MaterialTheme.semanticColors
+    return when (e.kind) {
+        TimelineKind.FUEL -> AmberAccent
+        TimelineKind.COST -> e.expenseCategory?.let { CategoryColors.of(it) } ?: CategoryColors.Other
+        TimelineKind.SERVICE -> TealSecondary
+        TimelineKind.DOCUMENT -> when (e.docStatus) {
+            DocStatus.EXPIRED -> sem.critical
+            DocStatus.EXPIRING_SOON -> sem.warning
+            else -> MaterialTheme.colorScheme.primary
+        }
+        TimelineKind.TRIP -> IndigoSpares
+    }
 }
 
 private fun kindIcon(kind: TimelineKind): ImageVector = when (kind) {
     TimelineKind.FUEL -> Icons.Default.LocalGasStation
     TimelineKind.COST -> Icons.Default.Build
     TimelineKind.SERVICE -> Icons.Default.Settings
+    TimelineKind.DOCUMENT -> Icons.Default.Description
     TimelineKind.TRIP -> Icons.Default.Place
 }
 
-/** "Oct" for 2026-10-14, in the phone's language; blank if the date is not valid. */
-private fun monthShort(date: String): String = runCatching {
-    java.time.LocalDate.parse(date).month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())
-}.getOrDefault("")
-
-/** Second line of a row: the bits worth knowing at a glance, joined by dots. */
-private fun subtitleOf(e: TimelineEntry): String {
-    val parts = mutableListOf<String>()
+private fun subtitleOf(e: TimelineEntry, dateFormat: DateFormatOption): String {
+    val parts = mutableListOf(formatDate(e.date, dateFormat))
     when (e.kind) {
         TimelineKind.FUEL -> {
             if (e.liters > 0) parts += formatQuantity(e.liters, 1)
             if (e.detail.isNotBlank()) parts += e.detail
         }
         TimelineKind.TRIP -> {
-            parts += "Trip started"
+            parts += "Trip"
             if (e.detail.isNotBlank()) parts += e.detail
         }
         TimelineKind.SERVICE -> {
-            parts += "Service"
+            if (e.detail.isNotBlank()) parts += e.detail
+        }
+        TimelineKind.DOCUMENT -> {
             if (e.detail.isNotBlank()) parts += e.detail
         }
         TimelineKind.COST -> if (e.detail.isNotBlank()) parts += e.detail
@@ -105,10 +137,31 @@ private fun subtitleOf(e: TimelineEntry): String {
     return parts.joinToString(" \u2022 ")
 }
 
+private fun openTimelineAttachment(context: Context, uri: String, kind: TimelineKind) {
+    when {
+        kind == TimelineKind.DOCUMENT && DocumentStore.isManaged(uri) -> {
+            val contentUri = DocumentStore.contentUri(context, uri)
+            if (contentUri == null) {
+                Toast.makeText(context, "Document file is missing.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, DocumentStore.mimeType(uri))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            runCatching { context.startActivity(intent) }.onFailure {
+                Toast.makeText(context, "No app available to open this file.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        ReceiptStore.isManaged(uri) -> ReceiptStore.openReceipt(context, uri)
+        uri.isNotBlank() -> Toast.makeText(context, "Attachment note: $uri", Toast.LENGTH_SHORT).show()
+    }
+}
+
 /**
- * Every log in one place, newest first: fuel, costs, service and trips, grouped by month.
- * Tapping a row hands it to [onOpen], which jumps to where it can be edited; tapping a grouped bill
- * hands its billId to [onOpenBill]; tapping an attachment icon opens the receipt directly.
+ * Central Timeline for all vehicle activity: Fuel, Costs, Maintenance, Document expiry markers, and Trips.
+ * Includes a compact Due Soon strip, receipt/needs-review filters, expandable multi-item bills,
+ * clickable attachment icons, swipe-to-delete, and long-press Edit / Duplicate / Delete.
  */
 @Composable
 fun TimelineScreen(
@@ -116,37 +169,120 @@ fun TimelineScreen(
     dateFormat: DateFormatOption,
     onOpen: (TimelineEntry) -> Unit,
     onOpenBill: (String) -> Unit = {},
+    onOpenAttention: (AttentionKind) -> Unit = {},
+    onDuplicate: (TimelineEntry) -> Unit = {},
+    onDelete: (TimelineEntry) -> Unit = {},
+    onDeleteBill: (List<TimelineEntry>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val cur = state.carProfile.currencySymbol
     val categoryNames = remember(state.maintenanceCategories) { state.maintenanceCategories.associate { it.id to it.name } }
-    val all = remember(state.fuelLogs, state.expenseLogs, state.maintenanceRecords, categoryNames, state.trips) {
-        TimelineLogic.build(state.fuelLogs.map { it.log }, state.expenseLogs, state.maintenanceRecords, categoryNames, state.trips)
+    val all = remember(state.fuelLogs, state.expenseLogs, state.maintenanceRecords, categoryNames, state.trips, state.documents) {
+        TimelineLogic.build(
+            fuel = state.fuelLogs.map { it.log },
+            expenses = state.expenseLogs,
+            records = state.maintenanceRecords,
+            categoryNames = categoryNames,
+            trips = state.trips,
+            documents = state.documents
+        )
     }
+    val attention = remember(state) { state.attentionItems() }
     var kinds by remember { mutableStateOf(emptySet<TimelineKind>()) }
+    var onlyWithReceipt by remember { mutableStateOf(false) }
+    var onlyNeedsReview by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var range by remember { mutableStateOf(DateRange.ALL) }
-    val filtered = remember(all, kinds, query, range) { TimelineLogic.filter(all, kinds, query, range) }
-    val groups = remember(filtered) { TimelineLogic.groupByMonth(filtered) }
-
-    fun openAttachment(uri: String, fallback: () -> Unit) {
-        if (ReceiptStore.isManaged(uri)) {
-            ReceiptStore.openReceipt(context, uri)
-        } else if (uri.isNotBlank()) {
-            Toast.makeText(context, "Receipt note: $uri", Toast.LENGTH_SHORT).show()
-        } else {
-            fallback()
-        }
+    val filtered = remember(all, kinds, query, range, onlyWithReceipt, onlyNeedsReview) {
+        TimelineLogic.filter(
+            entries = all,
+            kinds = kinds,
+            query = query,
+            range = range,
+            onlyWithReceipt = onlyWithReceipt,
+            onlyNeedsReview = onlyNeedsReview
+        )
     }
+    val groups = remember(filtered) { TimelineLogic.groupByMonth(filtered) }
+    val expandedBills = remember { mutableStateMapOf<String, Boolean>() }
+    var pendingDeleteSingle by remember { mutableStateOf<TimelineEntry?>(null) }
+    var pendingDeleteBill by remember { mutableStateOf<TimelineDisplayItem.BillGroup?>(null) }
 
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Spacer(modifier = Modifier.height(10.dp))
+    Column(modifier = modifier.fillMaxSize().padding(horizontal = AppSpacing.ScreenHorizontal)) {
+        if (attention.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "Due soon",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(attention, key = { "${it.kind.name}-${it.title}-${it.detail}" }) { item ->
+                    val tone = when (item.severity) {
+                        AttentionSeverity.OVERDUE -> SemanticTone.CRITICAL
+                        AttentionSeverity.DUE_SOON -> SemanticTone.WARNING
+                        AttentionSeverity.UPCOMING -> SemanticTone.ACCENT
+                    }
+                    FlatCard(
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .widthIn(min = 160.dp, max = 230.dp)
+                            .clickable { onOpenAttention(item.kind) }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    item.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (item.detail.isNotBlank()) {
+                                Text(
+                                    item.detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            StatusBadge(
+                                text = when (item.severity) {
+                                    AttentionSeverity.OVERDUE -> "Overdue"
+                                    AttentionSeverity.DUE_SOON -> "Due soon"
+                                    AttentionSeverity.UPCOMING -> "Upcoming"
+                                },
+                                tone = tone
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip(selected = kinds.isEmpty(), onClick = { kinds = emptySet() }, label = { Text("All") })
+            FilterChip(
+                selected = kinds.isEmpty() && !onlyWithReceipt && !onlyNeedsReview,
+                onClick = { kinds = emptySet(); onlyWithReceipt = false; onlyNeedsReview = false },
+                label = { Text("All") }
+            )
             TimelineKind.entries.forEach { k ->
                 FilterChip(
                     selected = k in kinds,
@@ -154,6 +290,16 @@ fun TimelineScreen(
                     label = { Text(k.label) }
                 )
             }
+            FilterChip(
+                selected = onlyWithReceipt,
+                onClick = { onlyWithReceipt = !onlyWithReceipt },
+                label = { Text("Has receipt") }
+            )
+            FilterChip(
+                selected = onlyNeedsReview,
+                onClick = { onlyNeedsReview = !onlyNeedsReview },
+                label = { Text("Needs review") }
+            )
         }
         Spacer(modifier = Modifier.height(6.dp))
         LogFilterBar(
@@ -161,7 +307,7 @@ fun TimelineScreen(
             onQueryChange = { query = it },
             range = range,
             onRangeChange = { range = it },
-            placeholder = "Search item, station, trip or date"
+            placeholder = "Search item, station, doc or trip"
         )
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -173,217 +319,352 @@ fun TimelineScreen(
                 )
             }
         } else {
-            LazyColumn(contentPadding = PaddingValues(bottom = 84.dp)) {
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = 84.dp),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing)
+            ) {
                 groups.forEach { (month, entries) ->
                     val displayItems = TimelineLogic.groupBills(entries)
                     item(key = "month-$month") {
-                        MonthHeader(month, TimelineLogic.total(entries), entries.size, cur)
+                        MonthHeader(month, TimelineLogic.total(entries), displayItems.size, cur)
                     }
                     items(displayItems, key = { it.key }) { item ->
                         when (item) {
-                            is TimelineDisplayItem.Single -> TimelineRow(
-                                e = item.entry,
-                                cur = cur,
-                                dateFormat = dateFormat,
-                                onClick = { onOpen(item.entry) },
-                                onOpenAttachment = { openAttachment(item.entry.receiptUri) { onOpen(item.entry) } }
-                            )
-                            is TimelineDisplayItem.BillGroup -> TimelineBillRow(
-                                group = item,
-                                cur = cur,
-                                onClick = { onOpenBill(item.billId) },
-                                onOpenAttachment = { openAttachment(item.receiptUri) { onOpenBill(item.billId) } }
-                            )
+                            is TimelineDisplayItem.Single -> {
+                                val canDelete = item.entry.kind != TimelineKind.DOCUMENT || item.entry.id > 0L
+                                if (canDelete) {
+                                    SwipeToDeleteRow(onRequestDelete = { pendingDeleteSingle = item.entry }) {
+                                        TimelineCard(
+                                            e = item.entry,
+                                            cur = cur,
+                                            dateFormat = dateFormat,
+                                            onClick = { onOpen(item.entry) },
+                                            onDuplicate = { onDuplicate(item.entry) },
+                                            onDelete = { pendingDeleteSingle = item.entry },
+                                            onOpenAttachment = {
+                                                openTimelineAttachment(context, item.entry.receiptUri, item.entry.kind)
+                                            }
+                                        )
+                                    }
+                                } else {
+                                    TimelineCard(
+                                        e = item.entry,
+                                        cur = cur,
+                                        dateFormat = dateFormat,
+                                        onClick = { onOpen(item.entry) },
+                                        onDuplicate = { onDuplicate(item.entry) },
+                                        onDelete = { pendingDeleteSingle = item.entry },
+                                        onOpenAttachment = {
+                                            openTimelineAttachment(context, item.entry.receiptUri, item.entry.kind)
+                                        }
+                                    )
+                                }
+                            }
+                            is TimelineDisplayItem.BillGroup -> {
+                                val expanded = expandedBills[item.billId] ?: false
+                                SwipeToDeleteRow(onRequestDelete = { pendingDeleteBill = item }) {
+                                    TimelineBillCard(
+                                        group = item,
+                                        cur = cur,
+                                        dateFormat = dateFormat,
+                                        expanded = expanded,
+                                        onToggleExpand = { expandedBills[item.billId] = !expanded },
+                                        onEditBill = { onOpenBill(item.billId) },
+                                        onDeleteBill = { pendingDeleteBill = item },
+                                        onOpenAttachment = {
+                                            openTimelineAttachment(context, item.receiptUri, TimelineKind.COST)
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
     }
+
+    pendingDeleteSingle?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteSingle = null },
+            title = { Text("Delete ${target.kind.label.lowercase()} entry?") },
+            text = { Text("Remove \"${target.title}\" (${formatDate(target.date, dateFormat)})?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDelete(target)
+                        pendingDeleteSingle = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteSingle = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    pendingDeleteBill?.let { group ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteBill = null },
+            title = { Text("Delete bill?") },
+            text = { Text("Remove all ${group.entries.size} items in this bill (${formatCurrency(group.totalAmount, cur)})?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteBill(group.entries)
+                        pendingDeleteBill = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Delete bill") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteBill = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TimelineRow(
+private fun TimelineCard(
     e: TimelineEntry,
     cur: String,
     dateFormat: DateFormatOption,
     onClick: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
     onOpenAttachment: () -> Unit
 ) {
     val color = kindColor(e)
-    val line = MaterialTheme.colorScheme.outlineVariant
-    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        Column(modifier = Modifier.width(44.dp).padding(top = 12.dp), horizontalAlignment = Alignment.End) {
-            Text(
-                TimelineLogic.dayOf(e.date)?.toString() ?: "",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                monthShort(e.date),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-        }
-        Box(modifier = Modifier.width(24.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-            Box(modifier = Modifier.width(2.dp).fillMaxHeight().background(line))
-            Box(modifier = Modifier.padding(top = 16.dp).size(10.dp).clip(CircleShape).background(color))
-        }
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-            modifier = Modifier.weight(1f).padding(vertical = 5.dp).clickable(onClick = onClick)
+    var menuOpen by remember { mutableStateOf(false) }
+
+    Box {
+        FlatCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = { menuOpen = true }
+                )
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
-                    modifier = Modifier.size(34.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)),
+                    modifier = Modifier.size(36.dp).clip(CircleShape).background(color.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(kindIcon(e.kind), contentDescription = e.kind.label, tint = color, modifier = Modifier.size(18.dp))
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(e.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    val sub = subtitleOf(e)
-                    if (sub.isNotBlank()) {
-                        Text(
-                            sub,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2
-                        )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        e.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        subtitleOf(e, dateFormat),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (e.needsReview) {
+                        StatusBadge(text = "Needs review", tone = SemanticTone.WARNING)
+                    } else if (e.kind == TimelineKind.DOCUMENT && e.docStatus != null && e.docStatus != DocStatus.NO_EXPIRY) {
+                        val tone = when (e.docStatus) {
+                            DocStatus.EXPIRED -> SemanticTone.CRITICAL
+                            DocStatus.EXPIRING_SOON -> SemanticTone.WARNING
+                            DocStatus.VALID -> SemanticTone.HEALTHY
+                            DocStatus.NO_EXPIRY -> SemanticTone.NEUTRAL
+                        }
+                        val label = when (e.docStatus) {
+                            DocStatus.EXPIRED -> "Expired"
+                            DocStatus.EXPIRING_SOON -> "Due soon"
+                            DocStatus.VALID -> "Valid"
+                            DocStatus.NO_EXPIRY -> ""
+                        }
+                        if (label.isNotBlank()) StatusBadge(text = label, tone = tone)
                     }
                 }
-                Column(horizontalAlignment = Alignment.End) {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     e.amount?.let {
-                        Text(formatCurrency(it, cur), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            formatCurrency(it, cur),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                     if (e.hasReceipt) {
-                        IconButton(onClick = onOpenAttachment, modifier = Modifier.size(28.dp)) {
-                            Icon(
-                                Icons.Default.AttachFile,
-                                contentDescription = "Open receipt",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        AttachmentActionButton(
+                            onClick = onOpenAttachment,
+                            contentDescription = "Open ${e.kind.label.lowercase()} attachment"
+                        )
                     }
                 }
             }
         }
+
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text("Edit") },
+                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                onClick = { menuOpen = false; onClick() }
+            )
+            if (e.kind == TimelineKind.FUEL || e.kind == TimelineKind.COST || e.kind == TimelineKind.SERVICE) {
+                DropdownMenuItem(
+                    text = { Text("Duplicate") },
+                    leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
+                    onClick = { menuOpen = false; onDuplicate() }
+                )
+            }
+            DropdownMenuItem(
+                text = { Text("Delete") },
+                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                onClick = { menuOpen = false; onDelete() }
+            )
+        }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TimelineBillRow(
+private fun TimelineBillCard(
     group: TimelineDisplayItem.BillGroup,
     cur: String,
-    onClick: () -> Unit,
+    dateFormat: DateFormatOption,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onEditBill: () -> Unit,
+    onDeleteBill: () -> Unit,
     onOpenAttachment: () -> Unit
 ) {
     val first = group.entries.first()
-    val color = TealSecondary
-    val line = MaterialTheme.colorScheme.outlineVariant
-    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        Column(modifier = Modifier.width(44.dp).padding(top = 12.dp), horizontalAlignment = Alignment.End) {
-            Text(
-                TimelineLogic.dayOf(group.date)?.toString() ?: "",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                monthShort(group.date),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-        }
-        Box(modifier = Modifier.width(24.dp).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-            Box(modifier = Modifier.width(2.dp).fillMaxHeight().background(line))
-            Box(modifier = Modifier.padding(top = 16.dp).size(10.dp).clip(CircleShape).background(color))
-        }
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-            modifier = Modifier.weight(1f).padding(vertical = 5.dp).clickable(onClick = onClick)
+    var menuOpen by remember { mutableStateOf(false) }
+
+    Box {
+        FlatCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize()
+                .combinedClickable(
+                    onClick = onToggleExpand,
+                    onLongClick = { menuOpen = true }
+                )
         ) {
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
-                        modifier = Modifier.size(34.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)),
+                        modifier = Modifier.size(36.dp).clip(CircleShape).background(TealSecondary.copy(alpha = 0.15f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.ReceiptLong, contentDescription = "Bill", tint = color, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.ReceiptLong, contentDescription = "Bill", tint = TealSecondary, modifier = Modifier.size(18.dp))
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Bill \u2022 ${group.entries.size} items",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        val meta = listOfNotNull(
-                            first.detail.substringAfter(" \u2022 ", "").takeIf { it.isNotBlank() },
-                            if (group.odometerKm > 0) formatKm(group.odometerKm) else null
-                        ).joinToString(" \u2022 ")
-                        if (meta.isNotBlank()) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                meta,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                "Bill \u2022 ${group.entries.size} items",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
                             )
+                            Icon(
+                                if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (expanded) "Collapse bill" else "Expand bill",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        val vendor = first.detail.substringAfter(" \u2022 ", "").takeIf { it.isNotBlank() }
+                        val meta = listOfNotNull(
+                            formatDate(group.date, dateFormat),
+                            vendor,
+                            if (group.odometerKm > 0) formatKm(group.odometerKm) else null
+                        ).joinToString(" \u2022 ")
+                        Text(
+                            meta,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (group.needsReview) {
+                            StatusBadge(text = "Needs review", tone = SemanticTone.WARNING)
                         }
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             formatCurrency(group.totalAmount, cur),
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                         if (group.hasReceipt) {
-                            IconButton(onClick = onOpenAttachment, modifier = Modifier.size(28.dp)) {
-                                Icon(
-                                    Icons.Default.AttachFile,
-                                    contentDescription = "Open receipt",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                group.entries.forEach { item ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "\u2022 ${item.title}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1
-                        )
-                        item.amount?.let {
-                            Text(
-                                formatCurrency(it, cur),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            AttachmentActionButton(
+                                onClick = onOpenAttachment,
+                                contentDescription = "Open bill receipt"
                             )
                         }
                     }
                 }
+
+                if (expanded) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    group.entries.forEach { item ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "\u2022 ${item.title}",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            item.amount?.let {
+                                Text(
+                                    formatCurrency(it, cur),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = onEditBill) {
+                            Text("Edit bill")
+                        }
+                    }
+                }
             }
+        }
+
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text("Edit bill") },
+                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                onClick = { menuOpen = false; onEditBill() }
+            )
+            DropdownMenuItem(
+                text = { Text("Delete bill") },
+                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                onClick = { menuOpen = false; onDeleteBill() }
+            )
         }
     }
 }

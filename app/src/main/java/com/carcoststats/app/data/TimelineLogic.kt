@@ -7,13 +7,14 @@ import java.time.YearMonth
 enum class TimelineKind(val label: String) {
     FUEL("Fuel"),
     COST("Costs"),
-    SERVICE("Service"),
+    SERVICE("Maintenance"),
+    DOCUMENT("Documents"),
     TRIP("Trips")
 }
 
 /**
  * One row of the all-logs timeline. [amount] is what was paid (null for rows that carry no money of their own,
- * like the start of a trip, so month totals never count anything twice).
+ * like the start of a trip or a document expiry marker, so month totals never count anything twice).
  */
 data class TimelineEntry(
     val kind: TimelineKind,
@@ -27,7 +28,10 @@ data class TimelineEntry(
     val hasReceipt: Boolean = false,
     val expenseCategory: ExpenseCategory? = null,
     val receiptUri: String = "",
-    val billId: String = ""
+    val billId: String = "",
+    val needsReview: Boolean = false,
+    val docStatus: DocStatus? = null,
+    val daysRemaining: Long? = null
 )
 
 sealed interface TimelineDisplayItem {
@@ -44,13 +48,14 @@ sealed interface TimelineDisplayItem {
         val receiptUri: String get() = entries.firstOrNull { it.receiptUri.isNotBlank() }?.receiptUri.orEmpty()
         val hasReceipt: Boolean get() = entries.any { it.hasReceipt }
         val odometerKm: Int get() = entries.firstOrNull { it.odometerKm > 0 }?.odometerKm ?: 0
+        val needsReview: Boolean get() = entries.any { it.needsReview }
     }
 }
 
 object TimelineLogic {
 
     /**
-     * Merges fuel, costs, service records and trips into one list, newest first.
+     * Merges fuel, costs, service records, document expiry markers, and trips into one list, newest first.
      * A service record that has its own cost shows once, as a service row carrying that cost
      * (its linked expense is left out), so the same money is never listed twice.
      */
@@ -59,7 +64,9 @@ object TimelineLogic {
         expenses: List<ExpenseLog>,
         records: List<MaintenanceRecord>,
         categoryNames: Map<Long, String>,
-        trips: List<Trip>
+        trips: List<Trip>,
+        documents: List<VehicleDocument> = emptyList(),
+        today: LocalDate = LocalDate.now()
     ): List<TimelineEntry> {
         val expenseById = expenses.associateBy { it.id }
         val linkedExpenseIds = records.map { it.expenseId }.filter { it > 0L && it in expenseById }.toSet()
@@ -67,38 +74,85 @@ object TimelineLogic {
         val rows = mutableListOf<TimelineEntry>()
         fuel.forEach { f ->
             rows += TimelineEntry(
-                kind = TimelineKind.FUEL, id = f.id, date = f.date, title = "Fuel",
-                detail = f.station.trim(), amount = f.totalCost, odometerKm = f.odometerKm,
-                liters = f.liters, hasReceipt = f.receiptUri.isNotBlank(),
+                kind = TimelineKind.FUEL,
+                id = f.id,
+                date = f.date,
+                title = "Fuel",
+                detail = f.station.trim(),
+                amount = f.totalCost,
+                odometerKm = f.odometerKm,
+                liters = f.liters,
+                hasReceipt = f.receiptUri.isNotBlank(),
                 receiptUri = f.receiptUri
             )
         }
         expenses.filter { it.id !in linkedExpenseIds }.forEach { e ->
             rows += TimelineEntry(
-                kind = TimelineKind.COST, id = e.id, date = e.date,
+                kind = TimelineKind.COST,
+                id = e.id,
+                date = e.date,
                 title = e.title.ifBlank { e.category.label },
                 detail = listOf(e.catalogueMainCategory.ifBlank { e.category.label }, e.vendor.trim())
                     .filter { it.isNotBlank() }.joinToString(" \u2022 "),
-                amount = e.cost, odometerKm = e.odometerKm, hasReceipt = e.receiptUri.isNotBlank(),
+                amount = e.cost,
+                odometerKm = e.odometerKm,
+                hasReceipt = e.receiptUri.isNotBlank(),
                 expenseCategory = e.category,
                 receiptUri = e.receiptUri,
-                billId = e.billId
+                billId = e.billId,
+                needsReview = expenseGroupLabel(e) == ExpenseMigration.UNMAPPED_LABEL
             )
         }
         records.forEach { r ->
             val linked = expenseById[r.expenseId]
             rows += TimelineEntry(
-                kind = TimelineKind.SERVICE, id = r.id, date = r.date,
+                kind = TimelineKind.SERVICE,
+                id = r.id,
+                date = r.date,
                 title = categoryNames[r.categoryId]?.ifBlank { null } ?: "Service",
-                detail = r.notes.trim(), amount = linked?.cost, odometerKm = r.odometerKm,
+                detail = r.notes.trim(),
+                amount = linked?.cost,
+                odometerKm = r.odometerKm,
                 hasReceipt = linked?.receiptUri?.isNotBlank() == true,
                 receiptUri = linked?.receiptUri.orEmpty()
             )
         }
+        documents.filter { it.expiryDate.isNotBlank() }.forEach { d ->
+            val st = documentStatus(d, today)
+            val days = st.daysLeft
+            val statusText = when (st.status) {
+                DocStatus.EXPIRED -> if (days != null) "Expired ${-days}d ago" else "Expired"
+                DocStatus.EXPIRING_SOON -> when (days) {
+                    null -> "Expiring soon"
+                    0L -> "Expires today"
+                    1L -> "Expires tomorrow"
+                    else -> "Expires in ${days}d"
+                }
+                DocStatus.VALID -> if (days != null) "Valid (${days}d left)" else "Valid"
+                DocStatus.NO_EXPIRY -> ""
+            }
+            rows += TimelineEntry(
+                kind = TimelineKind.DOCUMENT,
+                id = d.id,
+                date = d.expiryDate,
+                title = d.title.ifBlank { d.type.label },
+                detail = listOf(d.type.label, statusText).filter { it.isNotBlank() }.joinToString(" \u2022 "),
+                amount = null,
+                hasReceipt = d.hasFile,
+                receiptUri = d.filePath,
+                docStatus = st.status,
+                daysRemaining = days
+            )
+        }
         trips.forEach { t ->
             rows += TimelineEntry(
-                kind = TimelineKind.TRIP, id = t.id, date = t.startDate, title = t.name,
-                detail = t.routeLabel, amount = null, odometerKm = t.startOdometerKm
+                kind = TimelineKind.TRIP,
+                id = t.id,
+                date = t.startDate,
+                title = t.name,
+                detail = t.routeLabel,
+                amount = null,
+                odometerKm = t.startOdometerKm
             )
         }
         return rows.sortedWith(
@@ -108,15 +162,19 @@ object TimelineLogic {
         )
     }
 
-    /** Keeps rows of the chosen kinds (empty set = all), inside the date range, that match the search text. */
+    /** Keeps rows of the chosen kinds (empty set = all), inside the date range, matching text and toggles. */
     fun filter(
         entries: List<TimelineEntry>,
         kinds: Set<TimelineKind>,
         query: String,
         range: DateRange,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        onlyWithReceipt: Boolean = false,
+        onlyNeedsReview: Boolean = false
     ): List<TimelineEntry> = entries.filter { e ->
         (kinds.isEmpty() || e.kind in kinds) &&
+            (!onlyWithReceipt || e.hasReceipt) &&
+            (!onlyNeedsReview || e.needsReview) &&
             inDateRange(e.date, range, today) &&
             matchesQuery(query, e.title, e.detail, e.date, e.kind.label)
     }
