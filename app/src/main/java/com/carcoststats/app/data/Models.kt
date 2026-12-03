@@ -231,7 +231,9 @@ data class ExpenseLog(
     val catalogueMainCategory: String = "",
     val catalogueSubcategory: String = "",
     val accountingClass: String = "",
-    val transactionPurpose: String = ""
+    val transactionPurpose: String = "",
+    /** Shared identifier linking multiple ExpenseLog items entered on the same bill. */
+    val billId: String = ""
 ) {
     /** The full bill: what the owner paid plus what the insurer paid. */
     val billAmount: Double get() = cost + insuranceClaim

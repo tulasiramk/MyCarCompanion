@@ -613,7 +613,7 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                         vendor = e.vendor, notes = e.notes, receiptUri = e.receiptUri, insuranceClaim = e.insuranceClaim,
                         catalogueItemId = e.catalogueItemId, catalogueMainCategory = e.catalogueMainCategory,
                         catalogueSubcategory = e.catalogueSubcategory, accountingClass = e.accountingClass,
-                        transactionPurpose = e.transactionPurpose
+                        transactionPurpose = e.transactionPurpose, billId = e.billId
                     ),
                     resolveTripId(e.tripId),
                     insuranceEndDate = e.insuranceEndDate
@@ -631,6 +631,69 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         catalogueSubcategory = e.catalogueSubcategory, accountingClass = e.accountingClass,
         transactionPurpose = e.transactionPurpose, insuranceEndDate = e.insuranceEndDate, tripId = e.tripId
     )
+
+    /** Updates an existing multi-item bill in place: updates matched IDs, inserts new lines, and deletes removed lines. */
+    fun saveBillChanges(existingIds: List<Long>, updated: List<NewExpense>) {
+        viewModelScope.launch {
+            val existingById = uiState.value.expenseLogs.associateBy { it.id }
+            val vehicleId = uiState.value.activeVehicleId
+            updated.forEachIndexed { idx, e ->
+                val targetId = existingIds.getOrNull(idx)
+                val prev = targetId?.let { existingById[it] }
+                if (prev != null) {
+                    repository.updateExpenseLog(
+                        prev.copy(
+                            date = e.date,
+                            odometerKm = e.odometerKm,
+                            category = e.category,
+                            title = e.title,
+                            cost = e.cost,
+                            vendor = e.vendor,
+                            notes = e.notes,
+                            receiptUri = e.receiptUri,
+                            insuranceClaim = e.insuranceClaim,
+                            catalogueItemId = e.catalogueItemId,
+                            catalogueMainCategory = e.catalogueMainCategory,
+                            catalogueSubcategory = e.catalogueSubcategory,
+                            accountingClass = e.accountingClass,
+                            transactionPurpose = e.transactionPurpose,
+                            billId = e.billId
+                        ),
+                        insuranceEndDate = e.insuranceEndDate
+                    )
+                } else {
+                    repository.addExpenseLog(
+                        ExpenseLog(
+                            vehicleId = vehicleId,
+                            date = e.date,
+                            odometerKm = e.odometerKm,
+                            category = e.category,
+                            title = e.title,
+                            cost = e.cost,
+                            vendor = e.vendor,
+                            notes = e.notes,
+                            receiptUri = e.receiptUri,
+                            insuranceClaim = e.insuranceClaim,
+                            catalogueItemId = e.catalogueItemId,
+                            catalogueMainCategory = e.catalogueMainCategory,
+                            catalogueSubcategory = e.catalogueSubcategory,
+                            accountingClass = e.accountingClass,
+                            transactionPurpose = e.transactionPurpose,
+                            billId = e.billId
+                        ),
+                        resolveTripId(e.tripId),
+                        insuranceEndDate = e.insuranceEndDate
+                    )
+                }
+            }
+            if (existingIds.size > updated.size) {
+                existingIds.drop(updated.size).forEach { removeId ->
+                    repository.deleteExpenseLog(removeId)
+                }
+            }
+            afterChange()
+        }
+    }
 
     fun updateExpenseLog(log: ExpenseLog, insuranceEndDate: String = "") {
         viewModelScope.launch {

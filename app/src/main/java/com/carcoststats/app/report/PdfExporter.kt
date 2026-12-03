@@ -18,6 +18,8 @@ import com.carcoststats.app.data.DocStatus
 import com.carcoststats.app.data.documentStatus
 import com.carcoststats.app.data.DateRange
 import com.carcoststats.app.data.ExpenseCategory
+import com.carcoststats.app.data.TimelineDisplayItem
+import com.carcoststats.app.data.TimelineLogic
 import com.carcoststats.app.data.inDateRange
 import com.carcoststats.app.data.summarizeAllTrips
 import com.carcoststats.app.data.VehicleCostCalculator
@@ -194,6 +196,53 @@ object PdfExporter {
                     listOf(e.date, e.odometerKm.toString(), e.category.label, e.title, e.vendor, formatCurrency(e.cost, cur)),
                     xs, b.text
                 )
+            }
+            b.gap(8f)
+        }
+
+        val timelineAll = TimelineLogic.build(rawFuel, state.expenseLogs, state.maintenanceRecords, categoryNames, state.trips)
+        val timelineFiltered = TimelineLogic.filter(timelineAll, emptySet(), "", range)
+        val timelineItems = TimelineLogic.groupBills(timelineFiltered)
+        if (timelineItems.isNotEmpty()) {
+            b.line("Timeline (${timelineItems.size})", b.heading, 18f)
+            val xs = listOf(36f, 100f, 155f, 340f, 430f)
+            b.row(listOf("Date", "Kind", "Title / Details", "Odometer", "Amount"), xs, b.bold)
+            timelineItems.forEach { item ->
+                when (item) {
+                    is TimelineDisplayItem.Single -> {
+                        val e = item.entry
+                        val titleText = listOf(e.title, e.detail).filter { it.isNotBlank() }.joinToString(" - ")
+                        b.row(
+                            listOf(
+                                e.date,
+                                e.kind.label,
+                                titleText,
+                                if (e.odometerKm > 0) formatKm(e.odometerKm) else "-",
+                                e.amount?.let { formatCurrency(it, cur) } ?: "-"
+                            ),
+                            xs, b.text
+                        )
+                    }
+                    is TimelineDisplayItem.BillGroup -> {
+                        val first = item.entries.first()
+                        b.row(
+                            listOf(
+                                first.date,
+                                "Bill (${item.entries.size})",
+                                first.detail.ifBlank { "Multi-item bill" },
+                                if (item.odometerKm > 0) formatKm(item.odometerKm) else "-",
+                                formatCurrency(item.totalAmount, cur)
+                            ),
+                            xs, b.bold
+                        )
+                        item.entries.forEach { sub ->
+                            b.row(
+                                listOf("", "", "  • ${sub.title}", "", sub.amount?.let { formatCurrency(it, cur) } ?: "-"),
+                                xs, b.small
+                            )
+                        }
+                    }
+                }
             }
         }
 

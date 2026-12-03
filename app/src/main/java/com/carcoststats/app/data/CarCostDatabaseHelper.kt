@@ -76,7 +76,8 @@ class CarCostDatabaseHelper(context: Context) :
                 catalogue_main_category TEXT NOT NULL DEFAULT '',
                 catalogue_subcategory TEXT NOT NULL DEFAULT '',
                 accounting_class TEXT NOT NULL DEFAULT '',
-                transaction_purpose TEXT NOT NULL DEFAULT ''
+                transaction_purpose TEXT NOT NULL DEFAULT '',
+                bill_id TEXT NOT NULL DEFAULT ''
             )
             """.trimIndent()
         )
@@ -168,6 +169,7 @@ class CarCostDatabaseHelper(context: Context) :
         addColumnIfMissing(db, TABLE_EXPENSE, "catalogue_subcategory", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, TABLE_EXPENSE, "accounting_class", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, TABLE_EXPENSE, "transaction_purpose", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, TABLE_EXPENSE, "bill_id", "TEXT NOT NULL DEFAULT ''")
 
         addColumnIfMissing(db, TABLE_FUEL, "vehicle_id", "INTEGER NOT NULL DEFAULT 1")
         addColumnIfMissing(db, TABLE_FUEL, "receipt_uri", "TEXT NOT NULL DEFAULT ''")
@@ -456,7 +458,8 @@ class CarCostDatabaseHelper(context: Context) :
                         catalogueMainCategory = c.str("catalogue_main_category"),
                         catalogueSubcategory = c.str("catalogue_subcategory"),
                         accountingClass = c.str("accounting_class"),
-                        transactionPurpose = c.str("transaction_purpose")
+                        transactionPurpose = c.str("transaction_purpose"),
+                        billId = c.str("bill_id")
                     )
                 )
             }
@@ -481,6 +484,7 @@ class CarCostDatabaseHelper(context: Context) :
             put("catalogue_subcategory", log.catalogueSubcategory)
             put("accounting_class", log.accountingClass)
             put("transaction_purpose", log.transactionPurpose)
+            put("bill_id", log.billId)
         }
         return writableDatabase.insert(TABLE_EXPENSE, null, cv)
     }
@@ -501,6 +505,7 @@ class CarCostDatabaseHelper(context: Context) :
             put("catalogue_subcategory", log.catalogueSubcategory)
             put("accounting_class", log.accountingClass)
             put("transaction_purpose", log.transactionPurpose)
+            put("bill_id", log.billId)
         }
         writableDatabase.update(TABLE_EXPENSE, cv, "id = ?", arrayOf(log.id.toString()))
     }
@@ -736,7 +741,8 @@ class CarCostDatabaseHelper(context: Context) :
                 catalogueMainCategory = c.str("catalogue_main_category"),
                 catalogueSubcategory = c.str("catalogue_subcategory"),
                 accountingClass = c.str("accounting_class"),
-                transactionPurpose = c.str("transaction_purpose")
+                transactionPurpose = c.str("transaction_purpose"),
+                billId = c.str("bill_id")
             )
         }
     }

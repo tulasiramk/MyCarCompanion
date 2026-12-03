@@ -11,20 +11,19 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,8 +44,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.data.AccountingClassification
-import com.carcoststats.app.data.BillLine
 import com.carcoststats.app.data.BackupManager
+import com.carcoststats.app.data.BillLine
 import com.carcoststats.app.data.CarCostDataState
 import com.carcoststats.app.data.CataloguePrefs
 import com.carcoststats.app.data.CostCatalogue
@@ -55,10 +54,10 @@ import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.EntryChoice
 import com.carcoststats.app.data.EntrySuggest
 import com.carcoststats.app.data.ExpenseCategory
+import com.carcoststats.app.data.ExpenseLog
 import com.carcoststats.app.data.NewExpense
 import com.carcoststats.app.data.QUICK_ENTRY_CHIPS
 import com.carcoststats.app.data.TransactionPurpose
-import com.carcoststats.app.data.isValidIsoDate
 import java.time.LocalDate
 
 /** Everything typed so far in the quick sheet; kept by the host so it survives opening the catalogue browser. */
@@ -71,18 +70,37 @@ internal data class SmartDraft(
     val receiptUri: String = "",
     /** The insurance due date once the person picked one; blank = one year from the date. */
     val insuranceEnd: String = "",
+    val notes: String = "",
+    val insuranceClaim: String = "",
     val tripId: Long = 0L
 )
 
-private enum class EntryStage { SMART, PICKER, FULL }
+private enum class EntryStage { SMART, PICKER }
+
+private fun formatMoneyInput(v: Double): String =
+    String.format(java.util.Locale.US, "%.2f", v).removeSuffix(".00")
+
+private fun choiceFromExisting(log: ExpenseLog): EntryChoice {
+    val item = log.catalogueItemId.takeIf { it.isNotBlank() }?.let { CostCatalogue.byId(it) }
+    val purpose = runCatching { TransactionPurpose.valueOf(log.transactionPurpose) }
+        .getOrDefault(TransactionPurpose.DEFAULT)
+    return if (item != null) {
+        EntrySuggest.choiceFromItem(item, purpose)
+    } else {
+        EntryChoice(
+            title = log.title.ifBlank { log.category.label },
+            category = log.category,
+            accountingClass = log.accountingClass
+        )
+    }
+}
 
 /**
- * The one way to add a cost: a short sheet (what for, amount, odometer, date, photo, trip) that saves in a few taps.
- * Several items can share one bill. "More details" opens the full form with everything carried over;
- * "Browse all categories" opens the catalogue.
+ * The unified cost entry sheet: 75% "What for" + 25% "Amount" side-by-side, odometer below,
+ * multi-item bills with a shared billId, date, receipt scan, vendor, trip, and optional notes/claim.
  *
  * [lockedTripId] > 0 pre-selects that trip (used from a trip's own screen); otherwise [defaultTripId] is used.
- * [onAdd] receives one cost per bill line.
+ * [existingBill] non-empty opens the sheet in edit mode for a multi-item bill.
  */
 @Composable
 fun ExpenseEntryHost(
@@ -90,6 +108,7 @@ fun ExpenseEntryHost(
     dateFormat: DateFormatOption,
     defaultTripId: Long,
     lockedTripId: Long = 0L,
+    existingBill: List<ExpenseLog> = emptyList(),
     onAdd: (List<NewExpense>) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -98,17 +117,34 @@ fun ExpenseEntryHost(
     val startTrip = if (lockedTripId > 0L) lockedTripId else defaultTripId
     val odometer = state.odometerKm
     var stage by remember { mutableStateOf(EntryStage.SMART) }
-    var returnTo by remember { mutableStateOf(EntryStage.SMART) }
     var pickerLine by remember { mutableStateOf(0) }
-    var draft by remember {
-        mutableStateOf(SmartDraft(odometer = if (odometer > 0) odometer.toString() else "", tripId = startTrip))
+    var draft by remember(existingBill) {
+        mutableStateOf(
+            if (existingBill.isNotEmpty()) {
+                val first = existingBill.first()
+                val totalClaim = existingBill.sumOf { it.insuranceClaim }
+                SmartDraft(
+                    lines = existingBill.map { e ->
+                        BillLine(
+                            text = e.title,
+                            amount = formatMoneyInput(e.billAmount),
+                            choice = choiceFromExisting(e)
+                        )
+                    },
+                    odometer = if (first.odometerKm > 0) first.odometerKm.toString() else "",
+                    date = first.date,
+                    vendor = first.vendor,
+                    receiptUri = existingBill.firstOrNull { it.receiptUri.isNotBlank() }?.receiptUri.orEmpty(),
+                    notes = existingBill.firstOrNull { it.notes.isNotBlank() }?.notes.orEmpty(),
+                    insuranceClaim = if (totalClaim > 0.0) formatMoneyInput(totalClaim) else "",
+                    tripId = startTrip
+                )
+            } else {
+                SmartDraft(odometer = if (odometer > 0) odometer.toString() else "", tripId = startTrip)
+            }
+        )
     }
     val customItems = remember(prefs) { CataloguePrefs.getCustomItems(prefs).map { it.toCatalogueItem() } }
-    // Things entered before, offered as one-tap suggestions in the full form
-    val recentTitles = remember(state.expenseLogs) {
-        state.expenseLogs.groupBy { it.category }
-            .mapValues { (_, logs) -> logs.map { it.title }.filter { it.isNotBlank() }.distinct().take(5) }
-    }
     val recentVendors = remember(state.expenseLogs) {
         state.expenseLogs.map { it.vendor.trim() }.filter { it.isNotBlank() }.groupingBy { it }.eachCount()
             .entries.sortedByDescending { it.value }.map { it.key }.take(6)
@@ -122,6 +158,8 @@ fun ExpenseEntryHost(
     when (stage) {
         EntryStage.SMART -> SmartExpenseSheet(
             draft = draft,
+            isEditingBill = existingBill.isNotEmpty(),
+            existingBillId = existingBill.firstOrNull()?.billId.orEmpty(),
             onDraft = { draft = it },
             customItems = customItems,
             prefs = prefs,
@@ -130,12 +168,7 @@ fun ExpenseEntryHost(
             trips = state.trips,
             fallbackOdometer = odometer,
             recentVendors = recentVendors,
-            onBrowse = { line -> pickerLine = line; returnTo = EntryStage.SMART; stage = EntryStage.PICKER },
-            onMoreDetails = { resolved ->
-                val first = draft.lines.first()
-                draft = draft.copy(lines = listOf(first.copy(choice = resolved ?: first.choice)) + draft.lines.drop(1))
-                stage = EntryStage.FULL
-            },
+            onBrowse = { line -> pickerLine = line; stage = EntryStage.PICKER },
             onSave = { finish(it) },
             onDismiss = onDismiss
         )
@@ -144,62 +177,33 @@ fun ExpenseEntryHost(
                 val c = EntrySuggest.choiceFromSelection(resolved)
                 val i = pickerLine.coerceIn(0, draft.lines.lastIndex)
                 draft = draft.copy(lines = draft.lines.mapIndexed { idx, l -> if (idx == i) l.copy(text = c.title, choice = c) else l })
-                stage = returnTo
+                stage = EntryStage.SMART
             },
-            onDismiss = { stage = returnTo }
+            onDismiss = { stage = EntryStage.SMART }
         )
-        EntryStage.FULL -> {
-            val first = draft.lines.first()
-            AddEditExpenseDialog(
-                existing = null,
-                catalogueSelection = first.choice?.selection,
-                currencySymbol = state.carProfile.currencySymbol,
-                dateFormat = dateFormat,
-                lastOdometer = state.stats.currentOdometerKm,
-                initialCategory = first.choice?.category ?: ExpenseCategory.SERVICE,
-                recentTitles = recentTitles,
-                recentVendors = recentVendors,
-                defaultInsuranceEndDate = state.carProfile.insuranceNextDueDate,
-                onPickFromCatalogue = { pickerLine = 0; returnTo = EntryStage.FULL; stage = EntryStage.PICKER },
-                onDismiss = onDismiss,
-                onSave = { date, odo, category, title, cost, vendor, notes, receipt, claim, itemId, main, sub, acc, purpose, insEnd ->
-                    finish(
-                        listOf(
-                            NewExpense(
-                                date = date, odometerKm = odo, category = category, title = title, cost = cost,
-                                vendor = vendor, notes = notes, receiptUri = receipt, insuranceClaim = claim,
-                                catalogueItemId = itemId, catalogueMainCategory = main, catalogueSubcategory = sub,
-                                accountingClass = acc, transactionPurpose = purpose, insuranceEndDate = insEnd,
-                                tripId = draft.tripId
-                            )
-                        )
-                    )
-                },
-                initialTitle = first.choice?.title ?: first.text.trim(),
-                initialBill = first.amount,
-                initialDate = draft.date,
-                initialVendor = draft.vendor,
-                initialOdometer = draft.odometer,
-                initialReceipt = draft.receiptUri,
-                initialInsuranceEnd = draft.insuranceEnd,
-                trips = state.trips,
-                tripId = draft.tripId,
-                onTripChange = { draft = draft.copy(tripId = it) }
-            )
-        }
     }
 }
 
-/** The item field for one bill line: search-as-you-type, one-tap chips while empty, and what the pick means. */
+private fun amountFilter(old: String, v: String): String {
+    val f = v.filter { it.isDigit() || it == '.' }
+    return if (f.count { it == '.' } > 1) old else f
+}
+
+/**
+ * Renders one bill item row: 75% "What for" and 25% "Amount" (plus optional remove button for extra lines),
+ * followed by full-width suggestions, quick chips, and category classification hints below.
+ */
 @Composable
-private fun ItemField(
+private fun BillLineRowWithHints(
     line: BillLine,
-    label: String,
+    whatForLabel: String,
+    currencySymbol: String,
     customItems: List<CostCatalogueItem>,
     quickChoices: List<Pair<String, EntryChoice>>,
     focus: FocusRequester?,
     onLine: (BillLine) -> Unit,
-    onBrowse: () -> Unit
+    onBrowse: () -> Unit,
+    onRemove: (() -> Unit)? = null
 ) {
     val suggestions = remember(line.text, line.choice, customItems) {
         if (line.choice != null) emptyList() else EntrySuggest.suggest(line.text, customItems)
@@ -207,17 +211,36 @@ private fun ItemField(
     fun pick(c: EntryChoice) = onLine(line.copy(text = c.title, choice = c))
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = line.text,
-            onValueChange = { v ->
-                val keep = line.choice?.takeIf { it.title == v }
-                onLine(line.copy(text = v, choice = keep))
-            },
-            label = { Text(label) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            modifier = (if (focus != null) Modifier.focusRequester(focus) else Modifier).fillMaxWidth()
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = line.text,
+                onValueChange = { v ->
+                    val keep = line.choice?.takeIf { it.title == v }
+                    onLine(line.copy(text = v, choice = keep))
+                },
+                label = { Text(whatForLabel, maxLines = 1) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                modifier = (if (focus != null) Modifier.focusRequester(focus) else Modifier).weight(0.75f)
+            )
+            OutlinedTextField(
+                value = line.amount,
+                onValueChange = { v -> onLine(line.copy(amount = amountFilter(line.amount, v))) },
+                label = { Text(currencySymbol, maxLines = 1) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                modifier = Modifier.weight(0.25f)
+            )
+            if (onRemove != null) {
+                IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Remove item")
+                }
+            }
+        }
 
         if (line.choice == null && line.text.isNotBlank()) {
             Column {
@@ -289,15 +312,12 @@ private fun ItemField(
     }
 }
 
-private fun amountFilter(old: String, v: String): String {
-    val f = v.filter { it.isDigit() || it == '.' }
-    return if (f.count { it == '.' } > 1) old else f
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SmartExpenseSheet(
     draft: SmartDraft,
+    isEditingBill: Boolean,
+    existingBillId: String,
     onDraft: (SmartDraft) -> Unit,
     customItems: List<CostCatalogueItem>,
     prefs: android.content.SharedPreferences,
@@ -307,7 +327,6 @@ private fun SmartExpenseSheet(
     fallbackOdometer: Int,
     recentVendors: List<String>,
     onBrowse: (Int) -> Unit,
-    onMoreDetails: (EntryChoice?) -> Unit,
     onSave: (List<NewExpense>) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -315,10 +334,11 @@ private fun SmartExpenseSheet(
     val focus = remember { FocusRequester() }
     var error by remember { mutableStateOf<String?>(null) }
     var showDateField by remember { mutableStateOf(false) }
+    var showExtras by remember { mutableStateOf(draft.notes.isNotBlank() || draft.insuranceClaim.isNotBlank()) }
     val today = remember { LocalDate.now().toString() }
     val yesterday = remember { LocalDate.now().minusDays(1).toString() }
 
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (!isEditingBill) runCatching { focus.requestFocus() } }
 
     val favourites = remember(prefs) { CataloguePrefs.getFavourites(prefs).toList() }
     val recents = remember(prefs) { CataloguePrefs.getRecentIds(prefs) }
@@ -343,17 +363,26 @@ private fun SmartExpenseSheet(
         error = null
     }
 
-    val hasInsurance = draft.lines.any {
-        (it.choice ?: EntrySuggest.choiceForTyped(it.text, customItems))?.category == ExpenseCategory.INSURANCE
-    }
+    val resolvedChoices = draft.lines.map { it.choice ?: EntrySuggest.choiceForTyped(it.text, customItems) }
+    val hasInsurance = resolvedChoices.any { it?.category == ExpenseCategory.INSURANCE }
+    val hasClaimable = resolvedChoices.any { it?.category?.claimable == true }
     val insuranceEnd = draft.insuranceEnd.ifBlank { EntrySuggest.defaultInsuranceEnd(draft.date) }
     val billTotal = draft.lines.sumOf { it.amount.trim().toDoubleOrNull() ?: 0.0 }
 
     fun save() {
         val r = EntrySuggest.buildBill(
-            lines = draft.lines, date = draft.date, odometerText = draft.odometer, fallbackOdometer = fallbackOdometer,
-            vendor = draft.vendor, receiptUri = draft.receiptUri, insuranceEndDate = insuranceEnd,
-            tripId = draft.tripId, custom = customItems
+            lines = draft.lines,
+            date = draft.date,
+            odometerText = draft.odometer,
+            fallbackOdometer = fallbackOdometer,
+            vendor = draft.vendor,
+            receiptUri = draft.receiptUri,
+            insuranceEndDate = insuranceEnd,
+            tripId = draft.tripId,
+            custom = customItems,
+            notes = draft.notes,
+            insuranceClaimText = if (hasClaimable) draft.insuranceClaim else "",
+            existingBillId = existingBillId
         )
         if (r.error != null) error = r.error else onSave(r.expenses)
     }
@@ -368,27 +397,25 @@ private fun SmartExpenseSheet(
                 .padding(horizontal = 20.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Add cost", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (isEditingBill) "Edit bill" else "Add cost",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
 
-            // 1. What for  2. Amount  3. Odometer
-            ItemField(
+            // 1. Item 1: 75% What for + 25% Amount
+            BillLineRowWithHints(
                 line = draft.lines[0],
-                label = "What for? (toll, service, parking...)",
+                whatForLabel = "What for? (toll, service, parking...)",
+                currencySymbol = currencySymbol,
                 customItems = customItems,
                 quickChoices = quickChoices,
-                focus = focus,
+                focus = if (isEditingBill) null else focus,
                 onLine = { setLine(0, it) },
                 onBrowse = { onBrowse(0) }
             )
-            OutlinedTextField(
-                value = draft.lines[0].amount,
-                onValueChange = { v -> setLine(0, draft.lines[0].copy(amount = amountFilter(draft.lines[0].amount, v))) },
-                label = { Text("Amount ($currencySymbol)") },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.titleLarge,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth()
-            )
+
+            // 2. Odometer directly below first item
             OutlinedTextField(
                 value = draft.odometer,
                 onValueChange = { v -> onDraft(draft.copy(odometer = v.filter(Char::isDigit))); error = null },
@@ -398,32 +425,24 @@ private fun SmartExpenseSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // More items on the same bill
+            // 3. Additional items on the same bill (each 75% What for + 25% Amount)
             draft.lines.drop(1).forEachIndexed { k, line ->
                 val i = k + 1
                 HorizontalDivider()
-                ItemField(
+                BillLineRowWithHints(
                     line = line,
-                    label = "Item ${i + 1}",
+                    whatForLabel = "Item ${i + 1}",
+                    currencySymbol = currencySymbol,
                     customItems = customItems,
                     quickChoices = quickChoices,
                     focus = null,
                     onLine = { setLine(i, it) },
-                    onBrowse = { onBrowse(i) }
-                )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = line.amount,
-                        onValueChange = { v -> setLine(i, line.copy(amount = amountFilter(line.amount, v))) },
-                        label = { Text("Amount ($currencySymbol)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = { onDraft(draft.copy(lines = draft.lines.filterIndexed { idx, _ -> idx != i })); error = null }) {
-                        Icon(Icons.Default.Close, contentDescription = "Remove item ${i + 1}")
+                    onBrowse = { onBrowse(i) },
+                    onRemove = {
+                        onDraft(draft.copy(lines = draft.lines.filterIndexed { idx, _ -> idx != i }))
+                        error = null
                     }
-                }
+                )
             }
             TextButton(onClick = { onDraft(draft.copy(lines = draft.lines + BillLine())); error = null }) {
                 Text("+ Add another item to this bill")
@@ -471,7 +490,7 @@ private fun SmartExpenseSheet(
                 receiptPath = draft.receiptUri, dateFormat = dateFormat, currencySymbol = currencySymbol,
                 onUseMerchant = { onDraft(draft.copy(vendor = it)) },
                 onUseDate = { onDraft(draft.copy(date = it)) },
-                onUseAmount = { amt -> setLine(0, draft.lines[0].copy(amount = String.format(java.util.Locale.US, "%.2f", amt).removeSuffix(".00"))) }
+                onUseAmount = { amt -> setLine(0, draft.lines[0].copy(amount = formatMoneyInput(amt))) }
             )
 
             OutlinedTextField(
@@ -492,20 +511,49 @@ private fun SmartExpenseSheet(
                 }
             }
 
-            TripChipRow(trips = trips, selectedTripId = draft.tripId, onSelect = { onDraft(draft.copy(tripId = it)) })
+            if (!isEditingBill) {
+                TripChipRow(trips = trips, selectedTripId = draft.tripId, onSelect = { onDraft(draft.copy(tripId = it)) })
+            }
+
+            TextButton(onClick = { showExtras = !showExtras }) {
+                Text(
+                    if (showExtras) "Hide notes${if (hasClaimable) " & claim" else ""}"
+                    else "Add notes${if (hasClaimable) " or insurance claim" else ""} (optional)"
+                )
+            }
+            if (showExtras) {
+                OutlinedTextField(
+                    value = draft.notes,
+                    onValueChange = { onDraft(draft.copy(notes = it)) },
+                    label = { Text("Notes (optional)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (hasClaimable) {
+                    OutlinedTextField(
+                        value = draft.insuranceClaim,
+                        onValueChange = { v -> onDraft(draft.copy(insuranceClaim = amountFilter(draft.insuranceClaim, v))); error = null },
+                        label = { Text("Insurance claim paid by insurer ($currencySymbol)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
 
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                if (draft.lines.size == 1) {
-                    OutlinedButton(
-                        onClick = { onMoreDetails(draft.lines[0].choice ?: EntrySuggest.choiceForTyped(draft.lines[0].text, customItems)) },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("More details") }
-                }
-                Button(onClick = { save() }, modifier = Modifier.weight(1f)) {
-                    Text(if (draft.lines.size > 1) "Save ${draft.lines.size} items" else "Save")
-                }
+            Button(
+                onClick = { save() },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+            ) {
+                Text(
+                    when {
+                        isEditingBill && draft.lines.size > 1 -> "Save bill (${draft.lines.size} items)"
+                        isEditingBill -> "Save changes"
+                        draft.lines.size > 1 -> "Save ${draft.lines.size} items"
+                        else -> "Save"
+                    }
+                )
             }
         }
     }

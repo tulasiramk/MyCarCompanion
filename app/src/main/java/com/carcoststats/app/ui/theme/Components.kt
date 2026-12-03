@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -139,20 +140,67 @@ fun VehicleSwitcher(
     activeVehicleId: Long,
     onSwitch: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    onManage: (() -> Unit)? = null
+    onManage: (() -> Unit)? = null,
+    capsuleMode: Boolean = false
 ) {
     var open by remember { mutableStateOf(false) }
     val active = vehicles.firstOrNull { it.id == activeVehicleId } ?: vehicles.firstOrNull()
     Box(modifier = modifier) {
-        TextButton(onClick = { open = true }) {
-            Text(
-                active?.name?.ifBlank { "My Car" } ?: "Vehicle",
-                modifier = Modifier.widthIn(max = 104.dp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelLarge
-            )
-            Icon(Icons.Default.ArrowDropDown, contentDescription = "Switch vehicle")
+        if (capsuleMode) {
+            Surface(
+                onClick = { open = true },
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        Icons.Default.DirectionsCar,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Column(modifier = Modifier.widthIn(max = 160.dp)) {
+                        Text(
+                            active?.name?.ifBlank { "My Car" } ?: "Vehicle",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        val reg = active?.registrationNumber?.trim().orEmpty()
+                        if (reg.isNotBlank()) {
+                            Text(
+                                reg,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Icon(
+                        Icons.Default.ArrowDropDown,
+                        contentDescription = "Switch vehicle",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        } else {
+            TextButton(onClick = { open = true }) {
+                Text(
+                    active?.name?.ifBlank { "My Car" } ?: "Vehicle",
+                    modifier = Modifier.widthIn(max = 104.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Icon(Icons.Default.ArrowDropDown, contentDescription = "Switch vehicle")
+            }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             vehicles.forEach { v ->

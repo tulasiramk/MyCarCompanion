@@ -244,6 +244,7 @@ object BackupJsonHelper {
                 if (e.catalogueSubcategory.isNotBlank()) put("catalogueSubcategory", e.catalogueSubcategory)
                 if (e.accountingClass.isNotBlank()) put("accountingClass", e.accountingClass)
                 if (e.transactionPurpose.isNotBlank()) put("transactionPurpose", e.transactionPurpose)
+                if (e.billId.isNotBlank()) put("billId", e.billId)
             })
         }
 
@@ -466,7 +467,8 @@ object BackupJsonHelper {
                     catalogueMainCategory = e.optString("catalogueMainCategory", ""),
                     catalogueSubcategory = e.optString("catalogueSubcategory", ""),
                     accountingClass = e.optString("accountingClass", ""),
-                    transactionPurpose = e.optString("transactionPurpose", "")
+                    transactionPurpose = e.optString("transactionPurpose", ""),
+                    billId = e.optString("billId", "")
                 )
             )
         }

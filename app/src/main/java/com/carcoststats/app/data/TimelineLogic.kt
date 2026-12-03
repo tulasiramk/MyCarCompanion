@@ -25,8 +25,27 @@ data class TimelineEntry(
     val odometerKm: Int = 0,
     val liters: Double = 0.0,
     val hasReceipt: Boolean = false,
-    val expenseCategory: ExpenseCategory? = null
+    val expenseCategory: ExpenseCategory? = null,
+    val receiptUri: String = "",
+    val billId: String = ""
 )
+
+sealed interface TimelineDisplayItem {
+    val key: String
+    val date: String
+    data class Single(val entry: TimelineEntry) : TimelineDisplayItem {
+        override val key: String get() = "${entry.kind.name}-${entry.id}"
+        override val date: String get() = entry.date
+    }
+    data class BillGroup(val billId: String, val entries: List<TimelineEntry>) : TimelineDisplayItem {
+        override val key: String get() = "bill-$billId"
+        override val date: String get() = entries.first().date
+        val totalAmount: Double get() = entries.sumOf { it.amount ?: 0.0 }
+        val receiptUri: String get() = entries.firstOrNull { it.receiptUri.isNotBlank() }?.receiptUri.orEmpty()
+        val hasReceipt: Boolean get() = entries.any { it.hasReceipt }
+        val odometerKm: Int get() = entries.firstOrNull { it.odometerKm > 0 }?.odometerKm ?: 0
+    }
+}
 
 object TimelineLogic {
 
@@ -50,7 +69,8 @@ object TimelineLogic {
             rows += TimelineEntry(
                 kind = TimelineKind.FUEL, id = f.id, date = f.date, title = "Fuel",
                 detail = f.station.trim(), amount = f.totalCost, odometerKm = f.odometerKm,
-                liters = f.liters, hasReceipt = f.receiptUri.isNotBlank()
+                liters = f.liters, hasReceipt = f.receiptUri.isNotBlank(),
+                receiptUri = f.receiptUri
             )
         }
         expenses.filter { it.id !in linkedExpenseIds }.forEach { e ->
@@ -60,7 +80,9 @@ object TimelineLogic {
                 detail = listOf(e.catalogueMainCategory.ifBlank { e.category.label }, e.vendor.trim())
                     .filter { it.isNotBlank() }.joinToString(" \u2022 "),
                 amount = e.cost, odometerKm = e.odometerKm, hasReceipt = e.receiptUri.isNotBlank(),
-                expenseCategory = e.category
+                expenseCategory = e.category,
+                receiptUri = e.receiptUri,
+                billId = e.billId
             )
         }
         records.forEach { r ->
@@ -69,7 +91,8 @@ object TimelineLogic {
                 kind = TimelineKind.SERVICE, id = r.id, date = r.date,
                 title = categoryNames[r.categoryId]?.ifBlank { null } ?: "Service",
                 detail = r.notes.trim(), amount = linked?.cost, odometerKm = r.odometerKm,
-                hasReceipt = linked?.receiptUri?.isNotBlank() == true
+                hasReceipt = linked?.receiptUri?.isNotBlank() == true,
+                receiptUri = linked?.receiptUri.orEmpty()
             )
         }
         trips.forEach { t ->
@@ -101,6 +124,24 @@ object TimelineLogic {
     /** Groups by month (key "2026-10"), newest month first; rows keep their order. */
     fun groupByMonth(entries: List<TimelineEntry>): List<Pair<String, List<TimelineEntry>>> =
         entries.groupBy { it.date.take(7) }.toList()
+
+    /** Collapses entries sharing a non-blank [TimelineEntry.billId] (with 2+ lines) into [TimelineDisplayItem.BillGroup]. */
+    fun groupBills(entries: List<TimelineEntry>): List<TimelineDisplayItem> {
+        val counts = entries.mapNotNull { it.billId.takeIf { b -> b.isNotBlank() } }.groupingBy { it }.eachCount()
+        val emittedBills = mutableSetOf<String>()
+        val out = mutableListOf<TimelineDisplayItem>()
+        entries.forEach { e ->
+            val b = e.billId
+            if (b.isNotBlank() && (counts[b] ?: 0) > 1) {
+                if (emittedBills.add(b)) {
+                    out += TimelineDisplayItem.BillGroup(b, entries.filter { it.billId == b })
+                }
+            } else {
+                out += TimelineDisplayItem.Single(e)
+            }
+        }
+        return out
+    }
 
     /** Money in a group of rows; rows without an amount add nothing. */
     fun total(entries: List<TimelineEntry>): Double = entries.sumOf { it.amount ?: 0.0 }

@@ -214,6 +214,7 @@ class MainActivity : FragmentActivity() {
                 // Taps on timeline rows: open that entry where it can be edited
                 var fuelEditRequest by remember { mutableStateOf(0L) }
                 var expenseEditRequest by remember { mutableStateOf(0L) }
+                var billEditId by remember { mutableStateOf("") }
                 var tripOpenRequest by remember { mutableStateOf(0L) }
                 var autoOpenTrip by remember { mutableStateOf(false) }
                 var tripDetailOpen by remember { mutableStateOf(false) }
@@ -237,6 +238,24 @@ class MainActivity : FragmentActivity() {
                         onAdd = { vm.addExpenses(it); homeExpenseOpen = false },
                         onDismiss = { homeExpenseOpen = false }
                     )
+                }
+                if (billEditId.isNotBlank() && state.hasVehicles) {
+                    val billLogs = state.expenseLogs.filter { it.billId == billEditId }
+                    if (billLogs.isNotEmpty()) {
+                        ExpenseEntryHost(
+                            state = state,
+                            dateFormat = dateFormat,
+                            defaultTripId = activeTripId(state.trips, autoTripId),
+                            existingBill = billLogs,
+                            onAdd = { updated ->
+                                vm.saveBillChanges(billLogs.map { it.id }, updated)
+                                billEditId = ""
+                            },
+                            onDismiss = { billEditId = "" }
+                        )
+                    } else {
+                        billEditId = ""
+                    }
                 }
                 if (homeFuelOpen && state.hasVehicles) {
                     var fuelTripId by remember { mutableStateOf(activeTripId(state.trips, autoTripId)) }
@@ -392,17 +411,33 @@ class MainActivity : FragmentActivity() {
                 } else {
                     Scaffold(
                         topBar = {
+                            val switcherVehicles = state.vehicles.filter { !it.isArchived || it.id == state.activeVehicleId }
+                            val onManageVehicles: () -> Unit = {
+                                speedDialOpen = false
+                                currentTab = AppTab.VEHICLE
+                                garageSection = 0
+                            }
                             TopAppBar(
                                 title = {
-                                    Text(
-                                        when {
-                                            showSettings -> "Settings"
-                                            currentTab == AppTab.REMINDERS -> "Care"
-                                            else -> currentTab.label
-                                        },
-                                        style = MaterialTheme.typography.titleLarge,
-                                        maxLines = 1
-                                    )
+                                    if (!showSettings && currentTab == AppTab.DASHBOARD) {
+                                        VehicleSwitcher(
+                                            vehicles = switcherVehicles,
+                                            activeVehicleId = state.activeVehicleId,
+                                            onSwitch = vm::switchVehicle,
+                                            onManage = onManageVehicles,
+                                            capsuleMode = true
+                                        )
+                                    } else {
+                                        Text(
+                                            when {
+                                                showSettings -> "Settings"
+                                                currentTab == AppTab.REMINDERS -> "Care"
+                                                else -> currentTab.label
+                                            },
+                                            style = MaterialTheme.typography.titleLarge,
+                                            maxLines = 1
+                                        )
+                                    }
                                 },
                                 navigationIcon = {
                                     if (showSettings || currentTab == AppTab.REMINDERS) {
@@ -416,17 +451,14 @@ class MainActivity : FragmentActivity() {
                                 },
                                 actions = {
                                     if (!showSettings) {
-                                        val switcherVehicles = state.vehicles.filter { !it.isArchived || it.id == state.activeVehicleId }
-                                        VehicleSwitcher(
-                                            vehicles = switcherVehicles,
-                                            activeVehicleId = state.activeVehicleId,
-                                            onSwitch = vm::switchVehicle,
-                                            onManage = {
-                                                speedDialOpen = false
-                                                currentTab = AppTab.VEHICLE
-                                                garageSection = 0
-                                            }
-                                        )
+                                        if (currentTab != AppTab.DASHBOARD) {
+                                            VehicleSwitcher(
+                                                vehicles = switcherVehicles,
+                                                activeVehicleId = state.activeVehicleId,
+                                                onSwitch = vm::switchVehicle,
+                                                onManage = onManageVehicles
+                                            )
+                                        }
                                         val careCount = remember(state) { state.attentionItems().size }
                                         IconButton(onClick = {
                                             speedDialOpen = false
@@ -627,6 +659,7 @@ class MainActivity : FragmentActivity() {
                             AppTab.TIMELINE -> TimelineScreen(
                                 state = state,
                                 dateFormat = dateFormat,
+                                onOpenBill = { billId -> billEditId = billId },
                                 onOpen = { e ->
                                     when (e.kind) {
                                         TimelineKind.FUEL -> { fuelEditRequest = e.id; currentTab = AppTab.FUEL }

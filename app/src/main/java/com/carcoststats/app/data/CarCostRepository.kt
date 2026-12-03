@@ -896,13 +896,28 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
     fun buildCsvSummary(): String {
         val s = _state.value
         val sb = StringBuilder()
-        sb.appendLine("Type,Date,OdometerKm,CategoryOrStation,TitleOrNotes,Liters,Cost(${s.carProfile.currencySymbol})")
-        s.fuelLogs.forEach { item ->
-            val l = item.log
-            sb.appendLine("FUEL,${l.date},${l.odometerKm},\"${l.station}\",\"${l.notes}\",${l.liters},${l.totalCost}")
-        }
-        s.expenseLogs.forEach { e ->
-            sb.appendLine("${e.category.name},${e.date},${e.odometerKm},\"${e.vendor}\",\"${e.title}\",0,${e.cost}")
+        fun esc(v: String) = v.replace("\"", "\"\"")
+        sb.appendLine("Type,Date,OdometerKm,CategoryOrStation,TitleOrNotes,Liters,Cost(${s.carProfile.currencySymbol}),BillId")
+        val categoryNames = s.maintenanceCategories.associate { it.id to it.name }
+        val timeline = TimelineLogic.build(
+            fuel = s.fuelLogs.map { it.log },
+            expenses = s.expenseLogs,
+            records = s.maintenanceRecords,
+            categoryNames = categoryNames,
+            trips = s.trips
+        )
+        timeline.forEach { row ->
+            val typeCol = when (row.kind) {
+                TimelineKind.FUEL -> "FUEL"
+                TimelineKind.COST -> row.expenseCategory?.name ?: "COST"
+                TimelineKind.SERVICE -> "SERVICE"
+                TimelineKind.TRIP -> "TRIP"
+            }
+            val litersCol = if (row.kind == TimelineKind.FUEL) row.liters.toString() else "0"
+            val costCol = row.amount?.toString() ?: ""
+            sb.appendLine(
+                "$typeCol,${row.date},${row.odometerKm},\"${esc(row.detail)}\",\"${esc(row.title)}\",$litersCol,$costCol,\"${esc(row.billId)}\""
+            )
         }
         return sb.toString()
     }

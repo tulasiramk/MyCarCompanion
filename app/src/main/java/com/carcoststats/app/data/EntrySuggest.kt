@@ -61,7 +61,8 @@ data class NewExpense(
     val accountingClass: String = "",
     val transactionPurpose: String = "",
     val insuranceEndDate: String = "",
-    val tripId: Long = -1L
+    val tripId: Long = -1L,
+    val billId: String = ""
 )
 
 /** One line of a bill in the quick sheet: what it was for, its amount (as typed) and the catalogue choice if one was tapped. */
@@ -82,7 +83,10 @@ object EntrySuggest {
         tripId: Long = -1L,
         receiptUri: String = "",
         /** Null = assume one year of cover from [date]; otherwise the due date the person picked. */
-        insuranceEndDate: String? = null
+        insuranceEndDate: String? = null,
+        notes: String = "",
+        insuranceClaim: Double = 0.0,
+        billId: String = ""
     ): NewExpense = NewExpense(
         date = date,
         odometerKm = odometerKm,
@@ -90,7 +94,9 @@ object EntrySuggest {
         title = choice.title.trim().ifBlank { choice.category.label },
         cost = amount,
         vendor = vendor.trim(),
+        notes = notes.trim(),
         receiptUri = receiptUri.trim(),
+        insuranceClaim = insuranceClaim.coerceAtLeast(0.0),
         catalogueItemId = choice.catalogueItemId,
         catalogueMainCategory = choice.catalogueMainCategory,
         catalogueSubcategory = choice.catalogueSubcategory,
@@ -99,7 +105,8 @@ object EntrySuggest {
         insuranceEndDate = if (choice.category == ExpenseCategory.INSURANCE) {
             insuranceEndDate ?: defaultInsuranceEnd(date)
         } else "",
-        tripId = tripId
+        tripId = tripId,
+        billId = billId
     )
 
     /** One year of cover from the start date; blank when the date is not valid. */
@@ -120,7 +127,10 @@ object EntrySuggest {
         receiptUri: String,
         insuranceEndDate: String,
         tripId: Long,
-        custom: List<CostCatalogueItem> = emptyList()
+        custom: List<CostCatalogueItem> = emptyList(),
+        notes: String = "",
+        insuranceClaimText: String = "",
+        existingBillId: String = ""
     ): BillResult {
         if (lines.isEmpty()) return BillResult(error = "Pick or type what it was for.")
         val resolved = mutableListOf<Pair<EntryChoice, Double>>()
@@ -139,6 +149,7 @@ object EntrySuggest {
             }
             resolved += choice to amount
         }
+        if (resolved.isEmpty()) return BillResult(error = "Pick or type what it was for.")
         val startOk = runCatching { java.time.LocalDate.parse(date) }.getOrNull()
             ?: return BillResult(error = "Pick a valid date.")
         val hasInsurance = resolved.any { it.first.category == ExpenseCategory.INSURANCE }
@@ -149,12 +160,41 @@ object EntrySuggest {
             if (end.isBefore(startOk)) return BillResult(error = "Insurance due date must be on or after the start date.")
             endChecked = end.toString()
         }
+        val claimVal = insuranceClaimText.trim().toDoubleOrNull()?.takeIf { it > 0.0 } ?: 0.0
+        if (claimVal > 0.0) {
+            val claimableLine = resolved.firstOrNull { it.first.category.claimable }
+            if (claimableLine != null && claimVal > claimableLine.second) {
+                return BillResult(error = "Insurance claim cannot exceed the item amount.")
+            }
+        }
         val odo = odometerText.trim().toIntOrNull()?.takeIf { it >= 0 } ?: fallbackOdometer
+        val sharedBillId = when {
+            existingBillId.isNotBlank() && resolved.size > 1 -> existingBillId
+            resolved.size > 1 -> java.util.UUID.randomUUID().toString()
+            else -> ""
+        }
         var insuranceUsed = false
-        val out = resolved.map { (choice, amount) ->
-            // Only the first insurance line carries the due date
+        var claimUsed = false
+        val out = resolved.mapIndexed { idx, (choice, amount) ->
             val end = if (choice.category == ExpenseCategory.INSURANCE && !insuranceUsed) { insuranceUsed = true; endChecked } else null
-            buildNewExpense(choice, amount, date, odo, vendor, tripId, receiptUri, insuranceEndDate = end ?: "")
+            val lineClaim = if (claimVal > 0.0 && choice.category.claimable && !claimUsed) {
+                claimUsed = true
+                claimVal
+            } else 0.0
+            val netCost = (amount - lineClaim).coerceAtLeast(0.0)
+            buildNewExpense(
+                choice = choice,
+                amount = netCost,
+                date = date,
+                odometerKm = odo,
+                vendor = vendor,
+                tripId = tripId,
+                receiptUri = receiptUri,
+                insuranceEndDate = end ?: "",
+                notes = if (idx == 0) notes else "",
+                insuranceClaim = lineClaim,
+                billId = sharedBillId
+            )
         }
         return BillResult(expenses = out)
     }
