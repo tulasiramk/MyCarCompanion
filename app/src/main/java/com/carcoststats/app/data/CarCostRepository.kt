@@ -7,6 +7,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
+data class VehicleSummaryMeta(
+    val odometerKm: Int = 0,
+    val overdueCount: Int = 0
+)
+
 data class CarCostDataState(
     val hasVehicles: Boolean = false,
     val vehicles: List<CarProfile> = emptyList(),
@@ -29,7 +34,9 @@ data class CarCostDataState(
     val depreciation: DepreciationAssumptions = DepreciationAssumptions(),
     val hasCustomDepreciation: Boolean = false,
     /** Fuel figures for every vehicle, filled only when there is more than one vehicle. */
-    val vehicleFuelSummaries: List<VehicleFuelSummary> = emptyList()
+    val vehicleFuelSummaries: List<VehicleFuelSummary> = emptyList(),
+    /** Latest odometer and overdue count per vehicle for the vehicle switcher dropdown. */
+    val vehicleMeta: Map<Long, VehicleSummaryMeta> = emptyMap()
 ) {
     /** Highest odometer seen anywhere for the active vehicle, including service records. */
     val odometerKm: Int
@@ -72,6 +79,40 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
         val fuelSummaries = if (activeVehicles.size > 1) {
             safe(emptyList()) { activeVehicles.map { v -> vehicleFuelSummary(v.id, v.name, dbHelper.getFuelLogsForVehicle(v.id)) } }
         } else emptyList()
+        val maintCats = safe(emptyList()) { dbHelper.getMaintenanceCategories() }
+        val activeMaintIntervals = safe(emptyList()) { dbHelper.getMaintenanceIntervals(active.id) }
+        val activeDocs = safe(emptyList()) { dbHelper.getDocuments(active.id) + dbHelper.getDocuments(0L) }
+        val metaVehicles = (activeVehicles + active).distinctBy { it.id }
+        val vehicleMeta = safe(emptyMap()) {
+            metaVehicles.associate { v ->
+                val vFuel = if (v.id == active.id) rawFuel else dbHelper.getFuelLogsForVehicle(v.id)
+                val vExp = if (v.id == active.id) expenses else dbHelper.getExpenseLogsForVehicle(v.id)
+                val vRem = if (v.id == active.id) reminders else dbHelper.getRemindersForVehicle(v.id)
+                val vMaint = if (v.id == active.id) maintRecords else safe(emptyList()) { dbHelper.getMaintenanceRecords(v.id) }
+                val vIntervals = if (v.id == active.id) activeMaintIntervals else safe(emptyList()) { dbHelper.getMaintenanceIntervals(v.id) }
+                val vDocs = if (v.id == active.id) activeDocs else safe(emptyList()) { dbHelper.getDocuments(v.id) + dbHelper.getDocuments(0L) }
+                val maxOdo = listOfNotNull(
+                    v.initialOdometerKm.takeIf { it > 0 },
+                    vFuel.maxOfOrNull { it.odometerKm },
+                    vExp.maxOfOrNull { it.odometerKm },
+                    vMaint.maxOfOrNull { it.odometerKm }
+                ).maxOrNull() ?: 0
+                val vReadings = vFuel.map { it.date to it.odometerKm } +
+                    vExp.map { it.date to it.odometerKm } +
+                    vMaint.map { it.date to it.odometerKm }
+                val overdue = buildAttentionItems(
+                    reminders = vRem,
+                    categories = maintCats,
+                    intervals = vIntervals,
+                    records = vMaint,
+                    documents = vDocs,
+                    insuranceNextDueDate = v.insuranceNextDueDate,
+                    currentOdoKm = maxOdo,
+                    kmPerDay = averageKmPerDay(vReadings)
+                ).count { it.severity == AttentionSeverity.OVERDUE }
+                v.id to VehicleSummaryMeta(odometerKm = maxOdo, overdueCount = overdue)
+            }
+        }
 
         _state.value = CarCostDataState(
             hasVehicles = true,
@@ -82,16 +123,17 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
             expenseLogs = expenses,
             reminders = reminders,
             stats = stats,
-            maintenanceCategories = safe(emptyList()) { dbHelper.getMaintenanceCategories() },
-            maintenanceIntervals = safe(emptyList()) { dbHelper.getMaintenanceIntervals(active.id) },
+            maintenanceCategories = maintCats,
+            maintenanceIntervals = activeMaintIntervals,
             maintenanceRecords = maintRecords,
             kmPerDay = averageKmPerDay(readings),
             trips = trips,
             tripLinks = safe(emptyList()) { dbHelper.getTripLinks(active.id) },
-            documents = safe(emptyList()) { dbHelper.getDocuments(active.id) + dbHelper.getDocuments(0L) },
+            documents = activeDocs,
             depreciation = savedDepreciation ?: DepreciationAssumptions(),
             hasCustomDepreciation = savedDepreciation != null,
-            vehicleFuelSummaries = fuelSummaries
+            vehicleFuelSummaries = fuelSummaries,
+            vehicleMeta = vehicleMeta
         )
     }
 

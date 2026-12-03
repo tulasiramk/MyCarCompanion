@@ -1,6 +1,5 @@
 package com.carcoststats.app.ui.theme
 
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,59 +8,76 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
- * Flat card used everywhere instead of ElevatedCard: no shadow and no outline, separated from the
- * page only by its surface colour and whitespace (the minimalist look).
+ * Primary card container with crisp light-mode separation (elevated white surface + subtle hairline border
+ * against the soft neutral canvas) and clean dark-mode tonal surface.
  * Optional [accent] draws a thin coloured edge on the left (used for reminder urgency).
  */
 @Composable
 fun FlatCard(
     modifier: Modifier = Modifier,
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp),
+    shape: Shape = RoundedCornerShape(AppRadius.Card),
     accent: Color = Color.Unspecified,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val isDark = MaterialTheme.semanticColors.isDark
     Card(
         modifier = modifier,
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = null
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isDark) 0.dp else 0.5.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.45f else 0.75f)
+        )
     ) {
         Column(
             modifier = if (accent != Color.Unspecified) {
@@ -80,14 +96,18 @@ fun SummaryCard(
 ) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(AppRadius.LargeCard),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        ),
         content = content
     )
 }
 
-/** Compact pill-style segmented control (replaces the underlined TabRow). */
+/** Compact pill-style segmented control with consistent input-track surface. */
 @Composable
 fun SegmentedTabs(
     titles: List<String>,
@@ -99,40 +119,168 @@ fun SegmentedTabs(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         titles.forEachIndexed { i, title ->
             val selected = i == selectedIndex
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) MaterialTheme.colorScheme.surface else Color.Transparent)
-                    .clickable { onSelect(i) }
-                    .padding(vertical = 9.dp),
-                contentAlignment = Alignment.Center
+            Surface(
+                onClick = { onSelect(i) },
+                shape = RoundedCornerShape(10.dp),
+                color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                border = if (selected) {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                } else null,
+                modifier = Modifier.weight(1f)
             ) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
+                Box(
+                    modifier = Modifier.padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
 }
 
+enum class SemanticTone { NEUTRAL, HEALTHY, WARNING, CRITICAL, ACCENT }
+
+/** Compact status pill that pairs clear text and optional icon with semantic container colours. */
+@Composable
+fun StatusBadge(
+    text: String,
+    tone: SemanticTone = SemanticTone.NEUTRAL,
+    icon: ImageVector? = null,
+    modifier: Modifier = Modifier
+) {
+    val sem = MaterialTheme.semanticColors
+    val (bg, fg) = when (tone) {
+        SemanticTone.NEUTRAL -> sem.neutralContainer to sem.onNeutralContainer
+        SemanticTone.HEALTHY -> sem.healthyContainer to sem.onHealthyContainer
+        SemanticTone.WARNING -> sem.warningContainer to sem.onWarningContainer
+        SemanticTone.CRITICAL -> sem.criticalContainer to sem.onCriticalContainer
+        SemanticTone.ACCENT -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        color = bg
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(13.dp))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** Consistent input field with rounded corners and soft container background. */
+@Composable
+fun AppTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    singleLine: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    textStyle: TextStyle = MaterialTheme.typography.bodyLarge
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        placeholder = placeholder?.let { { Text(it) } },
+        singleLine = singleLine,
+        keyboardOptions = keyboardOptions,
+        textStyle = textStyle,
+        shape = RoundedCornerShape(AppRadius.Input),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = modifier
+    )
+}
+
+/** Consistent section header with optional right-aligned action. */
+@Composable
+fun SectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        if (actionLabel != null && onAction != null) {
+            TextButton(onClick = onAction) {
+                Text(actionLabel, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+/** Consistent clickable attachment icon button used across Fuel, Costs, and Timeline cards. */
+@Composable
+fun AttachmentActionButton(
+    onClick: () -> Unit,
+    contentDescription: String = "Open attachment",
+    modifier: Modifier = Modifier
+) {
+    IconButton(onClick = onClick, modifier = modifier.size(34.dp)) {
+        Icon(
+            imageVector = Icons.Default.AttachFile,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+/** Optional per-vehicle summary shown inside the vehicle switcher dropdown. */
+data class VehicleSwitcherMeta(
+    val odometerKm: Int = 0,
+    val overdueCount: Int = 0
+)
+
 /** Widest a screen's content grows before it is centred (keeps tablets / foldables readable). */
 val MaxContentWidth = 720.dp
 
 /**
- * Compact active-vehicle picker for the top bar: the current vehicle's name with a drop-down arrow.
- * The menu lists every vehicle (picking one switches the whole app to it) and, when [onManage] is given,
- * ends with a "Manage vehicles" entry. It is shown even with a single vehicle so the way to manage them is always there.
+ * Compact active-vehicle picker: supports both the Home capsule (showing registration number,
+ * vehicle name, and dropdown arrow) and the compact top-bar button.
  */
 @Composable
 fun VehicleSwitcher(
@@ -141,7 +289,8 @@ fun VehicleSwitcher(
     onSwitch: (Long) -> Unit,
     modifier: Modifier = Modifier,
     onManage: (() -> Unit)? = null,
-    capsuleMode: Boolean = false
+    capsuleMode: Boolean = false,
+    vehicleMeta: Map<Long, VehicleSwitcherMeta> = emptyMap()
 ) {
     var open by remember { mutableStateOf(false) }
     val active = vehicles.firstOrNull { it.id == activeVehicleId } ?: vehicles.firstOrNull()
@@ -150,13 +299,13 @@ fun VehicleSwitcher(
             Surface(
                 onClick = { open = true },
                 shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Row(
                     modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
                         Icons.Default.DirectionsCar,
@@ -164,18 +313,20 @@ fun VehicleSwitcher(
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp)
                     )
-                    Column(modifier = Modifier.widthIn(max = 160.dp)) {
+                    Column(modifier = Modifier.widthIn(max = 172.dp)) {
+                        val reg = active?.registrationNumber?.trim().orEmpty()
+                        val name = active?.name?.ifBlank { "My Car" } ?: "Vehicle"
                         Text(
-                            active?.name?.ifBlank { "My Car" } ?: "Vehicle",
+                            if (reg.isNotBlank()) reg else name,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
-                        val reg = active?.registrationNumber?.trim().orEmpty()
                         if (reg.isNotBlank()) {
                             Text(
-                                reg,
+                                name,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelSmall,
@@ -186,6 +337,7 @@ fun VehicleSwitcher(
                     Icon(
                         Icons.Default.ArrowDropDown,
                         contentDescription = "Switch vehicle",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -204,15 +356,22 @@ fun VehicleSwitcher(
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             vehicles.forEach { v ->
+                val meta = vehicleMeta[v.id]
                 DropdownMenuItem(
                     text = {
-                        Column {
-                            Text(v.name.ifBlank { "My Car" }, style = MaterialTheme.typography.bodyLarge)
-                            if (v.registrationNumber.isNotBlank()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(v.name.ifBlank { "My Car" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            val subParts = buildList {
+                                if (v.registrationNumber.isNotBlank()) add(v.registrationNumber)
+                                if (meta != null && meta.odometerKm > 0) add("${meta.odometerKm} km")
+                                if (meta != null && meta.overdueCount > 0) add("${meta.overdueCount} overdue")
+                            }
+                            if (subParts.isNotEmpty()) {
                                 Text(
-                                    v.registrationNumber,
+                                    subParts.joinToString(" • "),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (meta != null && meta.overdueCount > 0) MaterialTheme.semanticColors.critical
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -228,7 +387,7 @@ fun VehicleSwitcher(
                 )
             }
             if (onManage != null) {
-                androidx.compose.material3.HorizontalDivider()
+                HorizontalDivider()
                 DropdownMenuItem(
                     text = { Text("Manage vehicles") },
                     onClick = { open = false; onManage() }
@@ -242,34 +401,34 @@ fun VehicleSwitcher(
  * Swipe a row left to ask for it to be deleted. The row always springs back: the caller shows its usual
  * confirmation dialog (and the existing undo), so a stray swipe can never delete anything by itself.
  */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SwipeToDeleteRow(
     onRequestDelete: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
+    val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
-            if (value == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) onRequestDelete()
+            if (value == SwipeToDismissBoxValue.EndToStart) onRequestDelete()
             false
         }
     )
-    androidx.compose.material3.SwipeToDismissBox(
+    SwipeToDismissBox(
         state = state,
         modifier = modifier,
         enableDismissFromStartToEnd = false,
         backgroundContent = {
-            androidx.compose.foundation.layout.Box(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(vertical = 2.dp)
                     .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(14.dp))
                     .padding(end = 20.dp),
-                contentAlignment = androidx.compose.ui.Alignment.CenterEnd
+                contentAlignment = Alignment.CenterEnd
             ) {
-                androidx.compose.material3.Icon(
-                    androidx.compose.material.icons.Icons.Default.Delete,
+                Icon(
+                    Icons.Default.Delete,
                     contentDescription = "Delete",
                     tint = MaterialTheme.colorScheme.onErrorContainer
                 )
