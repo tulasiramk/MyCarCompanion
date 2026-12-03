@@ -64,6 +64,12 @@ data class NewExpense(
     val tripId: Long = -1L
 )
 
+/** One line of a bill in the quick sheet: what it was for, its amount (as typed) and the catalogue choice if one was tapped. */
+data class BillLine(val text: String = "", val amount: String = "", val choice: EntryChoice? = null)
+
+/** Either the costs to save or the message to show. */
+data class BillResult(val expenses: List<NewExpense> = emptyList(), val error: String? = null)
+
 object EntrySuggest {
 
     /** Turns a quick-sheet choice into a saveable cost. Insurance gets a one-year cover end date, as the full form offers. */
@@ -73,7 +79,10 @@ object EntrySuggest {
         date: String,
         odometerKm: Int,
         vendor: String = "",
-        tripId: Long = -1L
+        tripId: Long = -1L,
+        receiptUri: String = "",
+        /** Null = assume one year of cover from [date]; otherwise the due date the person picked. */
+        insuranceEndDate: String? = null
     ): NewExpense = NewExpense(
         date = date,
         odometerKm = odometerKm,
@@ -81,16 +90,74 @@ object EntrySuggest {
         title = choice.title.trim().ifBlank { choice.category.label },
         cost = amount,
         vendor = vendor.trim(),
+        receiptUri = receiptUri.trim(),
         catalogueItemId = choice.catalogueItemId,
         catalogueMainCategory = choice.catalogueMainCategory,
         catalogueSubcategory = choice.catalogueSubcategory,
         accountingClass = choice.accountingClass,
         transactionPurpose = choice.transactionPurpose,
         insuranceEndDate = if (choice.category == ExpenseCategory.INSURANCE) {
-            runCatching { java.time.LocalDate.parse(date).plusYears(1).toString() }.getOrDefault("")
+            insuranceEndDate ?: defaultInsuranceEnd(date)
         } else "",
         tripId = tripId
     )
+
+    /** One year of cover from the start date; blank when the date is not valid. */
+    fun defaultInsuranceEnd(startDate: String): String =
+        runCatching { java.time.LocalDate.parse(startDate).plusYears(1).toString() }.getOrDefault("")
+
+    /**
+     * Turns the quick sheet into one cost per bill line, all sharing the bill's date, odometer, vendor, receipt and trip.
+     * The first line is required; extra lines that are completely empty are ignored, half-filled ones are an error.
+     * Insurance needs a valid due date on or after the start date.
+     */
+    fun buildBill(
+        lines: List<BillLine>,
+        date: String,
+        odometerText: String,
+        fallbackOdometer: Int,
+        vendor: String,
+        receiptUri: String,
+        insuranceEndDate: String,
+        tripId: Long,
+        custom: List<CostCatalogueItem> = emptyList()
+    ): BillResult {
+        if (lines.isEmpty()) return BillResult(error = "Pick or type what it was for.")
+        val resolved = mutableListOf<Pair<EntryChoice, Double>>()
+        lines.forEachIndexed { i, line ->
+            val typed = line.text.trim()
+            val amountText = line.amount.trim()
+            val blank = typed.isEmpty() && line.choice == null && amountText.isEmpty()
+            if (i > 0 && blank) return@forEachIndexed
+            val choice = line.choice ?: choiceForTyped(typed, custom)
+            if (choice == null) {
+                return BillResult(error = if (i == 0) "Pick or type what it was for." else "Fill in the item and amount for each extra item, or remove it.")
+            }
+            val amount = amountText.toDoubleOrNull()
+            if (amount == null || amount <= 0.0) {
+                return BillResult(error = if (i == 0) "Enter the amount." else "Fill in the item and amount for each extra item, or remove it.")
+            }
+            resolved += choice to amount
+        }
+        val startOk = runCatching { java.time.LocalDate.parse(date) }.getOrNull()
+            ?: return BillResult(error = "Pick a valid date.")
+        val hasInsurance = resolved.any { it.first.category == ExpenseCategory.INSURANCE }
+        var endChecked = ""
+        if (hasInsurance) {
+            val end = runCatching { java.time.LocalDate.parse(insuranceEndDate.trim()) }.getOrNull()
+                ?: return BillResult(error = "Pick the insurance due date.")
+            if (end.isBefore(startOk)) return BillResult(error = "Insurance due date must be on or after the start date.")
+            endChecked = end.toString()
+        }
+        val odo = odometerText.trim().toIntOrNull()?.takeIf { it >= 0 } ?: fallbackOdometer
+        var insuranceUsed = false
+        val out = resolved.map { (choice, amount) ->
+            // Only the first insurance line carries the due date
+            val end = if (choice.category == ExpenseCategory.INSURANCE && !insuranceUsed) { insuranceUsed = true; endChecked } else null
+            buildNewExpense(choice, amount, date, odo, vendor, tripId, receiptUri, insuranceEndDate = end ?: "")
+        }
+        return BillResult(expenses = out)
+    }
 
     /**
      * What typed text means when nothing was tapped: an exact catalogue name, else food / stay words,

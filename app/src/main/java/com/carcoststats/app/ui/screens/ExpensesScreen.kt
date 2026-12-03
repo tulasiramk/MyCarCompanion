@@ -65,13 +65,16 @@ import java.time.LocalDate
 fun ExpensesScreen(
     state: CarCostDataState,
     dateFormat: DateFormatOption,
-    onAddExpense: (NewExpense) -> Unit,
+    onAddExpense: (List<NewExpense>) -> Unit,
     onUpdateExpense: (ExpenseLog, String) -> Unit,
     onDeleteExpense: (Long) -> Unit,
     autoOpenAdd: Boolean = false,
     onAutoOpenHandled: () -> Unit = {},
     /** Trip that new entries are pre-filed under (the automatic trip); 0 = none. */
     defaultTripId: Long = 0L,
+    /** Opens the edit sheet for this cost (used when a timeline row is tapped); 0 = none. */
+    editRequestId: Long = 0L,
+    onEditRequestHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var selectedMainFilter by remember { mutableStateOf<String?>(null) }
@@ -95,6 +98,12 @@ fun ExpensesScreen(
     val recentVendors = remember(state.expenseLogs) {
         state.expenseLogs.map { it.vendor.trim() }.filter { it.isNotBlank() }.groupingBy { it }.eachCount()
             .entries.sortedByDescending { it.value }.map { it.key }.take(6)
+    }
+    LaunchedEffect(editRequestId, state.expenseLogs) {
+        if (editRequestId > 0L) {
+            state.expenseLogs.firstOrNull { it.id == editRequestId }?.let { editingExpense = it }
+            onEditRequestHandled()
+        }
     }
     LaunchedEffect(autoOpenAdd) {
         if (autoOpenAdd) {
@@ -379,28 +388,39 @@ private fun ExpenseLogCard(
                     }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    formatCurrency(log.cost, cur),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Box {
-                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "More actions for ${log.title}")
+                Column(horizontalAlignment = Alignment.End) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            formatCurrency(log.cost, cur),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Box {
+                            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "More actions for ${log.title}")
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
+                                DropdownMenuItem(
+                                    text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                                    onClick = { menuOpen = false; onRequestDelete() }
+                                )
+                            }
+                        }
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
-                        if (hasManagedReceipt) {
-                            DropdownMenuItem(
-                                text = { Text("View receipt") },
-                                onClick = { menuOpen = false; ReceiptStore.openReceipt(context, log.receiptUri) }
+                    // The bill photo: one tap under the menu opens it
+                    if (hasManagedReceipt) {
+                        IconButton(
+                            onClick = { ReceiptStore.openReceipt(context, log.receiptUri) },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.AttachFile,
+                                contentDescription = "View receipt for ${log.title}",
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
-                            onClick = { menuOpen = false; onRequestDelete() }
-                        )
                     }
                 }
             }
@@ -456,6 +476,10 @@ internal fun AddEditExpenseDialog(
     initialBill: String = "",
     initialDate: String = "",
     initialVendor: String = "",
+    initialOdometer: String = "",
+    initialReceipt: String = "",
+    /** The insurance due date already picked in the quick sheet (blank = work it out). */
+    initialInsuranceEnd: String = "",
     /** New entries can be filed under a trip; hidden while editing or when no handler is given. */
     trips: List<Trip> = emptyList(),
     tripId: Long = 0L,
@@ -472,14 +496,17 @@ internal fun AddEditExpenseDialog(
     var date by remember { mutableStateOf(existing?.date ?: initialDate.ifBlank { LocalDate.now().toString() }) }
     var endDateManuallyEdited by remember(existing, catalogueSelection) {
         mutableStateOf(
-            existing != null && existing.category == ExpenseCategory.INSURANCE &&
-                existingIsNewestInsurance && defaultInsuranceEndDate.isNotBlank()
+            (existing != null && existing.category == ExpenseCategory.INSURANCE &&
+                existingIsNewestInsurance && defaultInsuranceEndDate.isNotBlank()) ||
+                (existing == null && initialInsuranceEnd.isNotBlank())
         )
     }
     var insuranceEndDate by remember(existing, catalogueSelection) {
         mutableStateOf(
             if (existing != null && existing.category == ExpenseCategory.INSURANCE) {
                 insuranceEndDateForEdit(existing.date, existingIsNewestInsurance, defaultInsuranceEndDate)
+            } else if (existing == null && initialInsuranceEnd.isNotBlank()) {
+                initialInsuranceEnd
             } else {
                 runCatching { LocalDate.parse(existing?.date ?: date).plusYears(1).toString() }.getOrDefault("")
             }
@@ -487,7 +514,7 @@ internal fun AddEditExpenseDialog(
     }
     // New entries start from the last known odometer so only a small change is needed
     var odoText by remember {
-        mutableStateOf(existing?.odometerKm?.let { if (it > 0) it.toString() else "" } ?: if (lastOdometer > 0) lastOdometer.toString() else "")
+        mutableStateOf(existing?.odometerKm?.let { if (it > 0) it.toString() else "" } ?: initialOdometer.ifBlank { if (lastOdometer > 0) lastOdometer.toString() else "" })
     }
     var title by remember(existing, catalogueSelection) {
         mutableStateOf(catalogueSelection?.item?.name ?: existing?.title ?: initialTitle)
@@ -510,7 +537,7 @@ internal fun AddEditExpenseDialog(
     var claimText by remember { mutableStateOf(existing?.insuranceClaim?.takeIf { it > 0 }?.let { money(it) } ?: "") }
     var vendor by remember { mutableStateOf(existing?.vendor ?: initialVendor) }
     var notes by remember { mutableStateOf(if (parsedExisting.first.isNotEmpty()) parsedExisting.second else existing?.notes.orEmpty()) }
-    var receiptUri by remember { mutableStateOf(existing?.receiptUri ?: "") }
+    var receiptUri by remember { mutableStateOf(existing?.receiptUri ?: initialReceipt) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val parsedLineItems = lineItems.mapNotNull { (name, amtStr) ->

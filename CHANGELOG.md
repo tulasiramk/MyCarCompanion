@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.8.0 (versionCode 14)
+
+Same application ID and signing identity: installs over 1.7.0 and keeps your data. No database change.
+
+- **Timeline replaces the Care tab**: every log in one list, newest first and grouped by month: fuel fill-ups,
+  costs, service records and trips, with a rail and a coloured dot per kind. Filter by kind, search, and pick a date
+  range. A service that has its own cost shows once (as the service, carrying the cost), so nothing is counted twice.
+  Tapping a row opens it where it can be edited. The + button on Home and Timeline now adds fuel or a cost
+  in place instead of switching tabs.
+- **Care moved to the bell** beside Settings, with a badge for how many things need attention. It opens with a back
+  arrow to wherever you came from.
+- **Vehicle name at the top right** with a drop-down: switch vehicles, or choose "Manage vehicles". It is shown even
+  with a single vehicle. The screen title now sits on the left.
+- **Quick add for costs**: order is now What for, Amount, Odometer. Several items can share one bill ("Add another
+  item to this bill"): each is saved as its own cost with its own category, sharing the date, odometer, vendor,
+  photo and trip. A bill photo can be attached (camera or gallery, with the optional scan to fill vendor, date and
+  amount). Insurance shows a due date, one year from the start unless you change it.
+- **Cost cards**: the receipt now shows as an attachment symbol under the three-dot menu and is no longer in the menu.
+- **Home stats order** is now Fuel, Spending, Ownership.
+
 ## 1.7.0 (versionCode 13)
 
 Same application ID and signing identity: installs over 1.6.0 and keeps your data. Database version 13 -> 14

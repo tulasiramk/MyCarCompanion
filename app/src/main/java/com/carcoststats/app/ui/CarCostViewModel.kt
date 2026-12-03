@@ -603,6 +603,26 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Saves every line of one bill, in order. */
+    fun addExpenses(list: List<NewExpense>) {
+        viewModelScope.launch {
+            list.forEach { e ->
+                repository.addExpenseLog(
+                    ExpenseLog(
+                        date = e.date, odometerKm = e.odometerKm, category = e.category, title = e.title, cost = e.cost,
+                        vendor = e.vendor, notes = e.notes, receiptUri = e.receiptUri, insuranceClaim = e.insuranceClaim,
+                        catalogueItemId = e.catalogueItemId, catalogueMainCategory = e.catalogueMainCategory,
+                        catalogueSubcategory = e.catalogueSubcategory, accountingClass = e.accountingClass,
+                        transactionPurpose = e.transactionPurpose
+                    ),
+                    resolveTripId(e.tripId),
+                    insuranceEndDate = e.insuranceEndDate
+                )
+            }
+            afterChange()
+        }
+    }
+
     /** Saves a cost built by the quick-add sheet. */
     fun addExpense(e: NewExpense) = addExpenseLog(
         date = e.date, odometerKm = e.odometerKm, category = e.category, title = e.title, cost = e.cost,

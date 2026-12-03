@@ -111,7 +111,8 @@ import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.roundToInt
 
-private val TAB_TITLES = listOf("Spending", "Fuel", "Ownership")
+// Fuel first, then everything else spent, then the ownership picture
+private val TAB_TITLES = listOf("Fuel", "Spending", "Ownership")
 
 private data class EntryLine(val date: String, val title: String, val amount: Double)
 
@@ -357,7 +358,9 @@ fun DashboardScreen(
             SegmentedTabs(titles = TAB_TITLES, selectedIndex = tab, onSelect = { tab = it })
         }
 
-        when (tab) {
+        // The three blocks below are written in the order Spending, Fuel, Ownership; the tabs show Fuel, Spending, Ownership
+        val statsBlock = when (tab) { 0 -> 1; 1 -> 0; else -> 2 }
+        when (statsBlock) {
             0 -> {
                 val months = stats.monthlyBreakdown.take(12).reversed()
                 if (months.isNotEmpty()) item { MonthlyChart(months, cur) }

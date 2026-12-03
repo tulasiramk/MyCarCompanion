@@ -129,24 +129,25 @@ fun SegmentedTabs(
 val MaxContentWidth = 720.dp
 
 /**
- * Compact active-vehicle picker for the top bar. Shows the current vehicle's name and opens
- * a menu of every vehicle; picking one switches the whole app to it.
+ * Compact active-vehicle picker for the top bar: the current vehicle's name with a drop-down arrow.
+ * The menu lists every vehicle (picking one switches the whole app to it) and, when [onManage] is given,
+ * ends with a "Manage vehicles" entry. It is shown even with a single vehicle so the way to manage them is always there.
  */
 @Composable
 fun VehicleSwitcher(
     vehicles: List<com.carcoststats.app.data.CarProfile>,
     activeVehicleId: Long,
     onSwitch: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onManage: (() -> Unit)? = null
 ) {
     var open by remember { mutableStateOf(false) }
     val active = vehicles.firstOrNull { it.id == activeVehicleId } ?: vehicles.firstOrNull()
     Box(modifier = modifier) {
         TextButton(onClick = { open = true }) {
-            Icon(Icons.Default.DirectionsCar, contentDescription = null, modifier = Modifier.size(18.dp))
             Text(
                 active?.name?.ifBlank { "My Car" } ?: "Vehicle",
-                modifier = Modifier.padding(start = 6.dp).widthIn(max = 140.dp),
+                modifier = Modifier.widthIn(max = 104.dp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelLarge
@@ -168,6 +169,7 @@ fun VehicleSwitcher(
                             }
                         }
                     },
+                    leadingIcon = { Icon(Icons.Default.DirectionsCar, contentDescription = null) },
                     trailingIcon = {
                         if (v.id == activeVehicleId) Icon(Icons.Default.Check, contentDescription = "Active")
                     },
@@ -175,6 +177,13 @@ fun VehicleSwitcher(
                         open = false
                         if (v.id != activeVehicleId) onSwitch(v.id)
                     }
+                )
+            }
+            if (onManage != null) {
+                androidx.compose.material3.HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text("Manage vehicles") },
+                    onClick = { open = false; onManage() }
                 )
             }
         }

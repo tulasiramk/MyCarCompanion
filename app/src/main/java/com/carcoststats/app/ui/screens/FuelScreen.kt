@@ -57,12 +57,21 @@ fun FuelScreen(
     onAutoOpenHandled: () -> Unit = {},
     /** Trip that new fill-ups are pre-filed under (the automatic trip); 0 = none. */
     defaultTripId: Long = 0L,
+    /** Opens the edit sheet for this fill-up (used when a timeline row is tapped); 0 = none. */
+    editRequestId: Long = 0L,
+    onEditRequestHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     // Reset to the default trip each time the add dialog is opened
     var addTripId by remember(showAddDialog) { mutableStateOf(defaultTripId) }
     var editingLog by remember { mutableStateOf<FuelLog?>(null) }
+    LaunchedEffect(editRequestId, state.fuelLogs) {
+        if (editRequestId > 0L) {
+            state.fuelLogs.firstOrNull { it.log.id == editRequestId }?.let { editingLog = it.log }
+            onEditRequestHandled()
+        }
+    }
     var pendingDeleteLog by remember { mutableStateOf<FuelLog?>(null) }
     val cur = state.carProfile.currencySymbol
     var query by remember { mutableStateOf("") }
@@ -379,7 +388,7 @@ private fun FuelLogCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddEditFuelDialog(
+internal fun AddEditFuelDialog(
     existing: FuelLog?,
     currencySymbol: String,
     dateFormat: DateFormatOption,

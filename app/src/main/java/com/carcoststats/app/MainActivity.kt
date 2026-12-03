@@ -46,7 +46,9 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.DirectionsCar
@@ -67,9 +69,13 @@ import com.carcoststats.app.data.AttentionKind
 import com.carcoststats.app.data.SetupStep
 import com.carcoststats.app.security.AppLock
 import com.carcoststats.app.ui.CarCostViewModel
+import com.carcoststats.app.data.TimelineKind
 import com.carcoststats.app.data.activeTripId
+import com.carcoststats.app.data.attentionItems
 import com.carcoststats.app.ui.screens.DashboardScreen
+import com.carcoststats.app.ui.screens.AddEditFuelDialog
 import com.carcoststats.app.ui.screens.ExpenseEntryHost
+import com.carcoststats.app.ui.screens.TimelineScreen
 import com.carcoststats.app.ui.screens.ExpensesScreen
 import com.carcoststats.app.ui.screens.FirstVehicleOnboardingScreen
 import com.carcoststats.app.ui.screens.FuelScreen
@@ -86,12 +92,20 @@ import com.carcoststats.app.ui.theme.CarCostStatsTheme
 import com.carcoststats.app.ui.theme.MaxContentWidth
 import com.carcoststats.app.ui.theme.VehicleSwitcher
 
-enum class AppTab(val label: String, val icon: ImageVector, val iconSelected: ImageVector) {
+enum class AppTab(
+    val label: String,
+    val icon: ImageVector,
+    val iconSelected: ImageVector,
+    /** False for screens reached from the top bar instead of the bottom bar. */
+    val inBottomBar: Boolean = true
+) {
     DASHBOARD("Home", Icons.Outlined.Dashboard, Icons.Default.Dashboard),
     FUEL("Fuel", Icons.Outlined.LocalGasStation, Icons.Default.LocalGasStation),
     EXPENSES("Costs", Icons.Outlined.Build, Icons.Default.Build),
-    REMINDERS("Care", Icons.Outlined.Notifications, Icons.Default.Notifications),
-    VEHICLE("Garage", Icons.Outlined.DirectionsCar, Icons.Default.DirectionsCar)
+    TIMELINE("Timeline", Icons.Outlined.History, Icons.Default.History),
+    VEHICLE("Garage", Icons.Outlined.DirectionsCar, Icons.Default.DirectionsCar),
+    /** Reminders and maintenance: opened with the bell in the top bar. */
+    REMINDERS("Care", Icons.Outlined.Notifications, Icons.Default.Notifications, inBottomBar = false)
 }
 
 class MainActivity : FragmentActivity() {
@@ -194,14 +208,25 @@ class MainActivity : FragmentActivity() {
                 var autoOpenExpense by remember { mutableStateOf(false) }
                 // Home's + button adds a cost right where the person is, without switching tabs
                 var homeExpenseOpen by remember { mutableStateOf(false) }
+                var homeFuelOpen by remember { mutableStateOf(false) }
+                // Where the back arrow of Care (the bell) returns to
+                var careReturnTab by remember { mutableStateOf(AppTab.DASHBOARD) }
+                // Taps on timeline rows: open that entry where it can be edited
+                var fuelEditRequest by remember { mutableStateOf(0L) }
+                var expenseEditRequest by remember { mutableStateOf(0L) }
+                var tripOpenRequest by remember { mutableStateOf(0L) }
                 var autoOpenTrip by remember { mutableStateOf(false) }
                 var tripDetailOpen by remember { mutableStateOf(false) }
                 var autoOpenReminder by remember { mutableStateOf(false) }
                 var autoOpenMaintenance by remember { mutableStateOf(false) }
                 var autoOpenDocument by remember { mutableStateOf(false) }
 
-                BackHandler(enabled = showSettings || speedDialOpen) {
-                    if (speedDialOpen) speedDialOpen = false else showSettings = false
+                BackHandler(enabled = showSettings || speedDialOpen || currentTab == AppTab.REMINDERS) {
+                    when {
+                        speedDialOpen -> speedDialOpen = false
+                        showSettings -> showSettings = false
+                        else -> currentTab = careReturnTab.takeIf { it != AppTab.REMINDERS } ?: AppTab.DASHBOARD
+                    }
                 }
 
                 if (homeExpenseOpen && state.hasVehicles) {
@@ -209,8 +234,27 @@ class MainActivity : FragmentActivity() {
                         state = state,
                         dateFormat = dateFormat,
                         defaultTripId = activeTripId(state.trips, autoTripId),
-                        onAdd = { vm.addExpense(it); homeExpenseOpen = false },
+                        onAdd = { vm.addExpenses(it); homeExpenseOpen = false },
                         onDismiss = { homeExpenseOpen = false }
+                    )
+                }
+                if (homeFuelOpen && state.hasVehicles) {
+                    var fuelTripId by remember { mutableStateOf(activeTripId(state.trips, autoTripId)) }
+                    AddEditFuelDialog(
+                        existing = null,
+                        currencySymbol = state.carProfile.currencySymbol,
+                        dateFormat = dateFormat,
+                        lastOdometer = state.stats.currentOdometerKm,
+                        allLogs = state.fuelLogs.map { it.log },
+                        avgPrice = state.stats.avgPricePerLiter,
+                        onDismiss = { homeFuelOpen = false },
+                        onSave = { date, odo, liters, cost, fullTank, station, notes, receipt ->
+                            vm.addFuelLog(date, odo, liters, cost, fullTank, station, notes, receipt, fuelTripId)
+                            homeFuelOpen = false
+                        },
+                        trips = state.trips,
+                        tripId = fuelTripId,
+                        onTripChange = { fuelTripId = it }
                     )
                 }
 
@@ -229,7 +273,7 @@ class MainActivity : FragmentActivity() {
                                 autoOpenExpense = true
                             }
                             ACTION_OPEN_REMINDERS -> {
-                                currentTab = AppTab.REMINDERS
+                                careReturnTab = currentTab; currentTab = AppTab.REMINDERS
                                 remindersSection = 0
                             }
                         }
@@ -350,31 +394,22 @@ class MainActivity : FragmentActivity() {
                         topBar = {
                             TopAppBar(
                                 title = {
-                                    if (showSettings) {
-                                        Text("Settings", style = MaterialTheme.typography.titleLarge)
-                                    } else {
-                                        Column {
-                                            Text(
-                                                state.carProfile.name.ifBlank { "My Car" },
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            if (state.carProfile.registrationNumber.isNotBlank()) {
-                                                Text(
-                                                    state.carProfile.registrationNumber,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                        }
-                                    }
+                                    Text(
+                                        when {
+                                            showSettings -> "Settings"
+                                            currentTab == AppTab.REMINDERS -> "Care"
+                                            else -> currentTab.label
+                                        },
+                                        style = MaterialTheme.typography.titleLarge,
+                                        maxLines = 1
+                                    )
                                 },
                                 navigationIcon = {
-                                    if (showSettings) {
-                                        IconButton(onClick = { showSettings = false }) {
+                                    if (showSettings || currentTab == AppTab.REMINDERS) {
+                                        IconButton(onClick = {
+                                            if (showSettings) showSettings = false
+                                            else currentTab = careReturnTab.takeIf { it != AppTab.REMINDERS } ?: AppTab.DASHBOARD
+                                        }) {
                                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                                         }
                                     }
@@ -382,12 +417,30 @@ class MainActivity : FragmentActivity() {
                                 actions = {
                                     if (!showSettings) {
                                         val switcherVehicles = state.vehicles.filter { !it.isArchived || it.id == state.activeVehicleId }
-                                        if (switcherVehicles.size > 1) {
-                                            VehicleSwitcher(
-                                                vehicles = switcherVehicles,
-                                                activeVehicleId = state.activeVehicleId,
-                                                onSwitch = vm::switchVehicle
-                                            )
+                                        VehicleSwitcher(
+                                            vehicles = switcherVehicles,
+                                            activeVehicleId = state.activeVehicleId,
+                                            onSwitch = vm::switchVehicle,
+                                            onManage = {
+                                                speedDialOpen = false
+                                                currentTab = AppTab.VEHICLE
+                                                garageSection = 0
+                                            }
+                                        )
+                                        val careCount = remember(state) { state.attentionItems().size }
+                                        IconButton(onClick = {
+                                            speedDialOpen = false
+                                            if (currentTab != AppTab.REMINDERS) careReturnTab = currentTab
+                                            currentTab = AppTab.REMINDERS
+                                        }) {
+                                            BadgedBox(badge = {
+                                                if (careCount > 0) Badge { Text(if (careCount > 9) "9+" else careCount.toString()) }
+                                            }) {
+                                                Icon(
+                                                    if (currentTab == AppTab.REMINDERS) Icons.Default.Notifications else Icons.Outlined.Notifications,
+                                                    contentDescription = if (careCount > 0) "Care: $careCount need attention" else "Care: reminders and maintenance"
+                                                )
+                                            }
                                         }
                                         IconButton(onClick = { speedDialOpen = false; showSettings = true }) {
                                             Icon(Icons.Default.Settings, contentDescription = "Settings")
@@ -415,16 +468,15 @@ class MainActivity : FragmentActivity() {
                                 AppTab.VEHICLE -> if (garageSection == 1) {
                                     "Add Document" to { autoOpenDocument = true }
                                 } else null
-                                AppTab.DASHBOARD -> null
+                                AppTab.DASHBOARD, AppTab.TIMELINE -> null
                             }
-                            if (currentTab == AppTab.DASHBOARD) {
+                            if (currentTab == AppTab.DASHBOARD || currentTab == AppTab.TIMELINE) {
                                 SpeedDialFab(
                                     open = speedDialOpen,
                                     onToggle = { speedDialOpen = !speedDialOpen },
                                     onFuel = {
                                         speedDialOpen = false
-                                        currentTab = AppTab.FUEL
-                                        autoOpenFuel = true
+                                        homeFuelOpen = true
                                     },
                                     onExpense = {
                                         speedDialOpen = false
@@ -450,7 +502,7 @@ class MainActivity : FragmentActivity() {
                                 containerColor = MaterialTheme.colorScheme.surface,
                                 tonalElevation = 0.dp
                             ) {
-                                AppTab.entries.forEach { tab ->
+                                AppTab.entries.filter { it.inBottomBar }.forEach { tab ->
                                     NavigationBarItem(
                                         selected = currentTab == tab,
                                         onClick = { currentTab = tab; showSettings = false; speedDialOpen = false },
@@ -511,11 +563,11 @@ class MainActivity : FragmentActivity() {
                                 onOpenAttention = { kind ->
                                     when (kind) {
                                         AttentionKind.REMINDER -> {
-                                            currentTab = AppTab.REMINDERS
+                                            careReturnTab = currentTab; currentTab = AppTab.REMINDERS
                                             remindersSection = 0
                                         }
                                         AttentionKind.MAINTENANCE -> {
-                                            currentTab = AppTab.REMINDERS
+                                            careReturnTab = currentTab; currentTab = AppTab.REMINDERS
                                             remindersSection = 1
                                         }
                                         AttentionKind.DOCUMENT -> {
@@ -548,7 +600,7 @@ class MainActivity : FragmentActivity() {
                                             autoOpenDocument = true
                                         }
                                         SetupStep.REMINDERS -> {
-                                            currentTab = AppTab.REMINDERS
+                                            careReturnTab = currentTab; currentTab = AppTab.REMINDERS
                                             remindersSection = 0
                                             autoOpenReminder = true
                                         }
@@ -568,6 +620,25 @@ class MainActivity : FragmentActivity() {
                                 onDeleteFuel = vm::deleteFuelLog,
                                 autoOpenAdd = autoOpenFuel,
                                 onAutoOpenHandled = { autoOpenFuel = false },
+                                editRequestId = fuelEditRequest,
+                                onEditRequestHandled = { fuelEditRequest = 0L },
+                                modifier = Modifier.padding(innerPadding)
+                            )
+                            AppTab.TIMELINE -> TimelineScreen(
+                                state = state,
+                                dateFormat = dateFormat,
+                                onOpen = { e ->
+                                    when (e.kind) {
+                                        TimelineKind.FUEL -> { fuelEditRequest = e.id; currentTab = AppTab.FUEL }
+                                        TimelineKind.COST -> { expenseEditRequest = e.id; serviceSection = 0; currentTab = AppTab.EXPENSES }
+                                        TimelineKind.TRIP -> { tripOpenRequest = e.id; serviceSection = 1; currentTab = AppTab.EXPENSES }
+                                        TimelineKind.SERVICE -> {
+                                            careReturnTab = AppTab.TIMELINE
+                                            remindersSection = 1
+                                            currentTab = AppTab.REMINDERS
+                                        }
+                                    }
+                                },
                                 modifier = Modifier.padding(innerPadding)
                             )
                             AppTab.EXPENSES -> {
@@ -582,8 +653,10 @@ class MainActivity : FragmentActivity() {
                                         ExpensesScreen(
                                             state = state,
                                             dateFormat = dateFormat,
-                                            onAddExpense = vm::addExpense,
+                                            onAddExpense = vm::addExpenses,
                                             defaultTripId = activeTripId(state.trips, autoTripId),
+                                            editRequestId = expenseEditRequest,
+                                            onEditRequestHandled = { expenseEditRequest = 0L },
                                             onUpdateExpense = vm::updateExpenseLog,
                                             onDeleteExpense = vm::deleteExpenseLog,
                                             autoOpenAdd = autoOpenExpense,
@@ -597,7 +670,9 @@ class MainActivity : FragmentActivity() {
                                             onAddTrip = vm::addTrip,
                                             onUpdateTrip = vm::updateTrip,
                                             onDeleteTrip = vm::deleteTrip,
-                                            onAddExpense = vm::addExpense,
+                                            onAddExpense = vm::addExpenses,
+                                            openTripRequest = tripOpenRequest,
+                                            onOpenTripHandled = { tripOpenRequest = 0L },
                                             onLinkItems = vm::linkToTrip,
                                             onUnlink = vm::unlinkFromTrip,
                                             autoOpenAdd = autoOpenTrip,

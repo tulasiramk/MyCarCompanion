@@ -78,12 +78,15 @@ fun TripsScreen(
     onAddTrip: (Trip) -> Unit,
     onUpdateTrip: (Trip) -> Unit,
     onDeleteTrip: (Long) -> Unit,
-    onAddExpense: (NewExpense) -> Unit,
+    onAddExpense: (List<NewExpense>) -> Unit,
     onLinkItems: (tripId: Long, fuelIds: List<Long>, expenseIds: List<Long>) -> Unit,
     onUnlink: (TripItemType, Long) -> Unit,
     autoOpenAdd: Boolean = false,
     onAutoOpenHandled: () -> Unit = {},
     onDetailOpenChange: (Boolean) -> Unit = {},
+    /** Opens this trip's page (used when a timeline row is tapped); 0 = none. */
+    openTripRequest: Long = 0L,
+    onOpenTripHandled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val cur = state.carProfile.currencySymbol
@@ -92,6 +95,12 @@ fun TripsScreen(
         summarizeAllTrips(state.trips, state.tripLinks, rawFuel, state.expenseLogs)
     }
     var openId by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(openTripRequest, state.trips) {
+        if (openTripRequest > 0L) {
+            if (state.trips.any { it.id == openTripRequest }) openId = openTripRequest
+            onOpenTripHandled()
+        }
+    }
     var creating by remember { mutableStateOf(false) }
 
     LaunchedEffect(autoOpenAdd) {
@@ -278,7 +287,7 @@ private fun TripDetail(
     onBack: () -> Unit,
     onUpdateTrip: (Trip) -> Unit,
     onDeleteTrip: (Long) -> Unit,
-    onAddExpense: (NewExpense) -> Unit,
+    onAddExpense: (List<NewExpense>) -> Unit,
     onLinkItems: (Long, List<Long>, List<Long>) -> Unit,
     onUnlink: (TripItemType, Long) -> Unit,
     modifier: Modifier
