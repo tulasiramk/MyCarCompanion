@@ -33,6 +33,7 @@ import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.DateRange
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.carcoststats.app.data.InsuranceTermUnit
+import com.carcoststats.app.data.ValuationBasis
 import java.time.LocalDate
 
 private val CURRENCY_OPTIONS = listOf("₹", "$", "€", "£", "¥", "A$", "C$", "AED", "S$")
@@ -64,7 +65,7 @@ fun VehicleScreen(
     var isUsedPurchase by remember(profile) { mutableStateOf(profile.isUsedPurchase) }
     var previousOwners by remember(profile) { mutableStateOf(if (profile.previousOwnersCount > 0) profile.previousOwnersCount.toString() else "") }
     var origPurchaseDate by remember(profile) { mutableStateOf(profile.originalPurchaseDate) }
-    var origPurchasePrice by remember(profile) { mutableStateOf(if (profile.originalPurchasePrice > 0) fmt(profile.originalPurchasePrice) else "") }
+    var origPurchasePrice by remember(profile) { mutableStateOf(if (profile.originalPurchasePrice > 0) profile.originalPurchasePrice.toLong().toString() else "") }
     var valuationBasis by remember(profile) { mutableStateOf(profile.valuationBasis) }
     var currency by remember(profile) { mutableStateOf(profile.currencySymbol) }
     var initialOdo by remember(profile) { mutableStateOf(profile.initialOdometerKm.toString()) }
