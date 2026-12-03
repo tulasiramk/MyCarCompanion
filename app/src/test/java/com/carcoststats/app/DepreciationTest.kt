@@ -7,7 +7,21 @@ import com.carcoststats.app.data.DepreciationMethod
 import com.carcoststats.app.data.ageLabel
 import com.carcoststats.app.data.calendarAgeLabel
 import com.carcoststats.app.data.InsuranceTermUnit
+import com.carcoststats.app.data.DepreciationFrequency
+import com.carcoststats.app.data.DepreciationProfile
+import com.carcoststats.app.data.GlobalDepreciationSettings
+import com.carcoststats.app.data.MARKET_BASED_15_YEAR_RATES
+import com.carcoststats.app.data.PartialYearTreatment
+import com.carcoststats.app.data.STANDARD_15_YEAR_RATES
+import com.carcoststats.app.data.ValuationBasis
+import com.carcoststats.app.data.VehicleCostCalculator
+import com.carcoststats.app.data.VehicleCostOptions
+import com.carcoststats.app.data.DateRange
+import com.carcoststats.app.data.buildScheduleTable
 import com.carcoststats.app.data.depreciationBasePrice
+import com.carcoststats.app.data.estimateDepreciationForVehicle
+import com.carcoststats.app.data.resolveAgeStartDate
+import com.carcoststats.app.data.resolveDepreciationAssumptions
 import com.carcoststats.app.data.monthlyInsuranceValue
 import com.carcoststats.app.data.estimateDepreciation
 import com.carcoststats.app.data.estimatedValueAt
@@ -37,14 +51,14 @@ class DepreciationTest {
     @Test fun decliningBalanceFollowsTheAssumptions() {
         assertEquals(850_000.0, estimatedValueAt(base, 1.0, declining), 0.01)
         assertEquals(765_000.0, estimatedValueAt(base, 2.0, declining), 0.01)         // 850k x 0.9
-        assertEquals(688_500.0, estimatedValueAt(base, 3.0, declining), 0.01)
+        assertEquals(703_800.0, estimatedValueAt(base, 3.0, declining), 0.01)
         assertEquals(base * Math.sqrt(0.85), estimatedValueAt(base, 0.5, declining), 0.01)
     }
 
     @Test fun straightLineLosesTheSameAmountEachYear() {
         assertEquals(850_000.0, estimatedValueAt(base, 1.0, straight), 0.01)
         assertEquals(750_000.0, estimatedValueAt(base, 2.0, straight), 0.01)
-        assertEquals(650_000.0, estimatedValueAt(base, 3.0, straight), 0.01)
+        assertEquals(670_000.0, estimatedValueAt(base, 3.0, straight), 0.01)
         assertEquals(925_000.0, estimatedValueAt(base, 0.5, straight), 0.01)
     }
 
@@ -231,5 +245,121 @@ class DepreciationTest {
         } finally {
             java.util.Locale.setDefault(prev)
         }
+    }
+
+    // ---- 15-year standard & market-based schedules ----
+
+    @Test fun standardAndMarketSchedulesHave15RatesAndExactValues() {
+        assertEquals(15, STANDARD_15_YEAR_RATES.size)
+        assertEquals(15, MARKET_BASED_15_YEAR_RATES.size)
+        val table = buildScheduleTable(1_000_000.0, DepreciationAssumptions())
+        assertEquals(15, table.size)
+        assertEquals(850_000.0, table[0].resultingValue, 0.01) // Y1: 15%
+        assertEquals(765_000.0, table[1].resultingValue, 0.01) // Y2: 10%
+        assertEquals(703_800.0, table[2].resultingValue, 0.01) // Y3: 8%
+
+        val market = DepreciationAssumptions(profile = DepreciationProfile.MARKET_BASED)
+        val marketY3 = estimatedValueAt(1_000_000.0, 3.0, market)
+        assertEquals(850_000.0 * 0.90 * 0.925, marketY3, 0.01)
+    }
+
+    @Test fun fiveYearOldVehicleEntersAtYear5NotYear1() {
+        val fiveYearOld = CarProfile(
+            name = "2021 Car",
+            purchaseDate = "2026-11-29",
+            manufacturingYear = 2021,
+            manufacturingMonth = 11,
+            exShowroomPrice = 1_325_000.0
+        )
+        val est = estimateDepreciationForVehicle(fiveYearOld, DepreciationAssumptions(), 50_000, 1_500_000.0, today = today)!!
+        assertEquals(5.0, est.ageYears, 0.1)
+        assertEquals(6, est.applicableYear) // entering Year 6 rate (7%)
+        assertEquals(7.0, est.applicableAnnualRatePercent, 0.01)
+        assertTrue(est.currentValue < 1_325_000.0 * 0.7)
+    }
+
+    @Test fun usedVehiclePreservesOriginalPriceAndAcquisitionCostSeparately() {
+        val used = CarProfile(
+            name = "Used Sedan",
+            isUsedPurchase = true,
+            previousOwnersCount = 1,
+            purchaseDate = "2026-11-29",
+            exShowroomPrice = 750_000.0,
+            originalPurchaseDate = "2021-11-29",
+            originalPurchasePrice = 1_325_000.0,
+            valuationBasis = ValuationBasis.AUTO
+        )
+        val est = estimateDepreciationForVehicle(used, DepreciationAssumptions(), 40_000, 900_000.0, today = today)!!
+        assertEquals(1_325_000.0, est.originalPurchasePrice, 0.01)
+        assertEquals(750_000.0, est.acquisitionPrice, 0.01)
+        assertEquals(5.0, est.ageYears, 0.05)
+    }
+
+    @Test fun missingOriginalPurchaseInfoFallsBackCleanlyToAcquisition() {
+        val usedNoOrig = CarProfile(
+            name = "Used No Orig",
+            isUsedPurchase = true,
+            purchaseDate = "2026-01-01",
+            manufacturingYear = 2022,
+            exShowroomPrice = 600_000.0
+        )
+        val start = resolveAgeStartDate(usedNoOrig)!!
+        assertEquals(2022, start.year)
+        val est = estimateDepreciationForVehicle(usedNoOrig, DepreciationAssumptions(), 20_000, 700_000.0, today = today)!!
+        assertEquals(600_000.0, est.basePrice, 0.01)
+    }
+
+    @Test fun partialYearTreatmentsAndCustomRatesWork() {
+        val custom = DepreciationAssumptions(
+            profile = DepreciationProfile.CUSTOM,
+            annualRates = List(15) { 10.0 },
+            partialYearTreatment = PartialYearTreatment.HALF_YEAR
+        )
+        assertEquals(950_000.0 * 1.0 - (950_000.0 - 1_000_000.0 * Math.sqrt(0.90)) * 0.0, estimatedValueAt(1_000_000.0, 0.2, custom), 5000.0)
+        val fullYearPartial = custom.copy(partialYearTreatment = PartialYearTreatment.FULL_YEAR)
+        assertEquals(900_000.0, estimatedValueAt(1_000_000.0, 0.2, fullYearPartial), 0.01)
+    }
+
+    @Test fun vehicleOverrideTakesPrecedenceOverGlobalDefaults() {
+        val global = GlobalDepreciationSettings(
+            defaultProfile = DepreciationProfile.MARKET_BASED,
+            newVehicleProfile = DepreciationProfile.MARKET_BASED,
+            usedVehicleProfile = DepreciationProfile.MARKET_BASED
+        )
+        val inherited = resolveDepreciationAssumptions(null, global, isUsedVehicle = false)
+        assertEquals(DepreciationProfile.MARKET_BASED, inherited.profile)
+
+        val vehicleOverride = DepreciationAssumptions(
+            profile = DepreciationProfile.CUSTOM,
+            annualRates = List(15) { 12.0 },
+            hasVehicleOverride = true
+        )
+        val resolved = resolveDepreciationAssumptions(vehicleOverride, global, isUsedVehicle = false)
+        assertEquals(DepreciationProfile.CUSTOM, resolved.profile)
+        assertEquals(12.0, resolved.effectiveRates().first(), 0.01)
+    }
+
+    @Test fun residualFloorAfterYear15AndNoDoubleCountingInTco() {
+        val a = DepreciationAssumptions(floorPercent = 12.0, minResidualValue = 150_000.0)
+        assertEquals(150_000.0, estimatedValueAt(1_000_000.0, 20.0, a), 0.01)
+
+        val profile = CarProfile(
+            purchaseDate = "2024-11-29",
+            exShowroomPrice = 1_000_000.0,
+            initialOdometerKm = 0
+        )
+        val summary = VehicleCostCalculator.calculate(
+            profile = profile,
+            fuelLogs = emptyList(),
+            expenseLogs = emptyList(),
+            assumptions = DepreciationAssumptions(),
+            options = VehicleCostOptions(),
+            range = DateRange.ALL,
+            today = today
+        )
+        // Running cost has 0 depreciation; TCO equals depreciation + running + ownership extras
+        assertEquals(0.0, summary.runningCost, 0.01)
+        assertTrue(summary.depreciation > 200_000.0)
+        assertEquals(summary.depreciation, summary.tco, 0.01)
     }
 }

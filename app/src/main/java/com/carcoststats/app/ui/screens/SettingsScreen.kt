@@ -80,6 +80,8 @@ fun SettingsScreen(
     onSetTextSize: (AppTextSize) -> Unit,
     onSetEconomyUnit: (com.carcoststats.app.data.EconomyUnit) -> Unit,
     onSetNumberStyle: (com.carcoststats.app.data.NumberStyle) -> Unit,
+    globalDepreciation: com.carcoststats.app.data.GlobalDepreciationSettings = com.carcoststats.app.data.GlobalDepreciationSettings(),
+    onSaveGlobalDepreciation: (com.carcoststats.app.data.GlobalDepreciationSettings) -> Unit = {},
     onSetAutoBackupEnabled: (Boolean) -> Unit,
     onRegisterAutoBackupUri: (Uri) -> Unit,
     onExportBackupUri: (Uri, String?) -> Unit,
@@ -284,13 +286,19 @@ fun SettingsScreen(
                     onClick = { showPdfRangeDialog = true },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Export PDF Report") }
+            }
+        }
+
+        // Security: App Lock as its own top-level card outside Backup & Export
+        item {
+            FlatCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("App lock", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text("App lock", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
                             "Ask for fingerprint / screen lock when opening the app",
                             style = MaterialTheme.typography.bodySmall,
@@ -299,6 +307,104 @@ fun SettingsScreen(
                     }
                     Switch(checked = appLockEnabled, onCheckedChange = onSetAppLockEnabled)
                 }
+            }
+        }
+
+        // Vehicle Cost Settings -> Depreciation (Global defaults)
+        item {
+            var expandDep by remember { mutableStateOf(false) }
+            var confirmRestoreProfile by remember { mutableStateOf<com.carcoststats.app.data.DepreciationProfile?>(null) }
+            FolderCard(
+                title = "Vehicle Cost Settings • Depreciation",
+                subtitle = "Global default: ${globalDepreciation.defaultProfile.label}",
+                expanded = expandDep,
+                onToggle = { expandDep = !expandDep }
+            ) {
+                Text("Global default profile", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                com.carcoststats.app.data.DepreciationProfile.entries.forEach { prof ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            onSaveGlobalDepreciation(globalDepreciation.copy(defaultProfile = prof))
+                        }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        androidx.compose.material3.RadioButton(
+                            selected = globalDepreciation.defaultProfile == prof,
+                            onClick = { onSaveGlobalDepreciation(globalDepreciation.copy(defaultProfile = prof)) }
+                        )
+                        Text(prof.label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                Text("Default for new vehicles", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.carcoststats.app.data.DepreciationProfile.entries.forEach { prof ->
+                        FilterChip(
+                            selected = globalDepreciation.newVehicleProfile == prof,
+                            onClick = { onSaveGlobalDepreciation(globalDepreciation.copy(newVehicleProfile = prof)) },
+                            label = { Text(prof.label.substringBefore(" –").substringBefore(" Schedule")) }
+                        )
+                    }
+                }
+                Text("Default for used vehicles", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.carcoststats.app.data.DepreciationProfile.entries.forEach { prof ->
+                        FilterChip(
+                            selected = globalDepreciation.usedVehicleProfile == prof,
+                            onClick = { onSaveGlobalDepreciation(globalDepreciation.copy(usedVehicleProfile = prof)) },
+                            label = { Text(prof.label.substringBefore(" –").substringBefore(" Schedule")) }
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { confirmRestoreProfile = com.carcoststats.app.data.DepreciationProfile.STANDARD_15_YEAR },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Restore Standard") }
+                    OutlinedButton(
+                        onClick = { confirmRestoreProfile = com.carcoststats.app.data.DepreciationProfile.MARKET_BASED },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Restore Market") }
+                }
+                Text(
+                    "Vehicle-specific overrides in More → Value & Depreciation always take precedence over global defaults.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            confirmRestoreProfile?.let { target ->
+                AlertDialog(
+                    onDismissRequest = { confirmRestoreProfile = null },
+                    title = { Text("Restore global schedule?") },
+                    text = { Text("Reset global depreciation rates to ${target.label}? Recorded vehicle prices and expenses will not change.") },
+                    confirmButton = {
+                        Button(onClick = {
+                            val rates = if (target == com.carcoststats.app.data.DepreciationProfile.MARKET_BASED) {
+                                com.carcoststats.app.data.MARKET_BASED_15_YEAR_RATES
+                            } else {
+                                com.carcoststats.app.data.STANDARD_15_YEAR_RATES
+                            }
+                            onSaveGlobalDepreciation(
+                                globalDepreciation.copy(
+                                    defaultProfile = target,
+                                    newVehicleProfile = target,
+                                    usedVehicleProfile = target,
+                                    customRates = rates
+                                )
+                            )
+                            confirmRestoreProfile = null
+                        }) { Text("Restore") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmRestoreProfile = null }) { Text("Cancel") }
+                    }
+                )
             }
         }
 

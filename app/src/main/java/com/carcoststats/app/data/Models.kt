@@ -88,6 +88,12 @@ enum class ReminderType(val label: String) {
     OTHER("Other")
 }
 
+enum class ValuationBasis(val label: String) {
+    AUTO("Automatic (original if known, else acquisition)"),
+    ORIGINAL_PURCHASE("Original vehicle purchase price"),
+    CURRENT_ACQUISITION("Current owner acquisition price")
+}
+
 data class CarProfile(
     val id: Long = 0L,
     val name: String = "My Car",
@@ -115,7 +121,16 @@ data class CarProfile(
     val insuranceNextDueDate: String = "",
     val insurancePremium: Double = 0.0,
     val isArchived: Boolean = false,
-    val fuelType: FuelType = FuelType.PETROL
+    val fuelType: FuelType = FuelType.PETROL,
+    // Initial vehicle age & ownership history for 15-year depreciation
+    val manufacturingYear: Int = 0,
+    val manufacturingMonth: Int = 0,
+    val registrationDate: String = "",
+    val isUsedPurchase: Boolean = false,
+    val previousOwnersCount: Int = 0,
+    val originalPurchaseDate: String = "",
+    val originalPurchasePrice: Double = 0.0,
+    val valuationBasis: ValuationBasis = ValuationBasis.AUTO
 ) {
     val totalPurchaseCost: Double
         get() = exShowroomPrice + registrationAndTax + initialInsurance + accessoriesCost

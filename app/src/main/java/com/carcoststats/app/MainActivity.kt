@@ -150,13 +150,13 @@ enum class AppTab(
     DASHBOARD("Home", Icons.Outlined.Dashboard, Icons.Default.Dashboard),
     TIMELINE("Timeline", Icons.Outlined.History, Icons.Default.History),
     FUEL("Fuel", Icons.Outlined.LocalGasStation, Icons.Default.LocalGasStation),
-    MAINTENANCE("Maintenance", Icons.Outlined.Build, Icons.Default.Build),
+    COSTS("Costs", Icons.AutoMirrored.Filled.ReceiptLong, Icons.AutoMirrored.Filled.ReceiptLong),
     MORE("More", Icons.Outlined.MoreHoriz, Icons.Default.MoreHoriz)
 }
 
 enum class MoreDestination(val title: String) {
     HUB("More"),
-    EXPENSES("Expenses & Bills"),
+    MAINTENANCE("Maintenance & Reminders"),
     TRIPS("Trips"),
     VEHICLE("Garage & Vehicle"),
     DOCUMENTS("Documents"),
@@ -199,6 +199,7 @@ class MainActivity : FragmentActivity() {
             val autoTripId by vm.autoTripId.collectAsState()
             val monthlyBudgets by vm.monthlyBudgets.collectAsState()
             val setupCardDismissed by vm.setupCardDismissed.collectAsState()
+            val globalDepreciation by vm.globalDepreciation.collectAsState()
 
             SideEffect { com.carcoststats.app.data.DisplayUnits.fuelType = state.carProfile.fuelType }
             LaunchedEffect(appLockEnabled) {
@@ -334,12 +335,12 @@ class MainActivity : FragmentActivity() {
                                 autoOpenFuel = true
                             }
                             ACTION_ADD_EXPENSE -> {
-                                currentTab = AppTab.MORE
-                                moreDestination = MoreDestination.EXPENSES
+                                currentTab = AppTab.COSTS
                                 autoOpenExpense = true
                             }
                             ACTION_OPEN_REMINDERS -> {
-                                currentTab = AppTab.MAINTENANCE
+                                currentTab = AppTab.MORE
+                                moreDestination = MoreDestination.MAINTENANCE
                                 remindersSection = 0
                             }
                         }
@@ -559,14 +560,15 @@ class MainActivity : FragmentActivity() {
                                         val careCount = remember(state) { state.attentionItems().size }
                                         IconButton(onClick = {
                                             speedDialOpen = false
-                                            currentTab = AppTab.MAINTENANCE
+                                            currentTab = AppTab.MORE
+                                            moreDestination = MoreDestination.MAINTENANCE
                                             remindersSection = 0
                                         }) {
                                             BadgedBox(badge = {
                                                 if (careCount > 0) Badge { Text(if (careCount > 9) "9+" else careCount.toString()) }
                                             }) {
                                                 Icon(
-                                                    if (currentTab == AppTab.MAINTENANCE && remindersSection == 0) Icons.Default.Notifications else Icons.Outlined.Notifications,
+                                                    if (currentTab == AppTab.MORE && moreDestination == MoreDestination.MAINTENANCE && remindersSection == 0) Icons.Default.Notifications else Icons.Outlined.Notifications,
                                                     contentDescription = if (careCount > 0) "Reminders: $careCount need attention" else "Reminders"
                                                 )
                                             }
@@ -586,13 +588,13 @@ class MainActivity : FragmentActivity() {
                             floatingActionButton = {
                                 val fabSpec: Pair<String, () -> Unit>? = when (currentTab) {
                                     AppTab.FUEL -> "Add Fuel Log" to { autoOpenFuel = true }
-                                    AppTab.MAINTENANCE -> if (remindersSection == 0) {
-                                        "Add Reminder" to { autoOpenReminder = true }
-                                    } else {
-                                        "Log Service" to { autoOpenMaintenance = true }
-                                    }
+                                    AppTab.COSTS -> "Add Cost" to { autoOpenExpense = true }
                                     AppTab.MORE -> when (moreDestination) {
-                                        MoreDestination.EXPENSES -> "Add Expense" to { autoOpenExpense = true }
+                                        MoreDestination.MAINTENANCE -> if (remindersSection == 0) {
+                                            "Add Reminder" to { autoOpenReminder = true }
+                                        } else {
+                                            "Log Service" to { autoOpenMaintenance = true }
+                                        }
                                         MoreDestination.TRIPS -> if (!tripDetailOpen) "New Trip" to { autoOpenTrip = true } else null
                                         MoreDestination.DOCUMENTS -> "Add Document" to { autoOpenDocument = true }
                                         else -> null
@@ -689,11 +691,13 @@ class MainActivity : FragmentActivity() {
                                                 onOpenAttention = { kind ->
                                                     when (kind) {
                                                         AttentionKind.REMINDER -> {
-                                                            currentTab = AppTab.MAINTENANCE
+                                                            currentTab = AppTab.MORE
+                                                            moreDestination = MoreDestination.MAINTENANCE
                                                             remindersSection = 0
                                                         }
                                                         AttentionKind.MAINTENANCE -> {
-                                                            currentTab = AppTab.MAINTENANCE
+                                                            currentTab = AppTab.MORE
+                                                            moreDestination = MoreDestination.MAINTENANCE
                                                             remindersSection = 1
                                                         }
                                                         AttentionKind.DOCUMENT -> {
@@ -726,7 +730,8 @@ class MainActivity : FragmentActivity() {
                                                             autoOpenDocument = true
                                                         }
                                                         SetupStep.REMINDERS -> {
-                                                            currentTab = AppTab.MAINTENANCE
+                                                            currentTab = AppTab.MORE
+                                                            moreDestination = MoreDestination.MAINTENANCE
                                                             remindersSection = 0
                                                             autoOpenReminder = true
                                                         }
@@ -750,11 +755,13 @@ class MainActivity : FragmentActivity() {
                                                 onOpenAttention = { kind ->
                                                     when (kind) {
                                                         AttentionKind.REMINDER -> {
-                                                            currentTab = AppTab.MAINTENANCE
+                                                            currentTab = AppTab.MORE
+                                                            moreDestination = MoreDestination.MAINTENANCE
                                                             remindersSection = 0
                                                         }
                                                         AttentionKind.MAINTENANCE -> {
-                                                            currentTab = AppTab.MAINTENANCE
+                                                            currentTab = AppTab.MORE
+                                                            moreDestination = MoreDestination.MAINTENANCE
                                                             remindersSection = 1
                                                         }
                                                         AttentionKind.DOCUMENT -> {
@@ -836,8 +843,7 @@ class MainActivity : FragmentActivity() {
                                                         TimelineKind.FUEL -> { fuelEditRequest = e.id; currentTab = AppTab.FUEL }
                                                         TimelineKind.COST -> {
                                                             expenseEditRequest = e.id
-                                                            currentTab = AppTab.MORE
-                                                            moreDestination = MoreDestination.EXPENSES
+                                                            currentTab = AppTab.COSTS
                                                         }
                                                         TimelineKind.TRIP -> {
                                                             tripOpenRequest = e.id
@@ -846,7 +852,8 @@ class MainActivity : FragmentActivity() {
                                                         }
                                                         TimelineKind.SERVICE -> {
                                                             remindersSection = 1
-                                                            currentTab = AppTab.MAINTENANCE
+                                                            currentTab = AppTab.MORE
+                                                            moreDestination = MoreDestination.MAINTENANCE
                                                         }
                                                         TimelineKind.DOCUMENT -> {
                                                             currentTab = AppTab.MORE
@@ -869,64 +876,64 @@ class MainActivity : FragmentActivity() {
                                                 onEditRequestHandled = { fuelEditRequest = 0L }
                                             )
 
-                                            AppTab.MAINTENANCE -> Column(modifier = Modifier.fillMaxSize()) {
-                                                SegmentedTabs(
-                                                    titles = listOf("Reminders", "Maintenance"),
-                                                    selectedIndex = remindersSection,
-                                                    onSelect = { remindersSection = it },
-                                                    modifier = Modifier.padding(horizontal = AppSpacing.ScreenHorizontal, vertical = 8.dp)
-                                                )
-                                                if (remindersSection == 0) {
-                                                    RemindersScreen(
-                                                        state = state,
-                                                        dateFormat = dateFormat,
-                                                        onAddReminder = vm::addReminder,
-                                                        onUpdateReminder = vm::updateReminder,
-                                                        onCompleteReminder = vm::completeReminder,
-                                                        onDeleteReminder = vm::deleteReminder,
-                                                        autoOpenAdd = autoOpenReminder,
-                                                        onAutoOpenHandled = { autoOpenReminder = false },
-                                                        modifier = Modifier.weight(1f)
-                                                    )
-                                                } else {
-                                                    MaintenanceScreen(
-                                                        state = state,
-                                                        dateFormat = dateFormat,
-                                                        onAddRecord = vm::addMaintenanceRecord,
-                                                        onUpdateRecord = vm::updateMaintenanceRecord,
-                                                        onDeleteRecord = vm::deleteMaintenanceRecord,
-                                                        onAddCategory = vm::addMaintenanceCategory,
-                                                        onUpdateCategory = vm::updateMaintenanceCategory,
-                                                        onDeleteCategory = vm::deleteMaintenanceCategory,
-                                                        onSetInterval = vm::setMaintenanceInterval,
-                                                        onResetInterval = vm::resetMaintenanceInterval,
-                                                        autoOpenAdd = autoOpenMaintenance,
-                                                        onAutoOpenHandled = { autoOpenMaintenance = false },
-                                                        modifier = Modifier.weight(1f)
-                                                    )
-                                                }
-                                            }
+                                            AppTab.COSTS -> ExpensesScreen(
+                                                state = state,
+                                                dateFormat = dateFormat,
+                                                onAddExpense = vm::addExpenses,
+                                                defaultTripId = activeTripId(state.trips, autoTripId),
+                                                editRequestId = expenseEditRequest,
+                                                onEditRequestHandled = { expenseEditRequest = 0L },
+                                                onUpdateExpense = vm::updateExpenseLog,
+                                                onDeleteExpense = vm::deleteExpenseLog,
+                                                autoOpenAdd = autoOpenExpense,
+                                                onAutoOpenHandled = { autoOpenExpense = false }
+                                            )
 
                                             AppTab.MORE -> when (subDest) {
                                                 MoreDestination.HUB -> MoreHubScreen(
-                                                    expenseCount = state.expenseLogs.size,
+                                                    reminderCount = state.reminders.size,
                                                     tripCount = state.trips.size,
                                                     documentCount = state.documents.size,
                                                     vehicleName = state.carProfile.name.ifBlank { "My Car" },
                                                     onSelect = { moreDestination = it }
                                                 )
-                                                MoreDestination.EXPENSES -> ExpensesScreen(
-                                                    state = state,
-                                                    dateFormat = dateFormat,
-                                                    onAddExpense = vm::addExpenses,
-                                                    defaultTripId = activeTripId(state.trips, autoTripId),
-                                                    editRequestId = expenseEditRequest,
-                                                    onEditRequestHandled = { expenseEditRequest = 0L },
-                                                    onUpdateExpense = vm::updateExpenseLog,
-                                                    onDeleteExpense = vm::deleteExpenseLog,
-                                                    autoOpenAdd = autoOpenExpense,
-                                                    onAutoOpenHandled = { autoOpenExpense = false }
-                                                )
+                                                MoreDestination.MAINTENANCE -> Column(modifier = Modifier.fillMaxSize()) {
+                                                    SegmentedTabs(
+                                                        titles = listOf("Reminders", "Maintenance"),
+                                                        selectedIndex = remindersSection,
+                                                        onSelect = { remindersSection = it },
+                                                        modifier = Modifier.padding(horizontal = AppSpacing.ScreenHorizontal, vertical = 8.dp)
+                                                    )
+                                                    if (remindersSection == 0) {
+                                                        RemindersScreen(
+                                                            state = state,
+                                                            dateFormat = dateFormat,
+                                                            onAddReminder = vm::addReminder,
+                                                            onUpdateReminder = vm::updateReminder,
+                                                            onCompleteReminder = vm::completeReminder,
+                                                            onDeleteReminder = vm::deleteReminder,
+                                                            autoOpenAdd = autoOpenReminder,
+                                                            onAutoOpenHandled = { autoOpenReminder = false },
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                    } else {
+                                                        MaintenanceScreen(
+                                                            state = state,
+                                                            dateFormat = dateFormat,
+                                                            onAddRecord = vm::addMaintenanceRecord,
+                                                            onUpdateRecord = vm::updateMaintenanceRecord,
+                                                            onDeleteRecord = vm::deleteMaintenanceRecord,
+                                                            onAddCategory = vm::addMaintenanceCategory,
+                                                            onUpdateCategory = vm::updateMaintenanceCategory,
+                                                            onDeleteCategory = vm::deleteMaintenanceCategory,
+                                                            onSetInterval = vm::setMaintenanceInterval,
+                                                            onResetInterval = vm::resetMaintenanceInterval,
+                                                            autoOpenAdd = autoOpenMaintenance,
+                                                            onAutoOpenHandled = { autoOpenMaintenance = false },
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                    }
+                                                }
                                                 MoreDestination.TRIPS -> TripsScreen(
                                                     state = state,
                                                     dateFormat = dateFormat,
@@ -995,7 +1002,9 @@ class MainActivity : FragmentActivity() {
                                                     onExportBackupUri = vm::exportBackupToUri,
                                                     onRestoreBackupUri = vm::restoreBackupFromUri,
                                                     onImportCsvUri = vm::importCsvFromUri,
-                                                    onGetCsvExport = vm::getCsvExportText
+                                                    onGetCsvExport = vm::getCsvExportText,
+                                                    globalDepreciation = globalDepreciation,
+                                                    onSaveGlobalDepreciation = vm::saveGlobalDepreciation
                                                 )
                                             }
                                         }
@@ -1074,15 +1083,15 @@ private data class MoreMenuItem(
 
 @Composable
 private fun MoreHubScreen(
-    expenseCount: Int,
+    reminderCount: Int,
     tripCount: Int,
     documentCount: Int,
     vehicleName: String,
     onSelect: (MoreDestination) -> Unit
 ) {
-    val items = remember(expenseCount, tripCount, documentCount, vehicleName) {
+    val items = remember(reminderCount, tripCount, documentCount, vehicleName) {
         listOf(
-            MoreMenuItem(MoreDestination.EXPENSES, "Expenses & Bills", "$expenseCount logged entries", Icons.AutoMirrored.Filled.ReceiptLong),
+            MoreMenuItem(MoreDestination.MAINTENANCE, "Maintenance & Reminders", "$reminderCount active reminders", Icons.Default.Build),
             MoreMenuItem(MoreDestination.TRIPS, "Trips", "$tripCount recorded trips", Icons.Default.Place),
             MoreMenuItem(MoreDestination.DOCUMENTS, "Documents", "$documentCount saved documents", Icons.Default.Description),
             MoreMenuItem(MoreDestination.VEHICLE, "Garage & Vehicle", vehicleName, Icons.Default.DirectionsCar),

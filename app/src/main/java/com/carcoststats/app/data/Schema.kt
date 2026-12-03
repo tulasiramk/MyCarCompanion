@@ -118,7 +118,20 @@ object Schema {
                 floor_percent REAL NOT NULL DEFAULT 10,
                 resale_haircut_percent REAL NOT NULL DEFAULT 10,
                 expected_km_per_year INTEGER NOT NULL DEFAULT 12000,
-                extra_km_penalty_percent REAL NOT NULL DEFAULT 0
+                extra_km_penalty_percent REAL NOT NULL DEFAULT 0,
+                profile TEXT NOT NULL DEFAULT 'STANDARD_15_YEAR',
+                annual_rates_json TEXT NOT NULL DEFAULT '',
+                post_y15_rate REAL NOT NULL DEFAULT 2,
+                min_residual_value REAL NOT NULL DEFAULT 0,
+                max_dep_percent REAL NOT NULL DEFAULT 100,
+                annual_cap_percent REAL NOT NULL DEFAULT 90,
+                start_date_override TEXT NOT NULL DEFAULT '',
+                frequency TEXT NOT NULL DEFAULT 'DAILY',
+                partial_year TEXT NOT NULL DEFAULT 'PRORATED_EXACT',
+                has_override INTEGER NOT NULL DEFAULT 0,
+                conservative_haircut REAL NOT NULL DEFAULT 15,
+                average_haircut REAL NOT NULL DEFAULT 10,
+                optimistic_haircut REAL NOT NULL DEFAULT 5
             )
             """.trimIndent()
         )

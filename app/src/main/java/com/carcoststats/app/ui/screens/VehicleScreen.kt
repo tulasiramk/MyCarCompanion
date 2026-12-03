@@ -58,6 +58,14 @@ fun VehicleScreen(
     var name by remember(profile) { mutableStateOf(profile.name) }
     var regNo by remember(profile) { mutableStateOf(profile.registrationNumber) }
     var purchaseDate by remember(profile) { mutableStateOf(profile.purchaseDate) }
+    var mfgYear by remember(profile) { mutableStateOf(if (profile.manufacturingYear > 0) profile.manufacturingYear.toString() else "") }
+    var mfgMonth by remember(profile) { mutableStateOf(if (profile.manufacturingMonth > 0) profile.manufacturingMonth.toString() else "") }
+    var regDate by remember(profile) { mutableStateOf(profile.registrationDate) }
+    var isUsedPurchase by remember(profile) { mutableStateOf(profile.isUsedPurchase) }
+    var previousOwners by remember(profile) { mutableStateOf(if (profile.previousOwnersCount > 0) profile.previousOwnersCount.toString() else "") }
+    var origPurchaseDate by remember(profile) { mutableStateOf(profile.originalPurchaseDate) }
+    var origPurchasePrice by remember(profile) { mutableStateOf(if (profile.originalPurchasePrice > 0) fmt(profile.originalPurchasePrice) else "") }
+    var valuationBasis by remember(profile) { mutableStateOf(profile.valuationBasis) }
     var currency by remember(profile) { mutableStateOf(profile.currencySymbol) }
     var initialOdo by remember(profile) { mutableStateOf(profile.initialOdometerKm.toString()) }
 
@@ -122,7 +130,15 @@ fun VehicleScreen(
         insuranceNextDueDate = insNextDate.trim(),
         insurancePremium = insPremium.toDoubleOrNull() ?: 0.0,
         isArchived = profile.isArchived,
-        fuelType = fuelType
+        fuelType = fuelType,
+        manufacturingYear = mfgYear.toIntOrNull()?.coerceIn(1950, 2100) ?: 0,
+        manufacturingMonth = mfgMonth.toIntOrNull()?.coerceIn(1, 12) ?: 0,
+        registrationDate = regDate.trim(),
+        isUsedPurchase = isUsedPurchase,
+        previousOwnersCount = if (isUsedPurchase) (previousOwners.toIntOrNull() ?: 0).coerceAtLeast(0) else 0,
+        originalPurchaseDate = if (isUsedPurchase) origPurchaseDate.trim() else "",
+        originalPurchasePrice = if (isUsedPurchase) (origPurchasePrice.toDoubleOrNull() ?: 0.0) else 0.0,
+        valuationBasis = valuationBasis
     )
 
     val liveProfile = buildCurrentProfile()
@@ -233,6 +249,84 @@ fun VehicleScreen(
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
+                }
+                Text("Ownership status", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !isUsedPurchase,
+                        onClick = { isUsedPurchase = false; savedBanner = false },
+                        label = { Text("Purchased new") }
+                    )
+                    FilterChip(
+                        selected = isUsedPurchase,
+                        onClick = { isUsedPurchase = true; savedBanner = false },
+                        label = { Text("Purchased used") }
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = mfgYear,
+                        onValueChange = { mfgYear = it.filter(Char::isDigit).take(4); savedBanner = false },
+                        label = { Text("Mfg year") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = mfgMonth,
+                        onValueChange = { mfgMonth = it.filter(Char::isDigit).take(2); savedBanner = false },
+                        label = { Text("Mfg month (1-12)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                DatePickerField(
+                    value = regDate,
+                    onValueChange = { regDate = it; savedBanner = false },
+                    label = "Registration date (optional)",
+                    dateFormat = dateFormat,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (isUsedPurchase) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = previousOwners,
+                            onValueChange = { previousOwners = it.filter(Char::isDigit); savedBanner = false },
+                            label = { Text("Previous owners") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = origPurchasePrice,
+                            onValueChange = { origPurchasePrice = it; savedBanner = false },
+                            label = { Text("Orig. price ($currency)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    DatePickerField(
+                        value = origPurchaseDate,
+                        onValueChange = { origPurchaseDate = it; savedBanner = false },
+                        label = "Original purchase date (if known)",
+                        dateFormat = dateFormat,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Depreciation basis", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ValuationBasis.entries.forEach { basis ->
+                            FilterChip(
+                                selected = valuationBasis == basis,
+                                onClick = { valuationBasis = basis; savedBanner = false },
+                                label = { Text(basis.name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }) }
+                            )
+                        }
+                    }
                 }
                 Text("Currency", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 Row(

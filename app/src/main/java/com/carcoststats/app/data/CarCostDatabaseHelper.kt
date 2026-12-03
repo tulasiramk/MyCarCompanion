@@ -36,7 +36,15 @@ class CarCostDatabaseHelper(context: Context) :
                 insurance_next_due_date TEXT NOT NULL DEFAULT '',
                 insurance_premium REAL NOT NULL DEFAULT 0,
                 is_archived INTEGER NOT NULL DEFAULT 0,
-                fuel_type TEXT NOT NULL DEFAULT 'PETROL'
+                fuel_type TEXT NOT NULL DEFAULT 'PETROL',
+                manufacturing_year INTEGER NOT NULL DEFAULT 0,
+                manufacturing_month INTEGER NOT NULL DEFAULT 0,
+                registration_date TEXT NOT NULL DEFAULT '',
+                is_used_purchase INTEGER NOT NULL DEFAULT 0,
+                previous_owners_count INTEGER NOT NULL DEFAULT 0,
+                original_purchase_date TEXT NOT NULL DEFAULT '',
+                original_purchase_price REAL NOT NULL DEFAULT 0,
+                valuation_basis TEXT NOT NULL DEFAULT 'AUTO'
             )
             """.trimIndent()
         )
@@ -153,6 +161,28 @@ class CarCostDatabaseHelper(context: Context) :
         addColumnIfMissing(db, TABLE_CAR, "is_archived", "INTEGER NOT NULL DEFAULT 0")
         // v9: fuel type (petrol, diesel, CNG, hybrid, electric)
         addColumnIfMissing(db, TABLE_CAR, "fuel_type", "TEXT NOT NULL DEFAULT 'PETROL'")
+        addColumnIfMissing(db, TABLE_CAR, "manufacturing_year", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "manufacturing_month", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "registration_date", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, TABLE_CAR, "is_used_purchase", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "previous_owners_count", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "original_purchase_date", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, TABLE_CAR, "original_purchase_price", "REAL NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, TABLE_CAR, "valuation_basis", "TEXT NOT NULL DEFAULT 'AUTO'")
+
+        addColumnIfMissing(db, Schema.TABLE_DEPRECIATION, "profile", "TEXT NOT NULL DEFAULT 'STANDARD_15_YEAR'")
+        addColumnIfMissing(db, Schema.TABLE_DEPRECIATION, "annual_rates_json", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, Schema.TABLE_DEPRECIATION, "post_y15_rate", "REAL NOT NULL DEFAULT 2")
+        addColumnIfMissing(db, Schema.TABLE_DEPRECIATION, "min_residual_value", "REAL NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, Schema.TABLE_DEPRECIATION, "max_dep_percent", "REAL NOT NULL DEFAULT 100")
+        addColumnIfMissing(db, Schema.TABLE_DEPRECIATION, "annual_cap_percent", "REAL NOT NULL DEFAULT 90")
+        addColumnIfMissing(db, Schema.TABLE_DEPRECIATION, "start_date_override", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, Schema.TABLE_DEPRECIATION, "frequency", "TEXT NOT NULL DEFAULT 'DAILY'")
+        addColumnIfMissing(db, Schema.TABLE_DEPRECIATION, "partial_year", "TEXT NOT NULL DEFAULT 'PRORATED_EXACT'")
+        addColumnIfMissing(db, Schema.TABLE_DEPRECIATION, "has_override", "INTEGER NOT NULL DEFAULT 0")
+        addColumnIfMissing(db, Schema.TABLE_DEPRECIATION, "conservative_haircut", "REAL NOT NULL DEFAULT 15")
+        addColumnIfMissing(db, Schema.TABLE_DEPRECIATION, "average_haircut", "REAL NOT NULL DEFAULT 10")
+        addColumnIfMissing(db, Schema.TABLE_DEPRECIATION, "optimistic_haircut", "REAL NOT NULL DEFAULT 5")
 
         addColumnIfMissing(db, TABLE_FUEL, "station", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, TABLE_FUEL, "notes", "TEXT NOT NULL DEFAULT ''")
@@ -324,7 +354,15 @@ class CarCostDatabaseHelper(context: Context) :
                         insuranceNextDueDate = c.str("insurance_next_due_date"),
                         insurancePremium = c.dbl("insurance_premium"),
                         isArchived = c.int("is_archived") == 1,
-                        fuelType = runCatching { FuelType.valueOf(c.str("fuel_type")) }.getOrDefault(FuelType.PETROL)
+                        fuelType = runCatching { FuelType.valueOf(c.str("fuel_type")) }.getOrDefault(FuelType.PETROL),
+                        manufacturingYear = c.int("manufacturing_year"),
+                        manufacturingMonth = c.int("manufacturing_month"),
+                        registrationDate = c.str("registration_date"),
+                        isUsedPurchase = c.int("is_used_purchase") == 1,
+                        previousOwnersCount = c.int("previous_owners_count"),
+                        originalPurchaseDate = c.str("original_purchase_date"),
+                        originalPurchasePrice = c.dbl("original_purchase_price"),
+                        valuationBasis = runCatching { ValuationBasis.valueOf(c.str("valuation_basis")) }.getOrDefault(ValuationBasis.AUTO)
                     )
                 )
             }
@@ -359,6 +397,14 @@ class CarCostDatabaseHelper(context: Context) :
             put("insurance_premium", profile.insurancePremium)
             put("is_archived", if (profile.isArchived) 1 else 0)
             put("fuel_type", profile.fuelType.name)
+            put("manufacturing_year", profile.manufacturingYear)
+            put("manufacturing_month", profile.manufacturingMonth)
+            put("registration_date", profile.registrationDate)
+            put("is_used_purchase", if (profile.isUsedPurchase) 1 else 0)
+            put("previous_owners_count", profile.previousOwnersCount)
+            put("original_purchase_date", profile.originalPurchaseDate)
+            put("original_purchase_price", profile.originalPurchasePrice)
+            put("valuation_basis", profile.valuationBasis.name)
         }
         return writableDatabase.insertWithOnConflict(TABLE_CAR, null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -909,6 +955,10 @@ class CarCostDatabaseHelper(context: Context) :
             "SELECT * FROM ${Schema.TABLE_DEPRECIATION} WHERE vehicle_id = ?", arrayOf(vehicleId.toString())
         ).use { c ->
             if (!c.moveToFirst()) return null
+            val rawRates = c.str("annual_rates_json")
+            val parsedRates = if (rawRates.isBlank()) emptyList() else {
+                rawRates.split(",").mapNotNull { it.trim().toDoubleOrNull() }.takeIf { it.size == 15 } ?: emptyList()
+            }
             return DepreciationAssumptions(
                 method = runCatching { DepreciationMethod.valueOf(c.str("method")) }
                     .getOrDefault(DepreciationMethod.DECLINING_BALANCE),
@@ -917,7 +967,23 @@ class CarCostDatabaseHelper(context: Context) :
                 floorPercent = c.dbl("floor_percent"),
                 resaleHaircutPercent = c.dbl("resale_haircut_percent"),
                 expectedKmPerYear = c.int("expected_km_per_year"),
-                extraKmPenaltyPercentPer10k = c.dbl("extra_km_penalty_percent")
+                extraKmPenaltyPercentPer10k = c.dbl("extra_km_penalty_percent"),
+                profile = runCatching { DepreciationProfile.valueOf(c.str("profile")) }
+                    .getOrDefault(DepreciationProfile.STANDARD_15_YEAR),
+                annualRates = parsedRates,
+                postYear15RatePercent = c.dbl("post_y15_rate").let { if (it <= 0.0 && rawRates.isBlank()) 2.0 else it },
+                minResidualValue = c.dbl("min_residual_value"),
+                maxDepreciationPercent = c.dbl("max_dep_percent").let { if (it <= 0.0 && rawRates.isBlank()) 100.0 else it },
+                annualCapPercent = c.dbl("annual_cap_percent").let { if (it <= 0.0 && rawRates.isBlank()) 90.0 else it },
+                startDateOverride = c.str("start_date_override"),
+                frequency = runCatching { DepreciationFrequency.valueOf(c.str("frequency")) }
+                    .getOrDefault(DepreciationFrequency.DAILY),
+                partialYearTreatment = runCatching { PartialYearTreatment.valueOf(c.str("partial_year")) }
+                    .getOrDefault(PartialYearTreatment.PRORATED_EXACT),
+                hasVehicleOverride = c.int("has_override") == 1,
+                conservativeHaircutPercent = c.dbl("conservative_haircut").let { if (it <= 0.0 && rawRates.isBlank()) 15.0 else it },
+                averageHaircutPercent = c.dbl("average_haircut").let { if (it <= 0.0 && rawRates.isBlank()) 10.0 else it },
+                optimisticHaircutPercent = c.dbl("optimistic_haircut").let { if (it <= 0.0 && rawRates.isBlank()) 5.0 else it }
             ).sanitized()
         }
     }
@@ -933,6 +999,19 @@ class CarCostDatabaseHelper(context: Context) :
             put("resale_haircut_percent", s.resaleHaircutPercent)
             put("expected_km_per_year", s.expectedKmPerYear)
             put("extra_km_penalty_percent", s.extraKmPenaltyPercentPer10k)
+            put("profile", s.profile.name)
+            put("annual_rates_json", if (s.annualRates.size == 15) s.annualRates.joinToString(",") else "")
+            put("post_y15_rate", s.postYear15RatePercent)
+            put("min_residual_value", s.minResidualValue)
+            put("max_dep_percent", s.maxDepreciationPercent)
+            put("annual_cap_percent", s.annualCapPercent)
+            put("start_date_override", s.startDateOverride)
+            put("frequency", s.frequency.name)
+            put("partial_year", s.partialYearTreatment.name)
+            put("has_override", if (s.hasVehicleOverride) 1 else 0)
+            put("conservative_haircut", s.conservativeHaircutPercent)
+            put("average_haircut", s.averageHaircutPercent)
+            put("optimistic_haircut", s.optimisticHaircutPercent)
         }
         writableDatabase.replace(Schema.TABLE_DEPRECIATION, null, cv)
     }

@@ -355,24 +355,35 @@ object VehicleCostCalculator {
         range: DateRange,
         today: LocalDate
     ): Pair<Double, Double> {
-        val base = depreciationBasePrice(profile, options.includeRegistrationInDepreciation)
-        val totalAge = vehicleAgeYears(profile.purchaseDate, today) ?: 0.0
+        val acquisitionBase = depreciationBasePrice(profile, options.includeRegistrationInDepreciation)
+        val historicalBase = when (profile.valuationBasis) {
+            ValuationBasis.CURRENT_ACQUISITION -> acquisitionBase
+            ValuationBasis.ORIGINAL_PURCHASE -> if (profile.originalPurchasePrice > 0) profile.originalPurchasePrice else acquisitionBase
+            ValuationBasis.AUTO -> if (profile.isUsedPurchase && profile.originalPurchasePrice > 0) profile.originalPurchasePrice else acquisitionBase
+        }
+        val startDate = resolveAgeStartDate(profile, assumptions)?.toString() ?: profile.purchaseDate
+        val totalAge = vehicleAgeYears(profile, assumptions, today) ?: 0.0
         if (profile.estimatedResaleValue > 0 && profile.totalPurchaseCost > 0) {
             val lifetimeDep = (profile.totalPurchaseCost - profile.estimatedResaleValue).coerceAtLeast(0.0)
             val periodDep = if (range == DateRange.ALL) lifetimeDep else lifetimeDep * periodFractionOfOwnership(profile.purchaseDate, range, today)
             return periodDep to profile.estimatedResaleValue
         }
-        if (base <= 0.0) return 0.0 to 0.0
+        if (historicalBase <= 0.0) return 0.0 to 0.0
         val a = assumptions.sanitized()
-        val endValue = estimatedValueAt(base, totalAge, a, lifetimeDistance)
+        val endValue = estimatedValueAt(historicalBase, totalAge, a, lifetimeDistance)
         val resale = endValue * (1.0 - a.resaleHaircutPercent / 100.0)
         if (range == DateRange.ALL) {
-            return (base - endValue).coerceAtLeast(0.0) to resale
+            val dep = if (profile.isUsedPurchase && acquisitionBase > 0 && profile.originalPurchasePrice > 0) {
+                (acquisitionBase - endValue).coerceAtLeast(0.0)
+            } else {
+                (historicalBase - endValue).coerceAtLeast(0.0)
+            }
+            return dep to resale
         }
-        val periodAge = periodYears(profile.purchaseDate, range, today)
+        val periodAge = periodYears(startDate, range, today)
         val startAge = (totalAge - periodAge).coerceAtLeast(0.0)
         val startKm = if (totalAge > 0) (lifetimeDistance * (startAge / totalAge)).toInt() else 0
-        val startValue = estimatedValueAt(base, startAge, a, startKm)
+        val startValue = estimatedValueAt(historicalBase, startAge, a, startKm)
         return (startValue - endValue).coerceAtLeast(0.0) to resale
     }
 }

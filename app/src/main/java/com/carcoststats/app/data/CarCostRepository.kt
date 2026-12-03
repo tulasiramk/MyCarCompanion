@@ -130,7 +130,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
             trips = trips,
             tripLinks = safe(emptyList()) { dbHelper.getTripLinks(active.id) },
             documents = activeDocs,
-            depreciation = savedDepreciation ?: DepreciationAssumptions(),
+            depreciation = if (prefs != null) resolveDepreciationAssumptions(savedDepreciation, DepreciationPreferences.load(prefs), active.isUsedPurchase) else (savedDepreciation ?: DepreciationAssumptions()),
             hasCustomDepreciation = savedDepreciation != null,
             vehicleFuelSummaries = fuelSummaries,
             vehicleMeta = vehicleMeta

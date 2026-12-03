@@ -26,6 +26,8 @@ import com.carcoststats.app.data.ExpenseCategory
 import com.carcoststats.app.data.ExpenseLog
 import com.carcoststats.app.data.FuelLog
 import com.carcoststats.app.data.DepreciationAssumptions
+import com.carcoststats.app.data.DepreciationPreferences
+import com.carcoststats.app.data.GlobalDepreciationSettings
 import com.carcoststats.app.data.DocumentStore
 import com.carcoststats.app.data.ReceiptStore
 import com.carcoststats.app.data.MaintenanceCategory
@@ -88,6 +90,9 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
     /** Optional monthly spending budget per vehicle id (kept on this phone, not in backups). */
     private val _monthlyBudgets = MutableStateFlow(loadMonthlyBudgets())
     val monthlyBudgets: StateFlow<Map<Long, Double>> = _monthlyBudgets.asStateFlow()
+
+    private val _globalDepreciation = MutableStateFlow(DepreciationPreferences.load(prefs))
+    val globalDepreciation: StateFlow<GlobalDepreciationSettings> = _globalDepreciation.asStateFlow()
 
     private val _setupCardDismissed = MutableStateFlow(prefs.getBoolean("setup_card_dismissed", false))
     val setupCardDismissed: StateFlow<Boolean> = _setupCardDismissed.asStateFlow()
@@ -785,6 +790,12 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
 
     fun resetDepreciation() {
         viewModelScope.launch { repository.resetDepreciation(); afterChange() }
+    }
+
+    fun saveGlobalDepreciation(settings: GlobalDepreciationSettings) {
+        DepreciationPreferences.save(prefs, settings)
+        _globalDepreciation.value = settings
+        viewModelScope.launch { repository.refresh(); afterChange() }
     }
 
     // ---------------- Document locker ----------------

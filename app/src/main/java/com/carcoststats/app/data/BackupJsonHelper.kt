@@ -208,6 +208,14 @@ object BackupJsonHelper {
             put("insurancePremium", p.insurancePremium)
             if (p.isArchived) put("isArchived", true)
             if (p.fuelType != FuelType.PETROL) put("fuelType", p.fuelType.name)
+            if (p.manufacturingYear > 0) put("manufacturingYear", p.manufacturingYear)
+            if (p.manufacturingMonth > 0) put("manufacturingMonth", p.manufacturingMonth)
+            if (p.registrationDate.isNotBlank()) put("registrationDate", p.registrationDate)
+            if (p.isUsedPurchase) put("isUsedPurchase", true)
+            if (p.previousOwnersCount > 0) put("previousOwnersCount", p.previousOwnersCount)
+            if (p.originalPurchaseDate.isNotBlank()) put("originalPurchaseDate", p.originalPurchaseDate)
+            if (p.originalPurchasePrice > 0.0) put("originalPurchasePrice", p.originalPurchasePrice)
+            if (p.valuationBasis != ValuationBasis.AUTO) put("valuationBasis", p.valuationBasis.name)
         }
 
         val fuelArr = JSONArray()
@@ -290,6 +298,19 @@ object BackupJsonHelper {
                     put("resaleHaircutPercent", d.resaleHaircutPercent)
                     put("expectedKmPerYear", d.expectedKmPerYear)
                     put("extraKmPenaltyPercentPer10k", d.extraKmPenaltyPercentPer10k)
+                    if (d.profile != DepreciationProfile.STANDARD_15_YEAR) put("profile", d.profile.name)
+                    if (d.annualRates.size == 15) put("annualRates", org.json.JSONArray(d.annualRates))
+                    if (d.postYear15RatePercent != 2.0) put("postYear15RatePercent", d.postYear15RatePercent)
+                    if (d.minResidualValue > 0.0) put("minResidualValue", d.minResidualValue)
+                    if (d.maxDepreciationPercent != 100.0) put("maxDepreciationPercent", d.maxDepreciationPercent)
+                    if (d.annualCapPercent != 90.0) put("annualCapPercent", d.annualCapPercent)
+                    if (d.startDateOverride.isNotBlank()) put("startDateOverride", d.startDateOverride)
+                    if (d.frequency != DepreciationFrequency.DAILY) put("frequency", d.frequency.name)
+                    if (d.partialYearTreatment != PartialYearTreatment.PRORATED_EXACT) put("partialYearTreatment", d.partialYearTreatment.name)
+                    if (d.hasVehicleOverride) put("hasVehicleOverride", true)
+                    if (d.conservativeHaircutPercent != 15.0) put("conservativeHaircutPercent", d.conservativeHaircutPercent)
+                    if (d.averageHaircutPercent != 10.0) put("averageHaircutPercent", d.averageHaircutPercent)
+                    if (d.optimisticHaircutPercent != 5.0) put("optimisticHaircutPercent", d.optimisticHaircutPercent)
                 })
             }
             put("trips", JSONArray().also { a ->
@@ -425,7 +446,15 @@ object BackupJsonHelper {
             insuranceNextDueDate = pObj.optString("insuranceNextDueDate", ""),
             insurancePremium = pObj.optDouble("insurancePremium", 0.0),
             isArchived = pObj.optBoolean("isArchived", false),
-            fuelType = runCatching { FuelType.valueOf(pObj.optString("fuelType", "PETROL")) }.getOrDefault(FuelType.PETROL)
+            fuelType = runCatching { FuelType.valueOf(pObj.optString("fuelType", "PETROL")) }.getOrDefault(FuelType.PETROL),
+            manufacturingYear = pObj.optInt("manufacturingYear", 0),
+            manufacturingMonth = pObj.optInt("manufacturingMonth", 0),
+            registrationDate = pObj.optString("registrationDate", ""),
+            isUsedPurchase = pObj.optBoolean("isUsedPurchase", false),
+            previousOwnersCount = pObj.optInt("previousOwnersCount", 0),
+            originalPurchaseDate = pObj.optString("originalPurchaseDate", ""),
+            originalPurchasePrice = pObj.optDouble("originalPurchasePrice", 0.0),
+            valuationBasis = runCatching { ValuationBasis.valueOf(pObj.optString("valuationBasis", "AUTO")) }.getOrDefault(ValuationBasis.AUTO)
         )
 
         val fuels = mutableListOf<FuelLog>()
@@ -547,7 +576,22 @@ object BackupJsonHelper {
                 floorPercent = d.optDouble("floorPercent", 10.0),
                 resaleHaircutPercent = d.optDouble("resaleHaircutPercent", 10.0),
                 expectedKmPerYear = d.optInt("expectedKmPerYear", 12000),
-                extraKmPenaltyPercentPer10k = d.optDouble("extraKmPenaltyPercentPer10k", 0.0)
+                extraKmPenaltyPercentPer10k = d.optDouble("extraKmPenaltyPercentPer10k", 0.0),
+                profile = runCatching { DepreciationProfile.valueOf(d.optString("profile", "")) }.getOrDefault(DepreciationProfile.STANDARD_15_YEAR),
+                annualRates = d.optJSONArray("annualRates")?.let { arr ->
+                    (0 until arr.length()).map { idx -> arr.optDouble(idx, 0.0) }.takeIf { it.size == 15 }
+                } ?: emptyList(),
+                postYear15RatePercent = d.optDouble("postYear15RatePercent", 2.0),
+                minResidualValue = d.optDouble("minResidualValue", 0.0),
+                maxDepreciationPercent = d.optDouble("maxDepreciationPercent", 100.0),
+                annualCapPercent = d.optDouble("annualCapPercent", 90.0),
+                startDateOverride = d.optString("startDateOverride", ""),
+                frequency = runCatching { DepreciationFrequency.valueOf(d.optString("frequency", "")) }.getOrDefault(DepreciationFrequency.DAILY),
+                partialYearTreatment = runCatching { PartialYearTreatment.valueOf(d.optString("partialYearTreatment", "")) }.getOrDefault(PartialYearTreatment.PRORATED_EXACT),
+                hasVehicleOverride = d.optBoolean("hasVehicleOverride", false),
+                conservativeHaircutPercent = d.optDouble("conservativeHaircutPercent", 15.0),
+                averageHaircutPercent = d.optDouble("averageHaircutPercent", 10.0),
+                optimisticHaircutPercent = d.optDouble("optimisticHaircutPercent", 5.0)
             ).sanitized()
         }
         return VehicleBackup(profile, fuels, expenses, reminders, maintenance, intervals, trips, parseDocuments(obj.optJSONArray("documents")), depreciation, monthlyBudget = obj.optDouble("monthlyBudget", 0.0))

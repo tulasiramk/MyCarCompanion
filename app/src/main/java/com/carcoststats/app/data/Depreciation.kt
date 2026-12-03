@@ -1,43 +1,208 @@
 package com.carcoststats.app.data
 
+import android.content.SharedPreferences
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.pow
 
 enum class DepreciationMethod(val label: String) {
-    DECLINING_BALANCE("Declining balance"),
+    DECLINING_BALANCE("Reducing balance"),
     STRAIGHT_LINE("Straight line")
 }
 
+enum class DepreciationProfile(val label: String) {
+    STANDARD_15_YEAR("Standard 15-Year Schedule"),
+    MARKET_BASED("Market-Based Depreciation – Assistant Estimate"),
+    CUSTOM("Custom Depreciation Schedule")
+}
+
+enum class DepreciationFrequency(val label: String) {
+    DAILY("Daily"),
+    MONTHLY("Monthly"),
+    ANNUAL("Annual")
+}
+
+enum class PartialYearTreatment(val label: String) {
+    PRORATED_EXACT("Prorated (exact elapsed time)"),
+    FULL_YEAR("Full year"),
+    HALF_YEAR("Half-year convention")
+}
+
+val STANDARD_15_YEAR_RATES: List<Double> = listOf(
+    15.0, 10.0, 8.0, 8.0, 8.0,
+    7.0, 6.0, 5.0, 5.0, 4.0,
+    4.0, 3.0, 3.0, 2.0, 2.0
+)
+
+val MARKET_BASED_15_YEAR_RATES: List<Double> = listOf(
+    15.0, 10.0, 7.5, 7.5, 7.5,
+    5.5, 4.5, 4.5, 3.5, 3.5,
+    3.0, 3.0, 2.5, 2.5, 2.0
+)
+
+data class DepreciationYearRate(
+    val year: Int,
+    val defaultPercent: Double,
+    val userPercent: Double,
+    val resultingValue: Double,
+    val cumulativeDepreciation: Double,
+    val cumulativePercent: Double
+)
+
 /**
- * The user's own assumptions for estimating a vehicle's value. The defaults are generic starting points,
- * not market data: every figure derived from them is an estimate, never an actual resale price.
+ * Global depreciation defaults stored in SharedPreferences.
+ * Vehicle-specific overrides take precedence over these defaults without altering them.
+ */
+data class GlobalDepreciationSettings(
+    val defaultProfile: DepreciationProfile = DepreciationProfile.STANDARD_15_YEAR,
+    val newVehicleProfile: DepreciationProfile = DepreciationProfile.STANDARD_15_YEAR,
+    val usedVehicleProfile: DepreciationProfile = DepreciationProfile.STANDARD_15_YEAR,
+    val customRates: List<Double> = STANDARD_15_YEAR_RATES
+)
+
+object DepreciationPreferences {
+    private const val KEY_DEFAULT_PROFILE = "dep_global_default_profile"
+    private const val KEY_NEW_PROFILE = "dep_global_new_profile"
+    private const val KEY_USED_PROFILE = "dep_global_used_profile"
+    private const val KEY_CUSTOM_RATES = "dep_global_custom_rates"
+
+    fun load(prefs: SharedPreferences): GlobalDepreciationSettings {
+        fun parseProfile(key: String, fallback: DepreciationProfile): DepreciationProfile =
+            runCatching { DepreciationProfile.valueOf(prefs.getString(key, fallback.name) ?: fallback.name) }
+                .getOrDefault(fallback)
+
+        val rawRates = prefs.getString(KEY_CUSTOM_RATES, null)
+        val rates = if (rawRates.isNullOrBlank()) {
+            STANDARD_15_YEAR_RATES
+        } else {
+            val parsed = rawRates.split(",").mapNotNull { it.trim().toDoubleOrNull() }
+            if (parsed.size == 15) parsed else STANDARD_15_YEAR_RATES
+        }
+        return GlobalDepreciationSettings(
+            defaultProfile = parseProfile(KEY_DEFAULT_PROFILE, DepreciationProfile.STANDARD_15_YEAR),
+            newVehicleProfile = parseProfile(KEY_NEW_PROFILE, DepreciationProfile.STANDARD_15_YEAR),
+            usedVehicleProfile = parseProfile(KEY_USED_PROFILE, DepreciationProfile.STANDARD_15_YEAR),
+            customRates = rates
+        )
+    }
+
+    fun save(prefs: SharedPreferences, settings: GlobalDepreciationSettings) {
+        prefs.edit()
+            .putString(KEY_DEFAULT_PROFILE, settings.defaultProfile.name)
+            .putString(KEY_NEW_PROFILE, settings.newVehicleProfile.name)
+            .putString(KEY_USED_PROFILE, settings.usedVehicleProfile.name)
+            .putString(KEY_CUSTOM_RATES, settings.customRates.take(15).joinToString(","))
+            .apply()
+    }
+}
+
+/**
+ * Centralized assumptions for estimating a vehicle's depreciation and resale value.
+ * Preserves all 7 legacy fields in order for database, backup, and test compatibility.
  */
 data class DepreciationAssumptions(
     val method: DepreciationMethod = DepreciationMethod.DECLINING_BALANCE,
-    /** Share of the price lost during the first year (new vehicles lose the most early on). */
     val firstYearDropPercent: Double = 15.0,
-    /** Yearly loss after the first year (of the remaining value for declining balance, of the price for straight line). */
     val annualRatePercent: Double = 10.0,
-    /** The estimate never goes below this share of the purchase price. */
     val floorPercent: Double = 10.0,
-    /** What a sale usually yields below the estimated value (dealer margin, negotiation, paperwork). */
     val resaleHaircutPercent: Double = 10.0,
     val expectedKmPerYear: Int = 12000,
-    /** Value lost per 10,000 km driven beyond the expected distance; 0 turns the adjustment off. */
-    val extraKmPenaltyPercentPer10k: Double = 0.0
+    val extraKmPenaltyPercentPer10k: Double = 0.0,
+    val profile: DepreciationProfile = DepreciationProfile.STANDARD_15_YEAR,
+    val annualRates: List<Double> = emptyList(),
+    val postYear15RatePercent: Double = 2.0,
+    val minResidualValue: Double = 0.0,
+    val maxDepreciationPercent: Double = 100.0,
+    val annualCapPercent: Double = 90.0,
+    val startDateOverride: String = "",
+    val frequency: DepreciationFrequency = DepreciationFrequency.DAILY,
+    val partialYearTreatment: PartialYearTreatment = PartialYearTreatment.PRORATED_EXACT,
+    val hasVehicleOverride: Boolean = false,
+    val conservativeHaircutPercent: Double = 15.0,
+    val averageHaircutPercent: Double = 10.0,
+    val optimisticHaircutPercent: Double = 5.0
 ) {
-    /** Values forced into sensible ranges so a typo can never produce a negative or absurd estimate. */
-    fun sanitized() = copy(
-        firstYearDropPercent = firstYearDropPercent.coerceIn(0.0, 90.0),
-        annualRatePercent = annualRatePercent.coerceIn(0.0, 90.0),
-        floorPercent = floorPercent.coerceIn(0.0, 100.0),
-        resaleHaircutPercent = resaleHaircutPercent.coerceIn(0.0, 90.0),
-        expectedKmPerYear = expectedKmPerYear.coerceIn(1000, 100000),
-        extraKmPenaltyPercentPer10k = extraKmPenaltyPercentPer10k.coerceIn(0.0, 20.0)
-    )
+    /**
+     * Resolves the 15 annual depreciation rates (Year 1..Year 15).
+     * Explicit 15-element [annualRates] always take precedence; otherwise uses [profile],
+     * while respecting legacy single-rate overrides when someone passes custom [firstYearDropPercent]/[annualRatePercent].
+     */
+    fun effectiveRates(): List<Double> {
+        val cap = annualCapPercent.coerceIn(0.0, 100.0)
+        if (annualRates.size == 15) {
+            return annualRates.map { it.coerceIn(0.0, cap) }
+        }
+        val legacyModified = (firstYearDropPercent != 15.0 || annualRatePercent != 10.0) &&
+            profile == DepreciationProfile.STANDARD_15_YEAR
+        val base = when {
+            legacyModified -> List(15) { idx -> if (idx == 0) firstYearDropPercent else annualRatePercent }
+            profile == DepreciationProfile.MARKET_BASED -> MARKET_BASED_15_YEAR_RATES
+            else -> STANDARD_15_YEAR_RATES
+        }
+        return base.map { it.coerceIn(0.0, cap) }
+    }
+
+    fun sanitized(): DepreciationAssumptions {
+        val cap = annualCapPercent.coerceIn(0.0, 100.0)
+        val cleanRates = if (annualRates.size == 15) annualRates.map { it.coerceIn(0.0, cap) } else emptyList()
+        return copy(
+            firstYearDropPercent = firstYearDropPercent.coerceIn(0.0, 90.0),
+            annualRatePercent = annualRatePercent.coerceIn(0.0, 90.0),
+            floorPercent = floorPercent.coerceIn(0.0, 100.0),
+            resaleHaircutPercent = resaleHaircutPercent.coerceIn(0.0, 90.0),
+            expectedKmPerYear = expectedKmPerYear.coerceIn(1000, 100000),
+            extraKmPenaltyPercentPer10k = extraKmPenaltyPercentPer10k.coerceIn(0.0, 20.0),
+            annualRates = cleanRates,
+            postYear15RatePercent = postYear15RatePercent.coerceIn(0.0, cap),
+            minResidualValue = minResidualValue.coerceAtLeast(0.0),
+            maxDepreciationPercent = maxDepreciationPercent.coerceIn(0.0, 100.0),
+            annualCapPercent = cap,
+            conservativeHaircutPercent = conservativeHaircutPercent.coerceIn(0.0, 90.0),
+            averageHaircutPercent = averageHaircutPercent.coerceIn(0.0, 90.0),
+            optimisticHaircutPercent = optimisticHaircutPercent.coerceIn(0.0, 90.0)
+        )
+    }
+}
+
+/**
+ * Resolves effective assumptions following the priority hierarchy:
+ * 1. Vehicle-specific custom schedule
+ * 2. Vehicle-specific selected profile
+ * 3. Global selected profile (new vs used default)
+ * 4. Built-in Standard 15-Year Schedule
+ */
+fun resolveDepreciationAssumptions(
+    vehicleAssumptions: DepreciationAssumptions?,
+    globalSettings: GlobalDepreciationSettings = GlobalDepreciationSettings(),
+    isUsedVehicle: Boolean = false
+): DepreciationAssumptions {
+    if (vehicleAssumptions != null && vehicleAssumptions.hasVehicleOverride) {
+        return vehicleAssumptions.sanitized()
+    }
+    val chosenProfile = if (isUsedVehicle) globalSettings.usedVehicleProfile else globalSettings.newVehicleProfile
+    val effectiveProfile = if (chosenProfile == DepreciationProfile.STANDARD_15_YEAR) {
+        globalSettings.defaultProfile
+    } else {
+        chosenProfile
+    }
+    val rates = when (effectiveProfile) {
+        DepreciationProfile.STANDARD_15_YEAR -> STANDARD_15_YEAR_RATES
+        DepreciationProfile.MARKET_BASED -> MARKET_BASED_15_YEAR_RATES
+        DepreciationProfile.CUSTOM -> globalSettings.customRates
+    }
+    val base = vehicleAssumptions ?: DepreciationAssumptions()
+    return base.copy(
+        profile = effectiveProfile,
+        annualRates = rates,
+        firstYearDropPercent = rates.first(),
+        annualRatePercent = rates.getOrElse(1) { 10.0 }
+    ).sanitized()
 }
 
 /** Monthly insurance cost derived from renewal premium (or initial insurance over 12 months if renewal is unset). */
@@ -64,9 +229,41 @@ fun depreciationBasePrice(profile: CarProfile, includeRegistration: Boolean = tr
     return if (base > 0) base else profile.totalPurchaseCost
 }
 
+/** Resolves the vehicle's true age start date (never restarting depreciation when a used vehicle is added). */
+fun resolveAgeStartDate(profile: CarProfile, assumptions: DepreciationAssumptions = DepreciationAssumptions()): LocalDate? {
+    assumptions.startDateOverride.trim().takeIf { it.isNotBlank() }?.let { raw ->
+        runCatching { LocalDate.parse(raw) }.getOrNull()?.let { return it }
+    }
+    profile.originalPurchaseDate.trim().takeIf { it.isNotBlank() }?.let { raw ->
+        runCatching { LocalDate.parse(raw) }.getOrNull()?.let { return it }
+    }
+    profile.registrationDate.trim().takeIf { it.isNotBlank() }?.let { raw ->
+        runCatching { LocalDate.parse(raw) }.getOrNull()?.let { return it }
+    }
+    if (profile.manufacturingYear in 1950..2100) {
+        val month = profile.manufacturingMonth.coerceIn(1, 12).takeIf { profile.manufacturingMonth in 1..12 } ?: 1
+        return LocalDate.of(profile.manufacturingYear, month, 1)
+    }
+    return runCatching { LocalDate.parse(profile.purchaseDate.trim()) }.getOrNull()
+}
+
 fun vehicleAgeYears(purchaseDate: String, today: LocalDate = LocalDate.now()): Double? {
     val date = runCatching { LocalDate.parse(purchaseDate) }.getOrNull() ?: return null
     return (ChronoUnit.DAYS.between(date, today).coerceAtLeast(0L)) / 365.25
+}
+
+fun vehicleAgeYears(
+    profile: CarProfile,
+    assumptions: DepreciationAssumptions = DepreciationAssumptions(),
+    today: LocalDate = LocalDate.now()
+): Double? {
+    val start = resolveAgeStartDate(profile, assumptions) ?: return null
+    val days = ChronoUnit.DAYS.between(start, today).coerceAtLeast(0L)
+    return when (assumptions.frequency) {
+        DepreciationFrequency.DAILY -> days / 365.25
+        DepreciationFrequency.MONTHLY -> ChronoUnit.MONTHS.between(start, today).coerceAtLeast(0L) / 12.0
+        DepreciationFrequency.ANNUAL -> ChronoUnit.YEARS.between(start, today).coerceAtLeast(0L).toDouble()
+    }
 }
 
 private fun monthsLabel(months: Int): String {
@@ -86,24 +283,103 @@ fun ageLabel(years: Double): String = monthsLabel((years * 12).toInt())
 fun calendarAgeLabel(purchase: LocalDate, today: LocalDate): String =
     monthsLabel(ChronoUnit.MONTHS.between(purchase, today).coerceAtLeast(0L).toInt())
 
-/** Estimated market value of the vehicle after [ageYears], given the assumptions and the km driven so far. */
-fun estimatedValueAt(basePrice: Double, ageYears: Double, assumptions: DepreciationAssumptions, kmDriven: Int = 0): Double {
-    if (basePrice <= 0) return 0.0
+private val MC = MathContext(16, RoundingMode.HALF_UP)
+
+/**
+ * Centralized BigDecimal depreciation calculation engine.
+ * Applies the 15-year schedule (Year 1..15) + post-Year 15 rate using reducing-balance or straight-line,
+ * respecting partial-year treatment, annual cap, max depreciation cap, floor %, and minimum residual value.
+ */
+fun estimatedValueAt(
+    basePrice: Double,
+    ageYears: Double,
+    assumptions: DepreciationAssumptions,
+    kmDriven: Int = 0
+): Double {
+    if (basePrice <= 0.0) return 0.0
     val a = assumptions.sanitized()
-    val t = ageYears.coerceAtLeast(0.0)
-    val first = a.firstYearDropPercent / 100
-    val rate = a.annualRatePercent / 100
-    var factor = when (a.method) {
-        DepreciationMethod.DECLINING_BALANCE ->
-            if (t <= 1) (1 - first).pow(t) else (1 - first) * (1 - rate).pow(t - 1)
-        DepreciationMethod.STRAIGHT_LINE ->
-            if (t <= 1) 1 - first * t else (1 - first) - rate * (t - 1)
+    val rates = a.effectiveRates()
+    val tRaw = ageYears.coerceAtLeast(0.0)
+    val wholeYears = floor(tRaw).toInt()
+    val rawFrac = (tRaw - wholeYears).coerceIn(0.0, 1.0)
+    val frac = when {
+        rawFrac <= 1e-9 -> 0.0
+        a.partialYearTreatment == PartialYearTreatment.FULL_YEAR -> 1.0
+        a.partialYearTreatment == PartialYearTreatment.HALF_YEAR -> 0.5
+        else -> rawFrac
     }
-    if (a.extraKmPenaltyPercentPer10k > 0) {
-        val extraKm = max(0.0, kmDriven - a.expectedKmPerYear * t)
-        factor *= (1 - a.extraKmPenaltyPercentPer10k / 100 * extraKm / 10000).coerceAtLeast(0.0)
+
+    val baseBd = BigDecimal.valueOf(basePrice)
+    val hundred = BigDecimal(100)
+    var valueBd = baseBd
+
+    fun rateForYear(yearIndex0: Int): Double =
+        if (yearIndex0 < rates.size) rates[yearIndex0] else a.postYear15RatePercent
+
+    when (a.method) {
+        DepreciationMethod.DECLINING_BALANCE -> {
+            for (y in 0 until wholeYears) {
+                val r = BigDecimal.valueOf(rateForYear(y)).divide(hundred, MC)
+                valueBd = valueBd.multiply(BigDecimal.ONE.subtract(r, MC), MC)
+            }
+            if (frac > 0.0) {
+                val r = rateForYear(wholeYears) / 100.0
+                val factor = (1.0 - r).coerceAtLeast(0.0).pow(frac)
+                valueBd = valueBd.multiply(BigDecimal.valueOf(factor), MC)
+            }
+        }
+        DepreciationMethod.STRAIGHT_LINE -> {
+            var totalDropFraction = BigDecimal.ZERO
+            for (y in 0 until wholeYears) {
+                totalDropFraction = totalDropFraction.add(
+                    BigDecimal.valueOf(rateForYear(y)).divide(hundred, MC),
+                    MC
+                )
+            }
+            if (frac > 0.0) {
+                val r = BigDecimal.valueOf(rateForYear(wholeYears) * frac).divide(hundred, MC)
+                totalDropFraction = totalDropFraction.add(r, MC)
+            }
+            val retainedFraction = BigDecimal.ONE.subtract(totalDropFraction, MC).max(BigDecimal.ZERO)
+            valueBd = baseBd.multiply(retainedFraction, MC)
+        }
     }
-    return basePrice * factor.coerceAtLeast(a.floorPercent / 100)
+
+    var value = valueBd.setScale(2, RoundingMode.HALF_UP).toDouble()
+    if (a.extraKmPenaltyPercentPer10k > 0.0) {
+        val extraKm = max(0.0, kmDriven - a.expectedKmPerYear * tRaw)
+        val kmFactor = (1.0 - a.extraKmPenaltyPercentPer10k / 100.0 * extraKm / 10000.0).coerceAtLeast(0.0)
+        value *= kmFactor
+    }
+
+    val floorByPercent = basePrice * (a.floorPercent / 100.0)
+    val floorByMaxDep = basePrice * (1.0 - a.maxDepreciationPercent / 100.0)
+    val minFloor = maxOf(floorByPercent, floorByMaxDep, a.minResidualValue.coerceAtMost(basePrice))
+    return value.coerceAtLeast(minFloor)
+}
+
+/** Builds the 15-year editable schedule table showing each year's default %, user %, value, and cumulative depreciation. */
+fun buildScheduleTable(
+    basePrice: Double,
+    assumptions: DepreciationAssumptions
+): List<DepreciationYearRate> {
+    val a = assumptions.sanitized()
+    val userRates = a.effectiveRates()
+    val defaultRates = if (a.profile == DepreciationProfile.MARKET_BASED) MARKET_BASED_15_YEAR_RATES else STANDARD_15_YEAR_RATES
+    val effectiveBase = if (basePrice > 0) basePrice else 100_000.0
+    return (1..15).map { year ->
+        val value = estimatedValueAt(effectiveBase, year.toDouble(), a, 0)
+        val cumDep = (effectiveBase - value).coerceAtLeast(0.0)
+        val cumPct = if (effectiveBase > 0) cumDep / effectiveBase * 100.0 else 0.0
+        DepreciationYearRate(
+            year = year,
+            defaultPercent = defaultRates[year - 1],
+            userPercent = userRates[year - 1],
+            resultingValue = if (basePrice > 0) value else 0.0,
+            cumulativeDepreciation = if (basePrice > 0) cumDep else 0.0,
+            cumulativePercent = cumPct
+        )
+    }
 }
 
 data class DepreciationEstimate(
@@ -112,7 +388,7 @@ data class DepreciationEstimate(
     val ageLabel: String,
     /** Estimated value today. */
     val currentValue: Double,
-    /** What a sale would likely fetch: the estimated value less the resale haircut. */
+    /** What a sale would likely fetch: the estimated value less the average resale haircut. */
     val resaleEstimate: Double,
     val depreciationAmount: Double,
     val depreciationPercent: Double,
@@ -121,7 +397,17 @@ data class DepreciationEstimate(
     val totalOwnershipCost: Double,
     /** Ownership cost so far minus the estimated resale value. */
     val netOwnershipCost: Double,
-    val netCostPerKm: Double?
+    val netCostPerKm: Double?,
+    // Extended 15-year dashboard fields
+    val applicableYear: Int = 1,
+    val applicableAnnualRatePercent: Double = 15.0,
+    val valueRetainedPercent: Double = 100.0,
+    val residualValueEstimate: Double = 0.0,
+    val conservativeResale: Double = resaleEstimate,
+    val averageResale: Double = resaleEstimate,
+    val optimisticResale: Double = resaleEstimate,
+    val originalPurchasePrice: Double = basePrice,
+    val acquisitionPrice: Double = basePrice
 )
 
 fun estimateDepreciation(
@@ -136,9 +422,18 @@ fun estimateDepreciation(
     val age = vehicleAgeYears(purchaseDate, today) ?: return null
     val a = assumptions.sanitized()
     val value = estimatedValueAt(basePrice, age, a, kmDriven)
-    val resale = value * (1 - a.resaleHaircutPercent / 100)
-    val effective = if (age >= 0.25 && value > 0) 1 - (value / basePrice).pow(1 / age) else null
+    val avgHaircut = a.averageHaircutPercent.takeIf { a.resaleHaircutPercent == 10.0 } ?: a.resaleHaircutPercent
+    val resale = value * (1.0 - avgHaircut / 100.0)
+    val effective = if (age >= 0.25 && value > 0) 1.0 - (value / basePrice).pow(1.0 / age) else null
     val net = totalOwnershipCost - resale
+    val rates = a.effectiveRates()
+    val yearIdx = floor(age).toInt().coerceAtLeast(0)
+    val currentRate = if (yearIdx < rates.size) rates[yearIdx] else a.postYear15RatePercent
+    val residualFloor = maxOf(
+        basePrice * (a.floorPercent / 100.0),
+        basePrice * (1.0 - a.maxDepreciationPercent / 100.0),
+        a.minResidualValue.coerceAtMost(basePrice)
+    )
     return DepreciationEstimate(
         basePrice = basePrice,
         ageYears = age,
@@ -146,19 +441,61 @@ fun estimateDepreciation(
         currentValue = value,
         resaleEstimate = resale,
         depreciationAmount = basePrice - value,
-        depreciationPercent = (basePrice - value) / basePrice * 100,
-        effectiveAnnualPercent = effective?.times(100),
+        depreciationPercent = (basePrice - value) / basePrice * 100.0,
+        effectiveAnnualPercent = effective?.times(100.0),
         totalOwnershipCost = totalOwnershipCost,
         netOwnershipCost = net,
-        netCostPerKm = if (kmDriven > 0) net / kmDriven else null
+        netCostPerKm = if (kmDriven > 0) net / kmDriven else null,
+        applicableYear = yearIdx + 1,
+        applicableAnnualRatePercent = currentRate,
+        valueRetainedPercent = if (basePrice > 0) (value / basePrice * 100.0) else 0.0,
+        residualValueEstimate = residualFloor,
+        conservativeResale = value * (1.0 - a.conservativeHaircutPercent / 100.0),
+        averageResale = value * (1.0 - a.averageHaircutPercent / 100.0),
+        optimisticResale = value * (1.0 - a.optimisticHaircutPercent / 100.0),
+        originalPurchasePrice = basePrice,
+        acquisitionPrice = basePrice
+    )
+}
+
+/**
+ * Vehicle-aware estimation that preserves historical original purchase price & age separately from
+ * a used-car owner's current acquisition price & purchase date.
+ */
+fun estimateDepreciationForVehicle(
+    profile: CarProfile,
+    assumptions: DepreciationAssumptions,
+    kmDriven: Int,
+    totalOwnershipCost: Double,
+    includeRegistration: Boolean = true,
+    today: LocalDate = LocalDate.now()
+): DepreciationEstimate? {
+    val acquisitionBase = depreciationBasePrice(profile, includeRegistration)
+    val startDate = resolveAgeStartDate(profile, assumptions) ?: return null
+    val historicalBase = when (profile.valuationBasis) {
+        ValuationBasis.CURRENT_ACQUISITION -> acquisitionBase
+        ValuationBasis.ORIGINAL_PURCHASE -> if (profile.originalPurchasePrice > 0) profile.originalPurchasePrice else acquisitionBase
+        ValuationBasis.AUTO -> if (profile.isUsedPurchase && profile.originalPurchasePrice > 0) profile.originalPurchasePrice else acquisitionBase
+    }
+    if (historicalBase <= 0) return null
+    val baseEstimate = estimateDepreciation(
+        basePrice = historicalBase,
+        purchaseDate = startDate.toString(),
+        assumptions = assumptions,
+        kmDriven = kmDriven,
+        totalOwnershipCost = totalOwnershipCost,
+        today = today
+    ) ?: return null
+    return baseEstimate.copy(
+        originalPurchasePrice = historicalBase,
+        acquisitionPrice = if (acquisitionBase > 0) acquisitionBase else historicalBase
     )
 }
 
 data class ValuePoint(val years: Double, val value: Double)
 
 /**
- * Value over time for the chart: one point per year from purchase to about five years past today
- * (at most 15 years). Km driven beyond today is projected at [kmPerYear].
+ * Value over time for the chart: one point per year from 0 to 15 years (or further if older).
  */
 fun projectValues(
     basePrice: Double,
@@ -168,7 +505,7 @@ fun projectValues(
     kmPerYear: Double
 ): List<ValuePoint> {
     if (basePrice <= 0) return emptyList()
-    val horizon = (ceil(ageYears).toInt() + 5).coerceIn(5, 15)
+    val horizon = 15
     return (0..horizon).map { year ->
         val t = year.toDouble()
         val km = if (ageYears > 0 && t <= ageYears) kmDriven * t / ageYears else kmDriven + (t - ageYears) * kmPerYear

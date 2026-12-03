@@ -3,6 +3,7 @@ package com.carcoststats.app.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,20 +12,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,17 +46,27 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.data.CarCostDataState
 import com.carcoststats.app.data.DateRange
+import com.carcoststats.app.data.DepreciationAssumptions
+import com.carcoststats.app.data.DepreciationFrequency
+import com.carcoststats.app.data.DepreciationMethod
+import com.carcoststats.app.data.DepreciationProfile
+import com.carcoststats.app.data.MARKET_BASED_15_YEAR_RATES
+import com.carcoststats.app.data.PartialYearTreatment
+import com.carcoststats.app.data.STANDARD_15_YEAR_RATES
 import com.carcoststats.app.data.VehicleCostCalculator
 import com.carcoststats.app.data.VehicleCostOptions
 import com.carcoststats.app.data.VehicleCostStandard
-import com.carcoststats.app.data.DepreciationAssumptions
-import com.carcoststats.app.data.DepreciationMethod
+import com.carcoststats.app.data.buildScheduleTable
 import com.carcoststats.app.data.depreciationBasePrice
-import com.carcoststats.app.data.estimateDepreciation
+import com.carcoststats.app.data.estimateDepreciationForVehicle
 import com.carcoststats.app.data.projectValues
+import com.carcoststats.app.data.resolveAgeStartDate
 import com.carcoststats.app.data.valueInYears
 import com.carcoststats.app.ui.theme.AmberAccent
+import com.carcoststats.app.ui.theme.AppSpacing
 import com.carcoststats.app.ui.theme.FlatCard
+import com.carcoststats.app.ui.theme.SemanticTone
+import com.carcoststats.app.ui.theme.StatusBadge
 import com.carcoststats.app.ui.theme.TealSecondary
 import kotlin.math.roundToInt
 
@@ -83,19 +99,22 @@ fun DepreciationScreen(
         )
     }
     val estimate = remember(profile, a, kmDriven, summary, localOptions.includeRegistrationInDepreciation) {
-        estimateDepreciation(base, profile.purchaseDate, a, kmDriven, state.stats.totalOwnershipCost)
+        estimateDepreciationForVehicle(profile, a, kmDriven, state.stats.totalOwnershipCost, localOptions.includeRegistrationInDepreciation)
+    }
+    val effectiveStartDate = remember(profile, a) {
+        resolveAgeStartDate(profile, a)?.toString() ?: profile.purchaseDate
     }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(AppSpacing.ScreenHorizontal, 8.dp, AppSpacing.ScreenHorizontal, 32.dp),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing)
     ) {
         item {
             Text(
-                "Everything here is an estimate worked out from the assumptions below. It is not a market valuation " +
-                    "or a real offer: actual resale prices depend on condition, service history, demand and location.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                "These are app-defined planning assumptions, not statutory tax depreciation rates or guaranteed resale offers. Actual resale depends on condition, service history, and local market demand.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
@@ -103,8 +122,9 @@ fun DepreciationScreen(
             item {
                 FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "To estimate the value, add the ex-showroom price or registration charges and a valid purchase date in the Vehicle tab.",
-                        modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium
+                        "Add a purchase price (ex-showroom or acquisition cost) and a valid purchase/registration/manufacturing date in Garage & Vehicle to calculate depreciation.",
+                        modifier = Modifier.padding(16.dp),
+                        style = MaterialTheme.typography.bodyMedium
                     )
                 }
             }
@@ -112,23 +132,50 @@ fun DepreciationScreen(
             item {
                 FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Estimated value", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Valuation dashboard", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            StatusBadge(
+                                text = if (a.hasVehicleOverride) "Vehicle override" else a.profile.label.substringBefore(" –").substringBefore(" Schedule"),
+                                tone = if (a.hasVehicleOverride) SemanticTone.ACCENT else SemanticTone.NEUTRAL
+                            )
+                        }
                         Text(formatCurrency(estimate.currentValue, cur), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                        Text("Vehicle age: ${estimate.ageLabel}", style = MaterialTheme.typography.bodySmall)
-                        Line(if (localOptions.includeRegistrationInDepreciation) "Purchase basis (ex-showroom + reg.)" else "Purchase basis (ex-showroom only)", formatCurrency(estimate.basePrice, cur))
-                        Line("Estimated resale value*", formatCurrency(estimate.resaleEstimate, cur), bold = true)
-                        Line("Depreciation so far", "${formatCurrency(estimate.depreciationAmount, cur)} (${"%.1f".format(estimate.depreciationPercent)}%)")
-                        estimate.effectiveAnnualPercent?.let { Line("Works out to per year", "${"%.1f".format(it)}%") }
+                        Line("Original purchase price", formatCurrency(estimate.originalPurchasePrice, cur))
+                        if (profile.isUsedPurchase && estimate.acquisitionPrice != estimate.originalPurchasePrice) {
+                            Line("Current acquisition price", formatCurrency(estimate.acquisitionPrice, cur))
+                        }
+                        Line("Age start date", effectiveStartDate)
+                        Line("Vehicle age", "${estimate.ageLabel} (Year ${estimate.applicableYear})")
+                        Line("Applicable annual rate", "${"%.1f".format(estimate.applicableAnnualRatePercent)}%")
+                        Line("Accumulated depreciation", "${formatCurrency(estimate.depreciationAmount, cur)} (${"%.1f".format(estimate.depreciationPercent)}%)")
+                        Line("Value retained", "${"%.1f".format(estimate.valueRetainedPercent)}%")
+                        Line("Estimated residual floor", formatCurrency(estimate.residualValueEstimate, cur))
+                        val nextYearVal = valueInYears(estimate.basePrice, estimate.ageYears, 1.0, a, kmDriven, kmPerYear)
+                        Line("Next year projected value", formatCurrency(nextYearVal, cur))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                         Line(VehicleCostStandard.RUNNING_COST, formatCurrency(summary.runningCost, cur))
                         Line(VehicleCostStandard.RUNNING_COST_PER_KM, formatPerKm(summary.runningCostPerKm, cur))
                         Line(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(summary.netOwnershipCost, cur), bold = true)
                         Line(VehicleCostStandard.NET_OWNERSHIP_COST_PER_KM, formatPerKm(summary.netOwnershipCostPerKm, cur))
                         Line(VehicleCostStandard.TCO, formatCurrency(summary.tco, cur), bold = true)
                         Line(VehicleCostStandard.TCO_PER_KM, formatPerKm(summary.tcoPerKm, cur))
-                        Text(
-                            "*Estimated value less ${"%.0f".format(a.resaleHaircutPercent)}% for dealer margin and negotiation.",
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    }
+                }
+            }
+
+            item {
+                FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Resale scenarios", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ScenarioTile("Conservative", "-${trimNumber(a.conservativeHaircutPercent)}%", formatCurrency(estimate.conservativeResale, cur), Modifier.weight(1f))
+                            ScenarioTile("Average", "-${trimNumber(a.averageHaircutPercent)}%", formatCurrency(estimate.averageResale, cur), Modifier.weight(1f))
+                            ScenarioTile("Optimistic", "-${trimNumber(a.optimisticHaircutPercent)}%", formatCurrency(estimate.optimisticResale, cur), Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -145,36 +192,16 @@ fun DepreciationScreen(
                                 if (diff >= 0) "Your figure is ${formatCurrency(diff, cur)} higher than the model." else "Your figure is ${formatCurrency(-diff, cur)} lower than the model.",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Text(
-                                "The dashboard keeps using the figure you entered. A real quote from a dealer or buyer is a better guide than either number.",
-                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 }
             }
 
             item {
-                val points = remember(base, estimate.ageYears, a, kmDriven, kmPerYear) {
-                    projectValues(base, estimate.ageYears, a, kmDriven, kmPerYear)
+                val points = remember(estimate.basePrice, estimate.ageYears, a, kmDriven, kmPerYear) {
+                    projectValues(estimate.basePrice, estimate.ageYears, a, kmDriven, kmPerYear)
                 }
                 ValueChart(points = points, ageYears = estimate.ageYears, cur = cur)
-            }
-
-            item {
-                FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Estimated value ahead", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        listOf(1, 2, 3, 5).forEach { y ->
-                            val v = valueInYears(base, estimate.ageYears, y.toDouble(), a, kmDriven, kmPerYear)
-                            Line("In $y year${if (y > 1) "s" else ""}", "${formatCurrency(v, cur)} (resale ~${formatCurrency(v * (1 - a.resaleHaircutPercent / 100), cur)})")
-                        }
-                        Text(
-                            "Assumes you keep driving at about ${"%,.0f".format(kmPerYear)} km a year.",
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
             }
         }
 
@@ -187,8 +214,29 @@ fun DepreciationScreen(
                 }
             )
         }
-        item { AssumptionsEditor(a, state.hasCustomDepreciation, onSave, onReset) }
+        item {
+            AssumptionsEditor(
+                current = a,
+                basePrice = estimate?.basePrice ?: base,
+                cur = cur,
+                isCustom = state.hasCustomDepreciation,
+                onSave = onSave,
+                onReset = onReset
+            )
+        }
         item { CostClassificationGuideCard() }
+    }
+}
+
+@Composable
+private fun ScenarioTile(label: String, sub: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -211,7 +259,7 @@ private fun ValueChart(points: List<com.carcoststats.app.data.ValuePoint>, ageYe
     val horizon = points.last().years.coerceAtLeast(1.0)
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Value over time (estimate)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("15-year value projection", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             val p = points[selected.coerceIn(0, n - 1)]
             Text(
                 "Year ${p.years.toInt()}: about ${formatCurrency(p.value, cur)}",
@@ -235,7 +283,6 @@ private fun ValueChart(points: List<com.carcoststats.app.data.ValuePoint>, ageYe
                     if (i == 0) path.moveTo(0f, yFor(pt.value)) else path.lineTo(stepX * i, yFor(pt.value))
                 }
                 drawPath(path = path, color = lineColor, style = Stroke(width = 3.dp.toPx()))
-                // Where the vehicle is today
                 val nowX = (ageYears / horizon).toFloat().coerceIn(0f, 1f) * size.width
                 drawLine(
                     color = nowColor, start = Offset(nowX, 0f), end = Offset(nowX, size.height),
@@ -245,7 +292,7 @@ private fun ValueChart(points: List<com.carcoststats.app.data.ValuePoint>, ageYe
                 drawCircle(color = lineColor, radius = 7.dp.toPx(), center = Offset(stepX * si, yFor(points[si].value)))
             }
             Text(
-                "Dashed line = today. Tap or drag to see another year. Years beyond today assume your current driving pace.",
+                "Dashed line = current vehicle age. Tap or drag to inspect any year.",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -255,70 +302,312 @@ private fun ValueChart(points: List<com.carcoststats.app.data.ValuePoint>, ageYe
 @Composable
 private fun AssumptionsEditor(
     current: DepreciationAssumptions,
+    basePrice: Double,
+    cur: String,
     isCustom: Boolean,
     onSave: (DepreciationAssumptions) -> Unit,
     onReset: () -> Unit
 ) {
+    var profile by remember(current) { mutableStateOf(current.profile) }
     var method by remember(current) { mutableStateOf(current.method) }
-    var first by remember(current) { mutableStateOf(trimNumber(current.firstYearDropPercent)) }
-    var annual by remember(current) { mutableStateOf(trimNumber(current.annualRatePercent)) }
+    var frequency by remember(current) { mutableStateOf(current.frequency) }
+    var partialYear by remember(current) { mutableStateOf(current.partialYearTreatment) }
+    var hasOverride by remember(current) { mutableStateOf(current.hasVehicleOverride) }
+    val rateTexts = remember(current) {
+        mutableStateListOf<String>().apply {
+            addAll(current.effectiveRates().map { trimNumber(it) })
+        }
+    }
+    var postY15 by remember(current) { mutableStateOf(trimNumber(current.postYear15RatePercent)) }
     var floor by remember(current) { mutableStateOf(trimNumber(current.floorPercent)) }
-    var haircut by remember(current) { mutableStateOf(trimNumber(current.resaleHaircutPercent)) }
+    var minResVal by remember(current) { mutableStateOf(if (current.minResidualValue > 0) trimNumber(current.minResidualValue) else "0") }
+    var maxDep by remember(current) { mutableStateOf(trimNumber(current.maxDepreciationPercent)) }
+    var annualCap by remember(current) { mutableStateOf(trimNumber(current.annualCapPercent)) }
+    var startOverride by remember(current) { mutableStateOf(current.startDateOverride) }
+    var consHaircut by remember(current) { mutableStateOf(trimNumber(current.conservativeHaircutPercent)) }
+    var avgHaircut by remember(current) { mutableStateOf(trimNumber(current.averageHaircutPercent)) }
+    var optHaircut by remember(current) { mutableStateOf(trimNumber(current.optimisticHaircutPercent)) }
     var km by remember(current) { mutableStateOf(current.expectedKmPerYear.toString()) }
     var penalty by remember(current) { mutableStateOf(trimNumber(current.extraKmPenaltyPercentPer10k)) }
+    var showRatesTable by remember { mutableStateOf(false) }
+    var confirmAction by remember { mutableStateOf<String?>(null) }
     var error by remember(current) { mutableStateOf<String?>(null) }
 
     fun pct(text: String, max: Double): Double? = text.toDoubleOrNull()?.takeIf { it in 0.0..max }
 
+    val previewRates = rateTexts.mapIndexed { idx, s -> s.toDoubleOrNull() ?: STANDARD_15_YEAR_RATES[idx] }
+    val previewAssumptions = current.copy(
+        profile = profile,
+        method = method,
+        annualRates = previewRates,
+        postYear15RatePercent = postY15.toDoubleOrNull() ?: 2.0,
+        floorPercent = floor.toDoubleOrNull() ?: 10.0
+    )
+    val tableRows = remember(basePrice, previewRates, method, floor, postY15) {
+        buildScheduleTable(basePrice, previewAssumptions)
+    }
+
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Your assumptions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(
-                if (isCustom) "Using your saved assumptions for this vehicle." else "Using generic starting values. Change them to match your car and market.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DepreciationMethod.entries.forEach { m ->
-                    FilterChip(selected = method == m, onClick = { method = m }, label = { Text(m.label) })
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Depreciation schedule & overrides", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (hasOverride) "Vehicle-specific override active" else "Following global default unless overridden",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = hasOverride, onCheckedChange = { hasOverride = it })
+            }
+
+            Text("Depreciation profile", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DepreciationProfile.entries.forEach { p ->
+                    FilterChip(
+                        selected = profile == p,
+                        onClick = {
+                            profile = p
+                            hasOverride = true
+                            val preset = when (p) {
+                                DepreciationProfile.STANDARD_15_YEAR -> STANDARD_15_YEAR_RATES
+                                DepreciationProfile.MARKET_BASED -> MARKET_BASED_15_YEAR_RATES
+                                DepreciationProfile.CUSTOM -> previewRates
+                            }
+                            if (p != DepreciationProfile.CUSTOM) {
+                                rateTexts.clear()
+                                rateTexts.addAll(preset.map { trimNumber(it) })
+                            }
+                        },
+                        label = { Text(p.label.substringBefore(" –").substringBefore(" Schedule")) }
+                    )
                 }
             }
-            NumberField("First-year drop (%)", first) { first = it }
-            NumberField(if (method == DepreciationMethod.DECLINING_BALANCE) "Yearly drop after year 1 (% of remaining value)" else "Yearly drop after year 1 (% of price)", annual) { annual = it }
-            NumberField("Never below (% of price)", floor) { floor = it }
-            NumberField("Resale haircut (%)", haircut) { haircut = it }
-            NumberField("Expected km per year", km, decimal = false) { km = it }
-            NumberField("Extra-km penalty (% per 10,000 km above expected; 0 = off)", penalty) { penalty = it }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+
+            Text("Method", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    val f = pct(first, 90.0)
-                    val an = pct(annual, 90.0)
+                DepreciationMethod.entries.forEach { m ->
+                    FilterChip(selected = method == m, onClick = { method = m; hasOverride = true }, label = { Text(m.label) })
+                }
+            }
+
+            Text("Calculation frequency & partial year", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DepreciationFrequency.entries.forEach { f ->
+                    FilterChip(selected = frequency == f, onClick = { frequency = f; hasOverride = true }, label = { Text(f.label) })
+                }
+            }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PartialYearTreatment.entries.forEach { pt ->
+                    FilterChip(selected = partialYear == pt, onClick = { partialYear = pt; hasOverride = true }, label = { Text(pt.label) })
+                }
+            }
+
+            OutlinedButton(
+                onClick = { showRatesTable = !showRatesTable },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (showRatesTable) "Hide 15-year schedule table" else "Edit 15-year annual rates (Years 1–15)")
+            }
+
+            if (showRatesTable) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    tableRows.forEachIndexed { idx, row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("Y${row.year}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(30.dp))
+                            OutlinedTextField(
+                                value = rateTexts[idx],
+                                onValueChange = { v ->
+                                    rateTexts[idx] = v.filter { ch -> ch.isDigit() || ch == '.' }
+                                    profile = DepreciationProfile.CUSTOM
+                                    hasOverride = true
+                                },
+                                label = { Text("Def ${trimNumber(row.defaultPercent)}%") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                                Text(
+                                    if (row.resultingValue > 0) formatCurrency(row.resultingValue, cur) else "-",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    "-${"%.1f".format(row.cumulativePercent)}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Post-Y15 rate (%)", postY15, Modifier.weight(1f)) { postY15 = it; hasOverride = true }
+                NumberField("Residual floor (%)", floor, Modifier.weight(1f)) { floor = it; hasOverride = true }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Min residual ($cur)", minResVal, Modifier.weight(1f)) { minResVal = it; hasOverride = true }
+                NumberField("Max dep. (%)", maxDep, Modifier.weight(1f)) { maxDep = it; hasOverride = true }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Annual cap (%)", annualCap, Modifier.weight(1f)) { annualCap = it; hasOverride = true }
+                NumberField("Expected km/yr", km, Modifier.weight(1f), decimal = false) { km = it; hasOverride = true }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Conservative (-%)", consHaircut, Modifier.weight(1f)) { consHaircut = it; hasOverride = true }
+                NumberField("Average (-%)", avgHaircut, Modifier.weight(1f)) { avgHaircut = it; hasOverride = true }
+                NumberField("Optimistic (-%)", optHaircut, Modifier.weight(1f)) { optHaircut = it; hasOverride = true }
+            }
+            NumberField("Extra-km penalty (% per 10k km)", penalty) { penalty = it; hasOverride = true }
+            OutlinedTextField(
+                value = startOverride,
+                onValueChange = { startOverride = it; hasOverride = true },
+                label = { Text("Depreciation start date override (YYYY-MM-DD, optional)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+
+            Button(
+                onClick = {
+                    val cap = pct(annualCap, 100.0)
+                    val parsedRates = rateTexts.map { pct(it, cap ?: 90.0) }
+                    val p15 = pct(postY15, cap ?: 90.0)
                     val fl = pct(floor, 100.0)
-                    val h = pct(haircut, 90.0)
+                    val mrv = minResVal.toDoubleOrNull()?.takeIf { it >= 0.0 }
+                    val md = pct(maxDep, 100.0)
+                    val ch = pct(consHaircut, 90.0)
+                    val ah = pct(avgHaircut, 90.0)
+                    val oh = pct(optHaircut, 90.0)
                     val k = km.toIntOrNull()?.takeIf { it in 1000..100000 }
                     val pe = pct(penalty, 20.0)
-                    if (f == null || an == null || fl == null || h == null || k == null || pe == null) {
-                        error = "Check the values: percentages must be 0-90 (floor up to 100, penalty up to 20) and km per year 1,000-100,000."
+                    val dateOk = startOverride.isBlank() || runCatching { java.time.LocalDate.parse(startOverride.trim()) }.isSuccess
+                    if (cap == null || parsedRates.any { it == null } || p15 == null || fl == null || mrv == null || md == null ||
+                        ch == null || ah == null || oh == null || k == null || pe == null || !dateOk
+                    ) {
+                        error = "Check all values: percentages must be valid (0–100%, within annual cap), km 1,000–100,000, and optional date YYYY-MM-DD."
                     } else {
                         error = null
-                        onSave(DepreciationAssumptions(method, f, an, fl, h, k, pe))
+                        val cleanRates = parsedRates.filterNotNull()
+                        onSave(
+                            DepreciationAssumptions(
+                                method = method,
+                                firstYearDropPercent = cleanRates[0],
+                                annualRatePercent = cleanRates[1],
+                                floorPercent = fl,
+                                resaleHaircutPercent = ah,
+                                expectedKmPerYear = k,
+                                extraKmPenaltyPercentPer10k = pe,
+                                profile = profile,
+                                annualRates = cleanRates,
+                                postYear15RatePercent = p15,
+                                minResidualValue = mrv,
+                                maxDepreciationPercent = md,
+                                annualCapPercent = cap,
+                                startDateOverride = startOverride.trim(),
+                                frequency = frequency,
+                                partialYearTreatment = partialYear,
+                                hasVehicleOverride = hasOverride,
+                                conservativeHaircutPercent = ch,
+                                averageHaircutPercent = ah,
+                                optimisticHaircutPercent = oh
+                            )
+                        )
                     }
-                }) { Text("Save assumptions") }
-                if (isCustom) OutlinedButton(onClick = onReset) { Text("Reset to defaults") }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Save depreciation settings") }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { confirmAction = "STANDARD" }, modifier = Modifier.weight(1f)) {
+                    Text("Restore Standard", maxLines = 1)
+                }
+                OutlinedButton(onClick = { confirmAction = "MARKET" }, modifier = Modifier.weight(1f)) {
+                    Text("Restore Market", maxLines = 1)
+                }
+            }
+            if (isCustom) {
+                OutlinedButton(onClick = { confirmAction = "RESET" }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Clear vehicle override (use global default)")
+                }
             }
         }
+    }
+
+    confirmAction?.let { act ->
+        AlertDialog(
+            onDismissRequest = { confirmAction = null },
+            title = { Text("Confirm schedule reset") },
+            text = {
+                Text(
+                    when (act) {
+                        "STANDARD" -> "Restore the 15-year Standard Schedule rates for this vehicle?"
+                        "MARKET" -> "Restore the Market-Based Depreciation – Assistant Estimate rates for this vehicle?"
+                        else -> "Clear this vehicle's custom override and follow the global default?"
+                    }
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    when (act) {
+                        "STANDARD" -> {
+                            profile = DepreciationProfile.STANDARD_15_YEAR
+                            rateTexts.clear(); rateTexts.addAll(STANDARD_15_YEAR_RATES.map { trimNumber(it) })
+                            hasOverride = true
+                        }
+                        "MARKET" -> {
+                            profile = DepreciationProfile.MARKET_BASED
+                            rateTexts.clear(); rateTexts.addAll(MARKET_BASED_15_YEAR_RATES.map { trimNumber(it) })
+                            hasOverride = true
+                        }
+                        else -> onReset()
+                    }
+                    confirmAction = null
+                }) { Text("Confirm") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmAction = null }) { Text("Cancel") }
+            }
+        )
     }
 }
 
 @Composable
-private fun NumberField(label: String, value: String, decimal: Boolean = true, onChange: (String) -> Unit) {
+private fun NumberField(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    decimal: Boolean = true,
+    onChange: (String) -> Unit
+) {
     OutlinedTextField(
         value = value,
         onValueChange = { onChange(it.filter { ch -> ch.isDigit() || (decimal && ch == '.') }) },
-        label = { Text(label) },
+        label = { Text(label, maxLines = 1) },
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
         singleLine = true,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier
     )
 }
 
