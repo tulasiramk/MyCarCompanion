@@ -199,7 +199,7 @@ fun DepreciationScreen(
 
             item {
                 val points = remember(estimate.basePrice, estimate.ageYears, a, kmDriven, kmPerYear) {
-                    projectValues(estimate.basePrice, estimate.ageYears, a, kmDriven, kmPerYear)
+                    projectValues(estimate.basePrice, estimate.ageYears, a, kmDriven, kmPerYear, minYears = 15)
                 }
                 ValueChart(points = points, ageYears = estimate.ageYears, cur = cur)
             }

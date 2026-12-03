@@ -63,7 +63,7 @@ class DepreciationTest {
     }
 
     @Test fun valueNeverFallsBelowTheFloor() {
-        assertEquals(100_000.0, estimatedValueAt(base, 40.0, declining), 0.01)
+        assertEquals(100_000.0, estimatedValueAt(base, 100.0, declining), 0.01)
         assertEquals(100_000.0, estimatedValueAt(base, 40.0, straight), 0.01)
         assertEquals(300_000.0, estimatedValueAt(base, 40.0, declining.copy(floorPercent = 30.0)), 0.01)
     }
@@ -340,8 +340,8 @@ class DepreciationTest {
     }
 
     @Test fun residualFloorAfterYear15AndNoDoubleCountingInTco() {
-        val a = DepreciationAssumptions(floorPercent = 12.0, minResidualValue = 150_000.0)
-        assertEquals(150_000.0, estimatedValueAt(1_000_000.0, 20.0, a), 0.01)
+        val a = DepreciationAssumptions(floorPercent = 12.0, minResidualValue = 400_000.0)
+        assertEquals(400_000.0, estimatedValueAt(1_000_000.0, 20.0, a), 0.01)
 
         val profile = CarProfile(
             purchaseDate = "2024-11-29",

@@ -502,10 +502,11 @@ fun projectValues(
     ageYears: Double,
     assumptions: DepreciationAssumptions,
     kmDriven: Int,
-    kmPerYear: Double
+    kmPerYear: Double,
+    minYears: Int = 5
 ): List<ValuePoint> {
     if (basePrice <= 0) return emptyList()
-    val horizon = 15
+    val horizon = (ceil(ageYears).toInt() + 5).coerceIn(minYears.coerceIn(1, 15), 15)
     return (0..horizon).map { year ->
         val t = year.toDouble()
         val km = if (ageYears > 0 && t <= ageYears) kmDriven * t / ageYears else kmDriven + (t - ageYears) * kmPerYear
