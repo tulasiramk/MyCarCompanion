@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +51,10 @@ import com.carcoststats.app.data.CarCostDataState
 import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.ExpenseCategory
 import com.carcoststats.app.data.ExpenseLog
+import com.carcoststats.app.data.NewExpense
+import com.carcoststats.app.data.RouteStat
+import com.carcoststats.app.data.recentPlaces
+import com.carcoststats.app.data.routeStats
 import com.carcoststats.app.data.TRIP_EXPENSE_CATEGORIES
 import com.carcoststats.app.data.Trip
 import com.carcoststats.app.data.TripItemType
@@ -72,7 +78,7 @@ fun TripsScreen(
     onAddTrip: (Trip) -> Unit,
     onUpdateTrip: (Trip) -> Unit,
     onDeleteTrip: (Long) -> Unit,
-    onAddTripExpense: (tripId: Long, expense: ExpenseLog) -> Unit,
+    onAddExpense: (NewExpense) -> Unit,
     onLinkItems: (tripId: Long, fuelIds: List<Long>, expenseIds: List<Long>) -> Unit,
     onUnlink: (TripItemType, Long) -> Unit,
     autoOpenAdd: Boolean = false,
@@ -110,7 +116,7 @@ fun TripsScreen(
             onBack = { openId = null },
             onUpdateTrip = onUpdateTrip,
             onDeleteTrip = { onDeleteTrip(it); openId = null },
-            onAddTripExpense = onAddTripExpense,
+            onAddExpense = onAddExpense,
             onLinkItems = onLinkItems,
             onUnlink = onUnlink,
             modifier = modifier
@@ -131,6 +137,8 @@ fun TripsScreen(
                 } else {
                     item { OverviewCard(summaries, cur) }
                     if (summaries.size >= 2) item { ComparisonCard(summaries, cur) }
+                    val routes = routeStats(summaries).filter { it.tripCount >= 2 }
+                    if (routes.isNotEmpty()) item { RoutesCard(routes, cur) }
                     item { Text("Your trips", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
                     items(summaries, key = { it.trip.id }) { s ->
                         FlatCard(
@@ -141,6 +149,9 @@ fun TripsScreen(
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(s.trip.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                     Text(formatCurrency(s.totalCost, cur), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                }
+                                if (s.trip.routeLabel.isNotBlank()) {
+                                    Text(s.trip.routeLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                                 }
                                 Text(
                                     dateRange(s.trip, dateFormat) + if (s.isOngoing) " \u2022 ongoing" else "",
@@ -165,6 +176,7 @@ fun TripsScreen(
     if (creating) {
         TripFormDialog(
             title = "New trip", initial = null, defaultOdo = state.odometerKm, dateFormat = dateFormat,
+            places = remember(state.trips) { recentPlaces(state.trips) },
             onDismiss = { creating = false },
             onSave = { onAddTrip(it); creating = false }
         )
@@ -194,6 +206,27 @@ private fun OverviewCard(summaries: List<TripSummary>, cur: String) {
                     o.yearlyTotals.joinToString("  \u2022  ") { (y, total) -> "$y: ${formatCurrency(total, cur)}" },
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoutesCard(routes: List<RouteStat>, cur: String) {
+    FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Your routes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            routes.take(5).forEach { r ->
+                Column {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(r.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, modifier = Modifier.weight(1f))
+                        Text(formatCurrency(r.averageCost, cur) + " avg", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text(
+                        "${r.tripCount} trips" + (r.averageCostPerKm?.let { " \u2022 ${formatCurrencyDecimal(it, cur)}/km" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -245,7 +278,7 @@ private fun TripDetail(
     onBack: () -> Unit,
     onUpdateTrip: (Trip) -> Unit,
     onDeleteTrip: (Long) -> Unit,
-    onAddTripExpense: (Long, ExpenseLog) -> Unit,
+    onAddExpense: (NewExpense) -> Unit,
     onLinkItems: (Long, List<Long>, List<Long>) -> Unit,
     onUnlink: (TripItemType, Long) -> Unit,
     modifier: Modifier
@@ -277,6 +310,9 @@ private fun TripDetail(
             FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(trip.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    if (trip.routeLabel.isNotBlank()) {
+                        Text(trip.routeLabel, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    }
                     Text(dateRange(trip, dateFormat) + if (summary.isOngoing) " \u2022 ongoing" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(formatCurrency(summary.totalCost, cur), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                     Text(summary.distanceKm?.let { "Distance: ${formatKm(it)}" } ?: "Distance unknown - add start and end odometer", style = MaterialTheme.typography.bodySmall)
@@ -356,6 +392,7 @@ private fun TripDetail(
     if (editing) {
         TripFormDialog(
             title = "Edit trip", initial = trip, defaultOdo = state.odometerKm, dateFormat = dateFormat,
+            places = remember(state.trips) { recentPlaces(state.trips) },
             onDismiss = { editing = false },
             onSave = { onUpdateTrip(it.copy(id = trip.id, vehicleId = trip.vehicleId)); editing = false }
         )
@@ -370,10 +407,13 @@ private fun TripDetail(
         )
     }
     if (addingExpense) {
-        TripExpenseDialog(
-            trip = trip, defaultOdo = state.odometerKm, currencySymbol = cur, dateFormat = dateFormat,
-            onDismiss = { addingExpense = false },
-            onSave = { onAddTripExpense(trip.id, it); addingExpense = false }
+        ExpenseEntryHost(
+            state = state,
+            dateFormat = dateFormat,
+            defaultTripId = trip.id,
+            lockedTripId = trip.id,
+            onAdd = { onAddExpense(it); addingExpense = false },
+            onDismiss = { addingExpense = false }
         )
     }
     if (linking) {
@@ -391,10 +431,13 @@ private fun TripFormDialog(
     initial: Trip?,
     defaultOdo: Int,
     dateFormat: DateFormatOption,
+    places: List<String>,
     onDismiss: () -> Unit,
     onSave: (Trip) -> Unit
 ) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
+    var fromPlace by remember { mutableStateOf(initial?.fromPlace ?: "") }
+    var toPlace by remember { mutableStateOf(initial?.toPlace ?: "") }
     var start by remember { mutableStateOf(initial?.startDate ?: LocalDate.now().toString()) }
     var end by remember { mutableStateOf(initial?.endDate ?: "") }
     var startOdo by remember { mutableStateOf((initial?.startOdometerKm ?: defaultOdo).takeIf { it > 0 }?.toString() ?: "") }
@@ -415,6 +458,29 @@ private fun TripFormDialog(
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Trip name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = fromPlace, onValueChange = { fromPlace = it }, label = { Text("From") },
+                        singleLine = true, modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = toPlace, onValueChange = { toPlace = it }, label = { Text("To") },
+                        singleLine = true, modifier = Modifier.weight(1f)
+                    )
+                }
+                if (places.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        places.forEach { place ->
+                            SuggestionChip(
+                                onClick = { if (fromPlace.isBlank()) fromPlace = place else toPlace = place },
+                                label = { Text(place, maxLines = 1) }
+                            )
+                        }
+                    }
+                }
                 DatePickerField(value = start, onValueChange = { start = it }, label = "Start date", dateFormat = dateFormat)
                 DatePickerField(value = end, onValueChange = { end = it }, label = "End date (leave empty if ongoing)", dateFormat = dateFormat)
                 if (end.isNotBlank()) TextButton(onClick = { end = "" }) { Text("Clear end date") }
@@ -464,6 +530,7 @@ private fun TripFormDialog(
                 onSave(
                     Trip(
                         name = name.trim(), startDate = start, endDate = end,
+                        fromPlace = fromPlace.trim(), toPlace = toPlace.trim(),
                         startOdometerKm = startOdo.toIntOrNull() ?: 0, endOdometerKm = endOdo.toIntOrNull() ?: 0,
                         notes = notes.trim(),
                         carpoolIncome = if (carpool) (carpoolAmount.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0) else 0.0,
@@ -471,68 +538,6 @@ private fun TripFormDialog(
                     )
                 )
             }) { Text("Save") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
-}
-
-@Composable
-private fun TripExpenseDialog(
-    trip: Trip,
-    defaultOdo: Int,
-    currencySymbol: String,
-    dateFormat: DateFormatOption,
-    onDismiss: () -> Unit,
-    onSave: (ExpenseLog) -> Unit
-) {
-    var category by remember { mutableStateOf(ExpenseCategory.TOLL) }
-    var menu by remember { mutableStateOf(false) }
-    var amount by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(trip.startDate.ifBlank { LocalDate.now().toString() }) }
-    var title by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
-    var receipt by remember { mutableStateOf("") }
-    val valid = (amount.toDoubleOrNull() ?: 0.0) > 0.0 && isValidIsoDate(date)
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add trip expense") },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box {
-                    OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) { Text(category.label) }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        TRIP_EXPENSE_CATEGORIES.forEach { c ->
-                            DropdownMenuItem(text = { Text(c.label) }, onClick = { category = c; menu = false })
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = amount, onValueChange = { amount = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text("Amount") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth()
-                )
-                DatePickerField(value = date, onValueChange = { date = it }, label = "Date", dateFormat = dateFormat)
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("What for (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
-                ReceiptField(value = receipt, onValueChange = { receipt = it })
-                ReceiptScanPanel(
-                    receiptPath = receipt, dateFormat = dateFormat, currencySymbol = currencySymbol,
-                    onUseMerchant = { title = it },
-                    onUseDate = { date = it },
-                    onUseAmount = { amount = String.format(java.util.Locale.US, "%.2f", it) }
-                )
-            }
-        },
-        confirmButton = {
-            Button(enabled = valid, onClick = {
-                onSave(
-                    ExpenseLog(
-                        date = date, odometerKm = defaultOdo, category = category,
-                        title = title.trim().ifEmpty { "${category.label} (${trip.name})" },
-                        cost = amount.toDoubleOrNull() ?: 0.0, notes = notes.trim(), receiptUri = receipt
-                    )
-                )
-            }) { Text("Add") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

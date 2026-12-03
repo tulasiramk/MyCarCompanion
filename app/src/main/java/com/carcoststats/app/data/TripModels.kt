@@ -13,8 +13,33 @@ data class Trip(
     /** Optional: money received from occasional carpooling on this trip (0 = none). */
     val carpoolIncome: Double = 0.0,
     /** Optional: how many riders shared the trip (0 = not recorded). */
-    val carpoolRiders: Int = 0
-)
+    val carpoolRiders: Int = 0,
+    /** Optional route: where the trip started and where it went (blank = not recorded). */
+    val fromPlace: String = "",
+    val toPlace: String = ""
+) {
+    /** "Pune → Goa", "Pune → ?" style label; blank when no route was recorded. */
+    val routeLabel: String get() = routeLabelOf(fromPlace, toPlace)
+}
+
+/** Builds the short route text shown on trip cards. Blank when neither end is known. */
+fun routeLabelOf(from: String, to: String): String {
+    val f = from.trim()
+    val t = to.trim()
+    return when {
+        f.isEmpty() && t.isEmpty() -> ""
+        f.isEmpty() -> "to $t"
+        t.isEmpty() -> "from $f"
+        else -> "$f \u2192 $t"
+    }
+}
+
+/** Identity of a route for grouping: case and spacing are ignored, direction is kept (A to B differs from B to A). Blank if an end is missing. */
+fun routeKey(from: String, to: String): String {
+    val f = from.trim().lowercase()
+    val t = to.trim().lowercase()
+    return if (f.isEmpty() || t.isEmpty()) "" else "$f>$t"
+}
 
 enum class TripItemType { FUEL, EXPENSE }
 

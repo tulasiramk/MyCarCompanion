@@ -1,12 +1,13 @@
-# v1.6.2 release checklist
+# v1.5.0 release checklist
 
-## What has been verified (source review only; build/device verification pending)
-- v1.6.1 baseline retained: universal add routing, FASTag wallet-transfer reporting filter, and regression tests.
-- v1.6.2 UX changes: adaptive bottom navigation / navigation rail, receipt icon for Costs, and refreshed adaptive light/dark premium palette. A full Gradle build has not been run in this environment.
-- Existing test suite is retained. Run the complete `testDebugUnitTest` suite in Android Studio / GitHub Actions before release.
-- Database schema remains version 13; this update adds no database columns or tables.
+## What has been verified (in a sandbox, not on a device)
+- The data layer, view model and reminder notifier compile with Kotlin 2.0.20 (against Android SDK stubs).
+- 164+ unit tests pass, including the v5 -> v6 SQL migration run on a real SQLite engine with user data
+  present, and parsing of a backup produced by the original 1.4.1 code (v2 and legacy single-car formats).
+- A v3 backup is still readable by the 1.4.1 parser (extra keys ignored).
+- Every call to a project composable/function uses parameter names that exist.
 
-## NOT verified (requires GitHub Actions / Android Studio and a phone)
+## NOT verified (needs the GitHub Actions run and a phone)
 - Compose screens and MainActivity, the Android Auto service, WorkManager/notification behaviour.
 - Gradle build, signed debug/release APK, signed AAB, and the keystore fingerprint check.
 - ML Kit text recognition on real receipts.
@@ -23,12 +24,8 @@
 3. Verify the APK signature locally:
    `apksigner verify --print-certs app-release.apk` -> SHA-256 must match the fingerprint above.
 
-## On a phone (install OVER your current 1.6.1, do not uninstall)
+## On a phone (install OVER your current 1.4.1, do not uninstall)
 - [ ] App opens; vehicles, fuel, expenses, reminders all still there.
-- [ ] On phone width, five-item bottom navigation remains visible and all destinations open.
-- [ ] On tablet / wide layout (>=640dp), navigation rail appears and bottom navigation is hidden.
-- [ ] On wide layout, Add opens once from the rail and no duplicate FAB appears.
-- [ ] Switch System / Light / Dark appearance; verify readable contrast on Home, Fuel, Costs, Care, Garage and forms.
 - [ ] Settings/theme/date format preserved.
 - [ ] Make a backup (v3), then restore it with Merge and with Replace (Replace keeps a safety copy).
 - [ ] Restore an OLD v1.4.1 backup file: preview appears, restore succeeds.
@@ -39,4 +36,4 @@
 - [ ] Android Auto (if used): enable developer mode -> Unknown sources; check the summary screen.
 
 ## Release
-Do not publish a public release until the above passes and you approve. Confirm the release signing fingerprint matches the existing installed app before installing an update.
+Do not publish a public release until the above passes and you approve.

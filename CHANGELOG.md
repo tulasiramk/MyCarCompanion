@@ -1,37 +1,27 @@
 # Changelog
 
-## 1.7.1 (decluttered UX)
+## 1.7.0 (versionCode 13)
 
-No schema change. Home is now short: identity, one spend card (with View stats), Needs attention (3 rows), ongoing trip, Recent activity (3 rows) and the More insights row. The Add Fuel / Add Expense text-button strip is removed (the + button covers it), as are the duplicate stat tiles, Cost Summary card and Fuel / Trip summary cards. Spending, Fuel and Ownership moved to a Stats screen (View stats). Fuel stats show 3 headline numbers and one switchable chart. Ownership collapses Loan, Sell-today and Insurance. Costs now has one search row with a filter button (type, period and category filters inside).
+Same application ID and signing identity: installs over 1.6.0 and keeps your data. Database version 13 -> 14
+(additive: two optional text columns on trips).
 
-## 1.7.0 (versionCode 15)
-
-Same application ID (`com.carcoststats.app`); database schema remains version 13 (non-destructive, 100% compatible with v1.6.x and all v1–v3 backups).
-
-- **Adaptive layout system**: added `AdaptiveWidthClass` (`COMPACT`, `MEDIUM`, `EXPANDED`) and `AdaptiveTwoColumn` grids across Home, Fuel, Universal Add, and wide-screen layouts (up to 1160dp max content width on tablets).
-- **Home – Vehicle Command Centre**: added Vehicle Identity Card, 7-action Quick Actions strip, centralized Cost Summary (`Running Cost`, `Net Ownership Cost`, `TCO`, and `/km` metrics), Fuel & Trip Summary cards, and unified Recent Activity feed. Aligned Home spend calculations with `reportableExpenses()` so FASTag wallet top-ups and recoveries are never double-counted.
-- **Costs**: added Transaction Type filter chips (`All`, `Actual Expenses`, `Wallet Transfers`, `Income / Recoveries`) and explicit actual vs. transfer vs. income totals.
-- **Fuel**: added Fuel cost/km and Distance KPIs in the Fuel dashboard header plus an integrated **Analytics** tab with `MonthlyFuelChart`, `FuelPriceChart`, `VehicleFuelComparison`, and `FuelInsightsCard`.
-- **Care & Garage**: added 3-column KPI dashboards on Maintenance and Reminders, ownership status badges, and a chronological **Vehicle Timeline** in Garage.
-- **Universal Add & Entry Components**: added **Scan Receipt** to `UniversalAddSheet`, adaptive 2-column grid on tablets, and reusable `EntryFormComponents` with duplicate-submit protection and 48dp accessible touch targets.
-
-## 1.6.2 (versionCode 14)
-
-Same application ID (`com.carcoststats.app`); database schema remains version 13. UX-focused update over v1.6.1; no database migration.
-
-- **Adaptive navigation**: phones retain a five-destination bottom bar; layouts at 640dp and wider use a labelled navigation rail. The Add action moves into the rail on expanded layouts to avoid duplicate floating buttons.
-- **Clearer Costs navigation**: the Costs destination now uses a receipt icon instead of the generic tools/build icon.
-- **Adaptive premium palette**: refined navy/slate light surfaces with teal secondary and restrained gold accent; dark surfaces use deep navy with warm gold primary and teal secondary. Existing System / Light / Dark theme preference remains supported.
-- **Data and feature preservation**: all existing specialist screens, entry forms, repositories, calculations, backup formats and database tables are retained.
-
-## 1.6.1 (versionCode 13)
-
-Same application ID (`com.carcoststats.app`); versionCode 13 / versionName 1.6.1. No database schema change (schema remains version 13). This is designed as a compatibility-preserving update over v1.6.0, subject to signing-key verification.
-
-- **Universal Add**: the floating add action is available from every main tab and opens one searchable sheet for Fuel / Charge, Cost / Expense, Trip, Maintenance / Service, Reminder and Vehicle Document. Each choice routes to the existing specialist form; existing domain-specific storage is retained.
-- **FASTag reporting correction**: FASTag wallet top-ups are kept in transaction history but excluded from expense totals and monthly / yearly expense trends. Actual toll deductions remain reportable and continue through the central cost calculator.
-- **Cost entry usability**: wallet transfers remain visible in the Costs history, while the visible filtered expense total excludes those transfers to avoid presenting a wallet movement as a vehicle expense.
-- **Regression tests**: added tests for FASTag wallet-transfer filtering and for preserving legacy expense entries without catalogue IDs.
+- **Smart Add for costs**: one short sheet (amount, what for, date, trip) replaces the old "browse three levels
+  of catalogue first" route. Type a few letters to search the catalogue, or tap a chip: your favourites and recent
+  items, plus Toll, Parking, Service, Oil change, Puncture, Insurance, Challan, PUC, Food, Stay. The category and
+  classification are filled in for you. "More details" opens the full form with everything carried over;
+  "Browse all categories" still opens the full catalogue. Home's + button now opens it in place instead of
+  switching tabs.
+- **Trip chip on every add form**: costs and fuel fill-ups can be filed under a trip as they are added (the
+  automatic trip is pre-selected). Costs added from inside a trip now get full catalogue classification, which the
+  old trip dialog skipped.
+- **Trip routes (optional)**: From / To on a trip, with one-tap suggestions from earlier trips; the route shows on
+  trip cards and details, and "Your routes" shows the average cost and cost per km for routes you have driven twice
+  or more. Included in backups (older backups restore fine).
+- **Costs list**: the ten numbered category chips became one "Category" menu that lists only groups that have
+  entries; entries are tap-to-edit with a small overflow menu (swipe-to-delete is unchanged). Meals and stays no
+  longer show up under "Needs review"; they have their own "Food & stay" group.
+- **Fixes**: the "Fastag recharge" quick title is gone (a recharge is a wallet top-up, not a cost, and counting it
+  double-counts tolls); editing an older insurance entry no longer shows the vehicle's current due date.
 
 ## 1.6.0 (versionCode 12)
 

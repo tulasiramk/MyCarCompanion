@@ -44,7 +44,6 @@ fun VehicleScreen(
     dateFormat: DateFormatOption,
     onAddVehicle: (String) -> Unit,
     onSaveProfile: (CarProfile) -> Unit,
-    timelineEvents: List<Pair<String, String>> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -54,7 +53,6 @@ fun VehicleScreen(
     var expandPurchaseFolder by remember { mutableStateOf(false) }
     var expandEmiFolder by remember { mutableStateOf(false) }
     var expandInsuranceFolder by remember { mutableStateOf(false) }
-    var expandTimelineFolder by remember { mutableStateOf(false) }
 
     // Vehicle Details state
     var name by remember(profile) { mutableStateOf(profile.name) }
@@ -139,23 +137,11 @@ fun VehicleScreen(
         item {
             FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            liveProfile.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        com.carcoststats.app.ui.theme.StatusBadge(
-                            label = "${liveProfile.fuelType.label} • ${if (liveProfile.isArchived) "Archived" else "Active"}",
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
+                    Text(
+                        liveProfile.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     val facts = buildList {
                         if (liveProfile.registrationNumber.isNotBlank()) add("Registration" to liveProfile.registrationNumber)
                         if (liveProfile.purchaseDate.isNotBlank()) add("Purchased" to formatDate(liveProfile.purchaseDate, dateFormat))
@@ -182,27 +168,6 @@ fun VehicleScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                }
-            }
-        }
-
-        if (timelineEvents.isNotEmpty()) {
-            item {
-                FolderCard(
-                    title = "Vehicle Timeline",
-                    subtitle = "${timelineEvents.size} milestone(s) recorded",
-                    expanded = expandTimelineFolder,
-                    onToggle = { expandTimelineFolder = !expandTimelineFolder }
-                ) {
-                    timelineEvents.take(10).forEach { (date, label) ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(formatDate(date, dateFormat), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                        }
-                    }
                 }
             }
         }

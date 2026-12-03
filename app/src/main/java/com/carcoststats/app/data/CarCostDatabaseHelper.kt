@@ -210,6 +210,9 @@ class CarCostDatabaseHelper(context: Context) :
         // v9: optional carpool earnings on a trip
         addColumnIfMissing(db, Schema.TABLE_TRIP, "carpool_income", "REAL NOT NULL DEFAULT 0")
         addColumnIfMissing(db, Schema.TABLE_TRIP, "carpool_riders", "INTEGER NOT NULL DEFAULT 0")
+        // v14: optional route (from / to) on a trip
+        addColumnIfMissing(db, Schema.TABLE_TRIP, "from_place", "TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, Schema.TABLE_TRIP, "to_place", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "doc_number", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "issue_date", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "expiry_date", "TEXT NOT NULL DEFAULT ''")
@@ -758,7 +761,9 @@ class CarCostDatabaseHelper(context: Context) :
                         endOdometerKm = c.int("end_odometer_km"),
                         notes = c.str("notes"),
                         carpoolIncome = c.dbl("carpool_income"),
-                        carpoolRiders = c.int("carpool_riders")
+                        carpoolRiders = c.int("carpool_riders"),
+                        fromPlace = c.str("from_place"),
+                        toPlace = c.str("to_place")
                     )
                 )
             }
@@ -776,6 +781,8 @@ class CarCostDatabaseHelper(context: Context) :
         put("notes", t.notes)
         put("carpool_income", t.carpoolIncome)
         put("carpool_riders", t.carpoolRiders)
+        put("from_place", t.fromPlace)
+        put("to_place", t.toPlace)
     }
 
     fun insertTrip(t: Trip): Long = writableDatabase.insert(Schema.TABLE_TRIP, null, tripValues(t))

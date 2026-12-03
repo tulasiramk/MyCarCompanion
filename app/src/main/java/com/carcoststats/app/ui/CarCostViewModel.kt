@@ -12,6 +12,7 @@ import com.carcoststats.app.data.AppTextSize
 import com.carcoststats.app.data.VehicleCostOptions
 import com.carcoststats.app.data.AppThemeMode
 import com.carcoststats.app.data.BackupManager
+import com.carcoststats.app.data.NewExpense
 import com.carcoststats.app.data.BackupPasswordRequiredException
 import com.carcoststats.app.data.BackupPreview
 import com.carcoststats.app.data.RestoreMode
@@ -235,6 +236,14 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         val id = _autoTripId.value
         if (id <= 0L) return 0L
         return if (uiState.value.trips.any { it.id == id && it.endDate.isBlank() }) id else 0L
+    }
+
+    /** -1 means "the automatic trip"; any other value is taken as chosen, but only if that trip still exists. */
+    private fun resolveTripId(requested: Long): Long = when {
+        requested < 0L -> activeAutoTripId()
+        requested == 0L -> 0L
+        uiState.value.trips.any { it.id == requested } -> requested
+        else -> 0L
     }
 
     fun setHeroRange(range: DateRange) {
@@ -505,7 +514,9 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         isFullTank: Boolean,
         station: String,
         notes: String,
-        receiptUri: String = ""
+        receiptUri: String = "",
+        /** -1 = use the automatic trip (if any), 0 = no trip, otherwise file it under that trip. */
+        tripId: Long = -1L
     ) {
         viewModelScope.launch {
             repository.addFuelLog(
@@ -519,7 +530,7 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     notes = notes,
                     receiptUri = receiptUri
                 ),
-                activeAutoTripId()
+                resolveTripId(tripId)
             )
             afterChange()
         }
@@ -563,7 +574,9 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
         catalogueSubcategory: String = "",
         accountingClass: String = "",
         transactionPurpose: String = "",
-        insuranceEndDate: String = ""
+        insuranceEndDate: String = "",
+        /** -1 = use the automatic trip (if any), 0 = no trip, otherwise file it under that trip. */
+        tripId: Long = -1L
     ) {
         viewModelScope.launch {
             repository.addExpenseLog(
@@ -583,12 +596,21 @@ class CarCostViewModel(application: Application) : AndroidViewModel(application)
                     accountingClass = accountingClass,
                     transactionPurpose = transactionPurpose
                 ),
-                activeAutoTripId(),
+                resolveTripId(tripId),
                 insuranceEndDate = insuranceEndDate
             )
             afterChange()
         }
     }
+
+    /** Saves a cost built by the quick-add sheet. */
+    fun addExpense(e: NewExpense) = addExpenseLog(
+        date = e.date, odometerKm = e.odometerKm, category = e.category, title = e.title, cost = e.cost,
+        vendor = e.vendor, notes = e.notes, receiptUri = e.receiptUri, insuranceClaim = e.insuranceClaim,
+        catalogueItemId = e.catalogueItemId, catalogueMainCategory = e.catalogueMainCategory,
+        catalogueSubcategory = e.catalogueSubcategory, accountingClass = e.accountingClass,
+        transactionPurpose = e.transactionPurpose, insuranceEndDate = e.insuranceEndDate, tripId = e.tripId
+    )
 
     fun updateExpenseLog(log: ExpenseLog, insuranceEndDate: String = "") {
         viewModelScope.launch {

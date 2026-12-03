@@ -271,6 +271,19 @@ class BackupFormatTest {
     )
 
     @Test
+    fun tripRouteRoundTripsAndOldBackupsDefaultToBlank() {
+        val withRoute = vehicle().copy(
+            trips = listOf(TripBackup("Goa", "2026-10-01", "2026-10-05", 10000, 10800, "", fromPlace = "Pune", toPlace = "Goa"))
+        )
+        val parsed = BackupJsonHelper.parseBackup(BackupJsonHelper.vehiclesToJsonString(listOf(withRoute)))
+        val t = parsed.payload.vehicles[0].trips.single()
+        assertEquals("Pune", t.fromPlace)
+        assertEquals("Goa", t.toPlace)
+        val legacy = BackupJsonHelper.parseBackup(BackupJsonHelper.vehiclesToJsonString(listOf(vehicleWithTrip())))
+        assertEquals("", legacy.payload.vehicles[0].trips.single().fromPlace)
+    }
+
+    @Test
     fun tripsRoundTripThroughV3() {
         val parsed = BackupJsonHelper.parseBackup(BackupJsonHelper.vehiclesToJsonString(listOf(vehicleWithTrip())))
         val t = parsed.payload.vehicles[0].trips.single()

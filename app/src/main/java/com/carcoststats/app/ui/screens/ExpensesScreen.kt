@@ -9,6 +9,7 @@ import com.carcoststats.app.data.inDateRange
 import com.carcoststats.app.data.isValidIsoDate
 import com.carcoststats.app.data.matchesQuery
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,11 +18,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Edit
@@ -40,6 +39,11 @@ import com.carcoststats.app.data.AccountingClassification
 import com.carcoststats.app.data.CatalogueMainCategory
 import com.carcoststats.app.data.CarCostDataState
 import com.carcoststats.app.data.ExpenseMigration
+import com.carcoststats.app.data.NewExpense
+import com.carcoststats.app.data.TRIP_PERSONAL_LABEL
+import com.carcoststats.app.data.Trip
+import com.carcoststats.app.data.expenseGroupLabel
+import com.carcoststats.app.data.insuranceEndDateForEdit
 import com.carcoststats.app.data.DateFormatOption
 import com.carcoststats.app.data.ExpenseCategory
 import com.carcoststats.app.data.ExpenseLog
@@ -55,43 +59,30 @@ import com.carcoststats.app.data.CostLineItem
 import com.carcoststats.app.data.mergeLineItemsIntoNotes
 import com.carcoststats.app.data.parseLineItemsFromNotes
 import com.carcoststats.app.data.sumCostLineItems
-import com.carcoststats.app.data.isIncomeOrRecovery
-import com.carcoststats.app.data.isWalletTransfer
-import com.carcoststats.app.ui.theme.AdaptiveWidthClass
-import com.carcoststats.app.ui.theme.LocalAdaptiveWidthClass
-import com.carcoststats.app.ui.theme.StatusBadge
 import java.time.LocalDate
-
-private enum class ExpenseViewFilter(val label: String) {
-    ALL("All"),
-    ACTUAL("Actual Expenses"),
-    TRANSFERS("Wallet Transfers"),
-    INCOME("Income / Recoveries")
-}
 
 @Composable
 fun ExpensesScreen(
     state: CarCostDataState,
     dateFormat: DateFormatOption,
-    onAddExpense: (date: String, odometerKm: Int, category: ExpenseCategory, title: String, cost: Double, vendor: String, notes: String, receiptUri: String, insuranceClaim: Double, catalogueItemId: String, catalogueMainCategory: String, catalogueSubcategory: String, accountingClass: String, transactionPurpose: String, insuranceEndDate: String) -> Unit,
+    onAddExpense: (NewExpense) -> Unit,
     onUpdateExpense: (ExpenseLog, String) -> Unit,
     onDeleteExpense: (Long) -> Unit,
     autoOpenAdd: Boolean = false,
     onAutoOpenHandled: () -> Unit = {},
+    /** Trip that new entries are pre-filed under (the automatic trip); 0 = none. */
+    defaultTripId: Long = 0L,
     modifier: Modifier = Modifier
 ) {
     var selectedMainFilter by remember { mutableStateOf<String?>(null) }
-    var txFilter by remember { mutableStateOf(ExpenseViewFilter.ALL) }
-    val widthClass = LocalAdaptiveWidthClass.current
     var showCataloguePicker by remember { mutableStateOf(false) }
     var pickerForEdit by remember { mutableStateOf(false) }
-    var selectedCatalogue by remember { mutableStateOf<ResolvedCatalogueSelection?>(null) }
     var editCatalogue by remember { mutableStateOf<ResolvedCatalogueSelection?>(null) }
-    var showAddDialog by remember { mutableStateOf(false) }
+    var showAdd by remember { mutableStateOf(false) }
+    var filterMenuOpen by remember { mutableStateOf(false) }
     var editingExpense by remember { mutableStateOf<ExpenseLog?>(null) }
-    val hasUnmapped = remember(state.expenseLogs) {
-        state.expenseLogs.any { it.catalogueMainCategory == ExpenseMigration.UNMAPPED_LABEL || it.catalogueMainCategory.isBlank() }
-    }
+    // How many entries sit in each group; the filter menu only lists groups that have entries
+    val groupCounts = remember(state.expenseLogs) { state.expenseLogs.groupingBy { expenseGroupLabel(it) }.eachCount() }
     var pendingDeleteExpense by remember { mutableStateOf<ExpenseLog?>(null) }
     val cur = state.carProfile.currencySymbol
     var query by remember { mutableStateOf("") }
@@ -107,33 +98,20 @@ fun ExpensesScreen(
     }
     LaunchedEffect(autoOpenAdd) {
         if (autoOpenAdd) {
-            showCataloguePicker = true
+            showAdd = true
             onAutoOpenHandled()
         }
     }
 
-    val filtered = remember(state.expenseLogs, selectedMainFilter, txFilter, query, range) {
+    val filtered = remember(state.expenseLogs, selectedMainFilter, query, range) {
         state.expenseLogs.filter { log ->
-            val mainLabel = log.catalogueMainCategory.ifBlank { ExpenseMigration.UNMAPPED_LABEL }
-            val matchesCat = when (selectedMainFilter) {
-                null -> true
-                ExpenseMigration.UNMAPPED_LABEL -> mainLabel == ExpenseMigration.UNMAPPED_LABEL
-                else -> mainLabel == selectedMainFilter
-            }
-            val matchesTx = when (txFilter) {
-                ExpenseViewFilter.ALL -> true
-                ExpenseViewFilter.ACTUAL -> !log.isWalletTransfer() && !log.isIncomeOrRecovery()
-                ExpenseViewFilter.TRANSFERS -> log.isWalletTransfer()
-                ExpenseViewFilter.INCOME -> log.isIncomeOrRecovery()
-            }
-            matchesCat && matchesTx &&
+            val matchesCat = selectedMainFilter == null || expenseGroupLabel(log) == selectedMainFilter
+            matchesCat &&
                 matchesQuery(query, log.title, log.vendor, log.notes, log.date, log.catalogueMainCategory, log.catalogueSubcategory) &&
                 inDateRange(log.date, range)
         }
     }
-    val filteredActualTotal = filtered.filterNot { it.isWalletTransfer() || it.isIncomeOrRecovery() }.sumOf { it.cost }
-    val filteredTransfersTotal = filtered.filter { it.isWalletTransfer() }.sumOf { it.cost }
-    val filteredIncomeTotal = filtered.filter { it.isIncomeOrRecovery() }.sumOf { it.cost }
+    val filteredTotal = filtered.sumOf { it.cost }
 
     Column(
         modifier = modifier
@@ -142,137 +120,56 @@ fun ExpensesScreen(
     ) {
             Spacer(modifier = Modifier.height(10.dp))
 
-            // One search row; category / period / type filters live behind the filter button
-            var filtersOpen by rememberSaveable { mutableStateOf(false) }
-            val activeFilters = (if (selectedMainFilter != null) 1 else 0) +
-                (if (txFilter != ExpenseViewFilter.ALL) 1 else 0) +
-                (if (range != DateRange.ALL) 1 else 0)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                androidx.compose.material3.OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Search costs") },
-                    leadingIcon = { androidx.compose.material3.Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            androidx.compose.material3.IconButton(onClick = { query = "" }) {
-                                androidx.compose.material3.Icon(Icons.Default.Clear, contentDescription = "Clear search")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                androidx.compose.material3.BadgedBox(
-                    badge = {
-                        if (activeFilters > 0) androidx.compose.material3.Badge { Text("$activeFilters") }
-                    }
-                ) {
-                    androidx.compose.material3.FilledTonalIconButton(onClick = { filtersOpen = !filtersOpen }) {
-                        androidx.compose.material3.Icon(Icons.Default.FilterList, contentDescription = "Filters")
-                    }
+            Box {
+                OutlinedButton(onClick = { filterMenuOpen = true }) {
+                    Text(
+                        "Category: ${selectedMainFilter?.let { groupDisplayName(it) } ?: "All"}",
+                        maxLines = 1
+                    )
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                 }
-            }
-            androidx.compose.animation.AnimatedVisibility(visible = filtersOpen) {
-                Column(
-                    modifier = Modifier.padding(top = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text("Type", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ExpenseViewFilter.entries.forEach { f ->
-                            FilterChip(selected = txFilter == f, onClick = { txFilter = f }, label = { Text(f.label) })
-                        }
-                    }
-                    Text("Period", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        DateRange.entries.forEach { r ->
-                            FilterChip(selected = range == r, onClick = { range = r }, label = { Text(r.label) })
-                        }
-                    }
-                    Text("Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = selectedMainFilter == null,
-                            onClick = { selectedMainFilter = null },
-                            label = { Text("All") }
+                DropdownMenu(expanded = filterMenuOpen, onDismissRequest = { filterMenuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("All (${state.expenseLogs.size})") },
+                        onClick = { selectedMainFilter = null; filterMenuOpen = false }
+                    )
+                    val labels = CatalogueMainCategory.entries.map { it.label } +
+                        listOf(TRIP_PERSONAL_LABEL, ExpenseMigration.UNMAPPED_LABEL)
+                    labels.filter { (groupCounts[it] ?: 0) > 0 }.forEach { label ->
+                        DropdownMenuItem(
+                            text = { Text("${groupDisplayName(label)} (${groupCounts[label]})") },
+                            onClick = { selectedMainFilter = label; filterMenuOpen = false }
                         )
-                        CatalogueMainCategory.entries.forEach { cat ->
-                            FilterChip(
-                                selected = selectedMainFilter == cat.label,
-                                onClick = { selectedMainFilter = if (selectedMainFilter == cat.label) null else cat.label },
-                                label = { Text("${cat.number}. ${cat.label}") }
-                            )
-                        }
-                        if (hasUnmapped) {
-                            FilterChip(
-                                selected = selectedMainFilter == ExpenseMigration.UNMAPPED_LABEL,
-                                onClick = {
-                                    selectedMainFilter = if (selectedMainFilter == ExpenseMigration.UNMAPPED_LABEL) null
-                                    else ExpenseMigration.UNMAPPED_LABEL
-                                },
-                                label = { Text("Needs review") }
-                            )
-                        }
-                    }
-                    if (activeFilters > 0) {
-                        androidx.compose.material3.TextButton(onClick = {
-                            selectedMainFilter = null
-                            txFilter = ExpenseViewFilter.ALL
-                            range = DateRange.ALL
-                        }) { Text("Clear filters") }
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            LogFilterBar(
+                query = query,
+                onQueryChange = { query = it },
+                range = range,
+                onRangeChange = { range = it },
+                placeholder = "Search item, category, vendor, notes or date"
+            )
             Spacer(modifier = Modifier.height(8.dp))
 
             SummaryCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "${selectedMainFilter ?: txFilter.label} (${filtered.size})",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            formatCurrency(filteredActualTotal, cur),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    if (filteredTransfersTotal > 0 || filteredIncomeTotal > 0) {
-                        Text(
-                            buildString {
-                                append("Actual expenses ${formatCurrency(filteredActualTotal, cur)}")
-                                if (filteredTransfersTotal > 0) append(" • Transfers ${formatCurrency(filteredTransfersTotal, cur)}")
-                                if (filteredIncomeTotal > 0) append(" • Income ${formatCurrency(filteredIncomeTotal, cur)}")
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                        )
-                    }
+                    Text(
+                        "${selectedMainFilter?.let { groupDisplayName(it) } ?: "All Expenses"} (${filtered.size})",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        formatCurrency(filteredTotal, cur),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
 
@@ -289,7 +186,7 @@ fun ExpensesScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (state.expenseLogs.isEmpty()) {
-                            androidx.compose.material3.Button(onClick = { showCataloguePicker = true }) { Text("Add first cost") }
+                            androidx.compose.material3.Button(onClick = { showAdd = true }) { Text("Add first cost") }
                         }
                     }
                 }
@@ -326,15 +223,9 @@ fun ExpensesScreen(
             initialMainCategoryLabel = editRef?.catalogueMainCategory.orEmpty(),
             initialSubcategoryLabel = editRef?.catalogueSubcategory.orEmpty(),
             onSelect = { resolved ->
-                if (pickerForEdit) {
-                    editCatalogue = resolved
-                    showCataloguePicker = false
-                    pickerForEdit = false
-                } else {
-                    selectedCatalogue = resolved
-                    showCataloguePicker = false
-                    showAddDialog = true
-                }
+                editCatalogue = resolved
+                showCataloguePicker = false
+                pickerForEdit = false
             },
             onDismiss = {
                 showCataloguePicker = false
@@ -343,31 +234,13 @@ fun ExpensesScreen(
         )
     }
 
-    if (showAddDialog) {
-        AddEditExpenseDialog(
-            currencySymbol = cur,
-            existing = null,
-            catalogueSelection = selectedCatalogue,
+    if (showAdd) {
+        ExpenseEntryHost(
+            state = state,
             dateFormat = dateFormat,
-            lastOdometer = state.stats.currentOdometerKm,
-            initialCategory = selectedCatalogue?.legacyCategory ?: ExpenseCategory.SERVICE,
-            recentTitles = recentTitles,
-            recentVendors = recentVendors,
-            defaultInsuranceEndDate = state.carProfile.insuranceNextDueDate,
-            onPickFromCatalogue = {
-                pickerForEdit = false
-                showAddDialog = false
-                showCataloguePicker = true
-            },
-            onDismiss = {
-                showAddDialog = false
-                selectedCatalogue = null
-            },
-            onSave = { date, odo, cat, title, cost, vendor, notes, receipt, claim, catId, mainCat, subCat, accClass, purpose, insEndDate ->
-                onAddExpense(date, odo, cat, title, cost, vendor, notes, receipt, claim, catId, mainCat, subCat, accClass, purpose, insEndDate)
-                showAddDialog = false
-                selectedCatalogue = null
-            }
+            defaultTripId = defaultTripId,
+            onAdd = { onAddExpense(it); showAdd = false },
+            onDismiss = { showAdd = false }
         )
     }
 
@@ -383,6 +256,10 @@ fun ExpensesScreen(
                 recentTitles = recentTitles,
                 recentVendors = recentVendors,
                 defaultInsuranceEndDate = state.carProfile.insuranceNextDueDate,
+                existingIsNewestInsurance = remember(state.expenseLogs, expToEdit) {
+                    state.expenseLogs.filter { it.category == ExpenseCategory.INSURANCE }
+                        .maxWithOrNull(compareBy<ExpenseLog>({ it.date }, { it.id }))?.id == expToEdit.id
+                },
                 onPickFromCatalogue = {
                     pickerForEdit = true
                     showCataloguePicker = true
@@ -453,7 +330,8 @@ private fun ExpenseLogCard(
     val context = androidx.compose.ui.platform.LocalContext.current
     val hasManagedReceipt = ReceiptStore.isManaged(log.receiptUri)
     val badgeColor: Color = CategoryColors.of(log.category)
-    FlatCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+    var menuOpen by remember { mutableStateOf(false) }
+    FlatCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().clickable { onEdit() }) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -507,43 +385,30 @@ private fun ExpenseLogCard(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "More actions for ${log.title}")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
+                        if (hasManagedReceipt) {
+                            DropdownMenuItem(
+                                text = { Text("View receipt") },
+                                onClick = { menuOpen = false; ReceiptStore.openReceipt(context, log.receiptUri) }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                            onClick = { menuOpen = false; onRequestDelete() }
+                        )
+                    }
+                }
             }
 
             if (log.notes.isNotBlank()) {
                 Text(log.notes, style = MaterialTheme.typography.bodySmall)
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-
-            // Separated View/Edit (left) and Delete (right) to prevent accidental deletes
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (hasManagedReceipt) {
-                        TextButton(onClick = { ReceiptStore.openReceipt(context, log.receiptUri) }) {
-                            Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Receipt")
-                        }
-                    }
-                    TextButton(onClick = onEdit) {
-                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Edit")
-                    }
-                }
-                TextButton(
-                    onClick = onRequestDelete,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Delete")
-                }
-            }
         }
     }
 }
@@ -555,19 +420,23 @@ private val QUICK_TITLES: Map<ExpenseCategory, List<String>> = mapOf(
     ExpenseCategory.REPAIR to listOf("Accident repair", "Dent & paint", "Clutch", "Suspension", "Windshield"),
     ExpenseCategory.ACCESSORIES to listOf("Seat covers", "Floor mats", "Music system", "Dash cam"),
     ExpenseCategory.INSURANCE to listOf("Insurance renewal"),
-    ExpenseCategory.TOLL to listOf("Toll"),
+    ExpenseCategory.TOLL to listOf("Toll", "FASTag toll"),
     ExpenseCategory.PARKING to listOf("Parking"),
     ExpenseCategory.FINES to listOf("Challan"),
     ExpenseCategory.FOOD to listOf("Food"),
     ExpenseCategory.ACCOMMODATION to listOf("Hotel"),
-    ExpenseCategory.OTHER to listOf("PUC", "Road tax", "Fastag recharge")
+    ExpenseCategory.OTHER to listOf("PUC", "Road tax")
 )
+
+/** Menu / header wording for a group label. */
+private fun groupDisplayName(label: String): String =
+    if (label == ExpenseMigration.UNMAPPED_LABEL) "Needs review" else label
 
 private fun money(v: Double) = String.format(java.util.Locale.US, "%.2f", v).removeSuffix(".00")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddEditExpenseDialog(
+internal fun AddEditExpenseDialog(
     existing: ExpenseLog?,
     catalogueSelection: ResolvedCatalogueSelection?,
     currencySymbol: String,
@@ -579,7 +448,18 @@ private fun AddEditExpenseDialog(
     defaultInsuranceEndDate: String = "",
     onPickFromCatalogue: (() -> Unit)?,
     onDismiss: () -> Unit,
-    onSave: (String, Int, ExpenseCategory, String, Double, String, String, String, Double, String, String, String, String, String, String) -> Unit
+    onSave: (String, Int, ExpenseCategory, String, Double, String, String, String, Double, String, String, String, String, String, String) -> Unit,
+    /** Editing an older insurance entry must not show the vehicle's current due date. */
+    existingIsNewestInsurance: Boolean = true,
+    /** Values carried over from the quick-add sheet. */
+    initialTitle: String = "",
+    initialBill: String = "",
+    initialDate: String = "",
+    initialVendor: String = "",
+    /** New entries can be filed under a trip; hidden while editing or when no handler is given. */
+    trips: List<Trip> = emptyList(),
+    tripId: Long = 0L,
+    onTripChange: ((Long) -> Unit)? = null
 ) {
     var category by remember(existing, catalogueSelection) {
         mutableStateOf(catalogueSelection?.legacyCategory ?: existing?.category ?: initialCategory)
@@ -589,16 +469,19 @@ private fun AddEditExpenseDialog(
     val catSub = catalogueSelection?.item?.subcategory ?: existing?.catalogueSubcategory.orEmpty()
     val catAcc = catalogueSelection?.accountingClass?.name ?: existing?.accountingClass.orEmpty()
     val catPurpose = catalogueSelection?.purpose?.name ?: existing?.transactionPurpose.orEmpty()
-    var date by remember { mutableStateOf(existing?.date ?: LocalDate.now().toString()) }
+    var date by remember { mutableStateOf(existing?.date ?: initialDate.ifBlank { LocalDate.now().toString() }) }
     var endDateManuallyEdited by remember(existing, catalogueSelection) {
-        mutableStateOf(existing != null && existing.category == ExpenseCategory.INSURANCE && defaultInsuranceEndDate.isNotBlank())
+        mutableStateOf(
+            existing != null && existing.category == ExpenseCategory.INSURANCE &&
+                existingIsNewestInsurance && defaultInsuranceEndDate.isNotBlank()
+        )
     }
     var insuranceEndDate by remember(existing, catalogueSelection) {
         mutableStateOf(
-            if (existing != null && existing.category == ExpenseCategory.INSURANCE && defaultInsuranceEndDate.isNotBlank()) {
-                defaultInsuranceEndDate
+            if (existing != null && existing.category == ExpenseCategory.INSURANCE) {
+                insuranceEndDateForEdit(existing.date, existingIsNewestInsurance, defaultInsuranceEndDate)
             } else {
-                runCatching { LocalDate.parse(existing?.date ?: LocalDate.now().toString()).plusYears(1).toString() }.getOrDefault("")
+                runCatching { LocalDate.parse(existing?.date ?: date).plusYears(1).toString() }.getOrDefault("")
             }
         )
     }
@@ -607,7 +490,7 @@ private fun AddEditExpenseDialog(
         mutableStateOf(existing?.odometerKm?.let { if (it > 0) it.toString() else "" } ?: if (lastOdometer > 0) lastOdometer.toString() else "")
     }
     var title by remember(existing, catalogueSelection) {
-        mutableStateOf(catalogueSelection?.item?.name ?: existing?.title ?: "")
+        mutableStateOf(catalogueSelection?.item?.name ?: existing?.title ?: initialTitle)
     }
     val parsedExisting = remember(existing) { parseLineItemsFromNotes(existing?.notes.orEmpty()) }
     var useItemizedParts by remember(existing) { mutableStateOf(parsedExisting.first.isNotEmpty()) }
@@ -623,9 +506,9 @@ private fun AddEditExpenseDialog(
     var showAddPartPicker by remember { mutableStateOf(false) }
 
     // The amount typed is the full bill; what the owner pays is the bill minus the insurer's share
-    var billText by remember { mutableStateOf(existing?.let { money(it.billAmount) } ?: "") }
+    var billText by remember { mutableStateOf(existing?.let { money(it.billAmount) } ?: initialBill) }
     var claimText by remember { mutableStateOf(existing?.insuranceClaim?.takeIf { it > 0 }?.let { money(it) } ?: "") }
-    var vendor by remember { mutableStateOf(existing?.vendor ?: "") }
+    var vendor by remember { mutableStateOf(existing?.vendor ?: initialVendor) }
     var notes by remember { mutableStateOf(if (parsedExisting.first.isNotEmpty()) parsedExisting.second else existing?.notes.orEmpty()) }
     var receiptUri by remember { mutableStateOf(existing?.receiptUri ?: "") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -917,6 +800,9 @@ private fun AddEditExpenseDialog(
                     onUseDate = { date = it },
                     onUseAmount = { billText = money(it) }
                 )
+            if (existing == null && onTripChange != null) {
+                TripChipRow(trips = trips, selectedTripId = tripId, onSelect = onTripChange)
+            }
             errorMsg?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }

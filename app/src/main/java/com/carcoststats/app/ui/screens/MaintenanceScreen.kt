@@ -103,45 +103,21 @@ fun MaintenanceScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                val overdueCount = scheduled.count { it.stage == ReminderStage.OVERDUE }
-                val dueSoonCount = scheduled.count { it.stage != ReminderStage.NONE && it.stage != ReminderStage.OVERDUE }
                 FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Maintenance Dashboard", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                if (attention == 0) "All clear" else "$attention due",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (attention == 0) TealSecondary else CoralRepair
-                            )
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            com.carcoststats.app.ui.theme.MetricTile(
-                                label = "Overdue",
-                                value = overdueCount.toString(),
-                                valueColor = if (overdueCount > 0) CoralRepair else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
-                            com.carcoststats.app.ui.theme.MetricTile(
-                                label = "Due Soon",
-                                value = dueSoonCount.toString(),
-                                valueColor = if (dueSoonCount > 0) AmberAccent else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f)
-                            )
-                            com.carcoststats.app.ui.theme.MetricTile(
-                                label = "Service Spend",
-                                value = formatCurrency(totalSpent, cur),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Maintenance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (attention == 0) "Nothing due soon" else "$attention item(s) need attention",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (attention == 0) TealSecondary else CoralRepair
+                        )
+                        Text(
+                            "Spent on logged services: ${formatCurrency(totalSpent, cur)}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         state.kmPerDay?.let {
                             Text(
-                                "Predictions use your usual driving of ~${"%.0f".format(it)} km/day.",
+                                "Predictions use your usual driving of about ${"%.0f".format(it)} km/day.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

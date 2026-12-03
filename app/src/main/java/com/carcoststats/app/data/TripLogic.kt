@@ -146,3 +146,50 @@ fun linkableEntries(
     return fuel.filter { it.id !in usedFuel && inRange(it.date) } to
         expenses.filter { it.id !in usedExpense && inRange(it.date) }
 }
+
+/** What trips on the same route cost on average. */
+data class RouteStat(
+    val label: String,
+    val tripCount: Int,
+    val averageCost: Double,
+    val averageCostPerKm: Double?,
+    val lastTripName: String
+)
+
+/** Groups finished or ongoing trips by route (needs both ends) and averages their cost, most-travelled first. */
+fun routeStats(summaries: List<TripSummary>): List<RouteStat> =
+    summaries
+        .filter { routeKey(it.trip.fromPlace, it.trip.toPlace).isNotEmpty() }
+        .groupBy { routeKey(it.trip.fromPlace, it.trip.toPlace) }
+        .map { (_, list) ->
+            val newest = list.maxByOrNull { it.trip.startDate } ?: list.first()
+            val perKm = list.mapNotNull { it.costPerKm }
+            RouteStat(
+                label = routeLabelOf(newest.trip.fromPlace, newest.trip.toPlace),
+                tripCount = list.size,
+                averageCost = list.sumOf { it.totalCost } / list.size,
+                averageCostPerKm = if (perKm.isEmpty()) null else perKm.average(),
+                lastTripName = newest.trip.name
+            )
+        }
+        .sortedWith(compareByDescending<RouteStat> { it.tripCount }.thenBy { it.label })
+
+/** Distinct places used on earlier trips, most recent first, for one-tap suggestions. */
+fun recentPlaces(trips: List<Trip>, limit: Int = 8): List<String> =
+    trips.sortedByDescending { it.startDate }
+        .flatMap { listOf(it.toPlace, it.fromPlace) }
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinctBy { it.lowercase() }
+        .take(limit)
+
+/** Trips offered as one-tap choices when adding an entry: ongoing ones first, then the most recent. */
+fun tripChoices(trips: List<Trip>, limit: Int = 4): List<Trip> =
+    (trips.filter { it.endDate.isBlank() }.sortedByDescending { it.startDate } +
+        trips.filter { it.endDate.isNotBlank() }.sortedByDescending { it.startDate })
+        .distinctBy { it.id }
+        .take(limit)
+
+/** The trip new entries are filed under automatically: the chosen auto-trip, only while it exists and is ongoing. */
+fun activeTripId(trips: List<Trip>, autoTripId: Long): Long =
+    if (autoTripId > 0L && trips.any { it.id == autoTripId && it.endDate.isBlank() }) autoTripId else 0L

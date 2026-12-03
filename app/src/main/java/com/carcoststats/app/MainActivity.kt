@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
@@ -48,13 +47,11 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -70,7 +67,9 @@ import com.carcoststats.app.data.AttentionKind
 import com.carcoststats.app.data.SetupStep
 import com.carcoststats.app.security.AppLock
 import com.carcoststats.app.ui.CarCostViewModel
+import com.carcoststats.app.data.activeTripId
 import com.carcoststats.app.ui.screens.DashboardScreen
+import com.carcoststats.app.ui.screens.ExpenseEntryHost
 import com.carcoststats.app.ui.screens.ExpensesScreen
 import com.carcoststats.app.ui.screens.FirstVehicleOnboardingScreen
 import com.carcoststats.app.ui.screens.FuelScreen
@@ -83,17 +82,14 @@ import com.carcoststats.app.ui.theme.SegmentedTabs
 import com.carcoststats.app.ui.screens.RestorePreviewDialog
 import com.carcoststats.app.ui.screens.SettingsScreen
 import com.carcoststats.app.ui.screens.VehicleScreen
-import com.carcoststats.app.ui.screens.UniversalAddSheet
 import com.carcoststats.app.ui.theme.CarCostStatsTheme
-import com.carcoststats.app.ui.theme.LocalAdaptiveWidthClass
-import com.carcoststats.app.ui.theme.adaptiveMaxContentWidth
-import com.carcoststats.app.ui.theme.adaptiveWidthClass
+import com.carcoststats.app.ui.theme.MaxContentWidth
 import com.carcoststats.app.ui.theme.VehicleSwitcher
 
 enum class AppTab(val label: String, val icon: ImageVector, val iconSelected: ImageVector) {
     DASHBOARD("Home", Icons.Outlined.Dashboard, Icons.Default.Dashboard),
     FUEL("Fuel", Icons.Outlined.LocalGasStation, Icons.Default.LocalGasStation),
-    EXPENSES("Costs", Icons.Outlined.ReceiptLong, Icons.Default.ReceiptLong),
+    EXPENSES("Costs", Icons.Outlined.Build, Icons.Default.Build),
     REMINDERS("Care", Icons.Outlined.Notifications, Icons.Default.Notifications),
     VEHICLE("Garage", Icons.Outlined.DirectionsCar, Icons.Default.DirectionsCar)
 }
@@ -196,6 +192,8 @@ class MainActivity : FragmentActivity() {
                 var speedDialOpen by remember { mutableStateOf(false) }
                 var autoOpenFuel by remember { mutableStateOf(false) }
                 var autoOpenExpense by remember { mutableStateOf(false) }
+                // Home's + button adds a cost right where the person is, without switching tabs
+                var homeExpenseOpen by remember { mutableStateOf(false) }
                 var autoOpenTrip by remember { mutableStateOf(false) }
                 var tripDetailOpen by remember { mutableStateOf(false) }
                 var autoOpenReminder by remember { mutableStateOf(false) }
@@ -204,6 +202,16 @@ class MainActivity : FragmentActivity() {
 
                 BackHandler(enabled = showSettings || speedDialOpen) {
                     if (speedDialOpen) speedDialOpen = false else showSettings = false
+                }
+
+                if (homeExpenseOpen && state.hasVehicles) {
+                    ExpenseEntryHost(
+                        state = state,
+                        dateFormat = dateFormat,
+                        defaultTripId = activeTripId(state.trips, autoTripId),
+                        onAdd = { vm.addExpense(it); homeExpenseOpen = false },
+                        onDismiss = { homeExpenseOpen = false }
+                    )
                 }
 
                 val action = pendingAction
@@ -338,11 +346,6 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                 } else {
-                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val widthClass = adaptiveWidthClass(maxWidth)
-                    val expandedNavigation = maxWidth >= 640.dp
-                    val maxContentWidth = adaptiveMaxContentWidth(widthClass)
-                    CompositionLocalProvider(LocalAdaptiveWidthClass provides widthClass) {
                     Scaffold(
                         topBar = {
                             TopAppBar(
@@ -396,79 +399,71 @@ class MainActivity : FragmentActivity() {
                         },
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         floatingActionButton = {
-                            if (!showSettings && !expandedNavigation) {
-                                FloatingActionButton(onClick = { speedDialOpen = true }) {
-                                    Icon(Icons.Default.Add, contentDescription = "Add entry")
+                          if (!showSettings) {
+                            val fabSpec: Pair<String, () -> Unit>? = when (currentTab) {
+                                AppTab.FUEL -> "Add Fuel Log" to { autoOpenFuel = true }
+                                AppTab.EXPENSES -> when {
+                                    serviceSection == 0 -> "Add Expense" to { autoOpenExpense = true }
+                                    !tripDetailOpen -> "New Trip" to { autoOpenTrip = true }
+                                    else -> null
                                 }
+                                AppTab.REMINDERS -> if (remindersSection == 0) {
+                                    "Add Reminder" to { autoOpenReminder = true }
+                                } else {
+                                    "Log Service" to { autoOpenMaintenance = true }
+                                }
+                                AppTab.VEHICLE -> if (garageSection == 1) {
+                                    "Add Document" to { autoOpenDocument = true }
+                                } else null
+                                AppTab.DASHBOARD -> null
                             }
-                            if (!showSettings && speedDialOpen) {
-                                UniversalAddSheet(
-                                    onDismiss = { speedDialOpen = false },
-                                    onFuel = { currentTab = AppTab.FUEL; autoOpenFuel = true },
-                                    onExpense = { currentTab = AppTab.EXPENSES; serviceSection = 0; autoOpenExpense = true },
-                                    onTrip = { currentTab = AppTab.EXPENSES; serviceSection = 1; autoOpenTrip = true },
-                                    onMaintenance = { currentTab = AppTab.REMINDERS; remindersSection = 1; autoOpenMaintenance = true },
-                                    onReminder = { currentTab = AppTab.REMINDERS; remindersSection = 0; autoOpenReminder = true },
-                                    onDocument = { currentTab = AppTab.VEHICLE; garageSection = 1; autoOpenDocument = true },
-                                    onScanReceipt = { currentTab = AppTab.EXPENSES; serviceSection = 0; autoOpenExpense = true }
+                            if (currentTab == AppTab.DASHBOARD) {
+                                SpeedDialFab(
+                                    open = speedDialOpen,
+                                    onToggle = { speedDialOpen = !speedDialOpen },
+                                    onFuel = {
+                                        speedDialOpen = false
+                                        currentTab = AppTab.FUEL
+                                        autoOpenFuel = true
+                                    },
+                                    onExpense = {
+                                        speedDialOpen = false
+                                        homeExpenseOpen = true
+                                    },
+                                    onTrip = {
+                                        speedDialOpen = false
+                                        currentTab = AppTab.EXPENSES
+                                        serviceSection = 1
+                                        autoOpenTrip = true
+                                    }
                                 )
                             }
+                            fabSpec?.let { (label, onClick) ->
+                                FloatingActionButton(onClick = onClick) {
+                                    Icon(Icons.Default.Add, contentDescription = label)
+                                }
+                            }
+                          }
                         },
                         bottomBar = {
-                            if (!expandedNavigation) {
-                                NavigationBar(
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    tonalElevation = 0.dp,
-                                    windowInsets = NavigationBarDefaults.windowInsets
-                                ) {
-                                    AppTab.entries.forEach { tab ->
-                                        NavigationBarItem(
-                                            selected = currentTab == tab,
-                                            onClick = { currentTab = tab; showSettings = false; speedDialOpen = false },
-                                            icon = { Icon(if (currentTab == tab) tab.iconSelected else tab.icon, contentDescription = tab.label) },
-                                            label = { Text(tab.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp)) }
-                                        )
-                                    }
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 0.dp
+                            ) {
+                                AppTab.entries.forEach { tab ->
+                                    NavigationBarItem(
+                                        selected = currentTab == tab,
+                                        onClick = { currentTab = tab; showSettings = false; speedDialOpen = false },
+                                        icon = { Icon(if (currentTab == tab) tab.iconSelected else tab.icon, contentDescription = tab.label) },
+                                        label = { Text(tab.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp)) }
+                                    )
                                 }
                             }
                         }
                     ) { innerPadding ->
-                        // Compact bottom navigation on phones; a labelled rail on wider layouts.
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            if (expandedNavigation && !showSettings) {
-                                NavigationRail(
-                                    modifier = Modifier.padding(
-                                        top = innerPadding.calculateTopPadding(),
-                                        bottom = innerPadding.calculateBottomPadding()
-                                    ),
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                    header = {
-                                        Spacer(Modifier.height(12.dp))
-                                        FloatingActionButton(
-                                            onClick = { speedDialOpen = true },
-                                            modifier = Modifier.padding(bottom = 12.dp),
-                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                        ) { Icon(Icons.Default.Add, contentDescription = "Add entry") }
-                                    }
-                                ) {
-                                    AppTab.entries.forEach { tab ->
-                                        NavigationRailItem(
-                                            selected = currentTab == tab,
-                                            onClick = { currentTab = tab; speedDialOpen = false },
-                                            icon = { Icon(if (currentTab == tab) tab.iconSelected else tab.icon, contentDescription = tab.label) },
-                                            label = { Text(tab.label) },
-                                            alwaysShowLabel = true
-                                        )
-                                    }
-                                }
-                            }
-                            Box(
-                                modifier = Modifier.weight(1f).fillMaxHeight(),
-                                contentAlignment = Alignment.TopCenter
-                            ) {
-                        Box(modifier = Modifier.fillMaxHeight().widthIn(max = maxContentWidth)) {
+                        // Centre and cap the content width so tablets / landscape stay readable.
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        Box(modifier = Modifier.fillMaxHeight().widthIn(max = MaxContentWidth)) {
                         if (showSettings) {
                             SettingsScreen(
                                 vehicles = state.vehicles,
@@ -561,14 +556,6 @@ class MainActivity : FragmentActivity() {
                                     }
                                 },
                                 onOpenBackupSettings = { showSettings = true },
-                                onQuickAddFuel = { currentTab = AppTab.FUEL; autoOpenFuel = true },
-                                onQuickAddExpense = { currentTab = AppTab.EXPENSES; serviceSection = 0; autoOpenExpense = true },
-                                onQuickAddTrip = { currentTab = AppTab.EXPENSES; serviceSection = 1; autoOpenTrip = true },
-                                onQuickAddMaintenance = { currentTab = AppTab.REMINDERS; remindersSection = 1; autoOpenMaintenance = true },
-                                onQuickAddReminder = { currentTab = AppTab.REMINDERS; remindersSection = 0; autoOpenReminder = true },
-                                onQuickAddDocument = { currentTab = AppTab.VEHICLE; garageSection = 1; autoOpenDocument = true },
-                                onOpenGarage = { currentTab = AppTab.VEHICLE; garageSection = 0 },
-                                onOpenFuel = { currentTab = AppTab.FUEL },
                                 costOptions = vm.getCostOptions(state.activeVehicleId),
                                 modifier = Modifier.padding(innerPadding)
                             )
@@ -576,6 +563,7 @@ class MainActivity : FragmentActivity() {
                                 state = state,
                                 dateFormat = dateFormat,
                                 onAddFuel = vm::addFuelLog,
+                                defaultTripId = activeTripId(state.trips, autoTripId),
                                 onUpdateFuel = vm::updateFuelLog,
                                 onDeleteFuel = vm::deleteFuelLog,
                                 autoOpenAdd = autoOpenFuel,
@@ -594,7 +582,8 @@ class MainActivity : FragmentActivity() {
                                         ExpensesScreen(
                                             state = state,
                                             dateFormat = dateFormat,
-                                            onAddExpense = vm::addExpenseLog,
+                                            onAddExpense = vm::addExpense,
+                                            defaultTripId = activeTripId(state.trips, autoTripId),
                                             onUpdateExpense = vm::updateExpenseLog,
                                             onDeleteExpense = vm::deleteExpenseLog,
                                             autoOpenAdd = autoOpenExpense,
@@ -608,7 +597,7 @@ class MainActivity : FragmentActivity() {
                                             onAddTrip = vm::addTrip,
                                             onUpdateTrip = vm::updateTrip,
                                             onDeleteTrip = vm::deleteTrip,
-                                            onAddTripExpense = vm::addTripExpense,
+                                            onAddExpense = vm::addExpense,
                                             onLinkItems = vm::linkToTrip,
                                             onUnlink = vm::unlinkFromTrip,
                                             autoOpenAdd = autoOpenTrip,
@@ -695,36 +684,13 @@ class MainActivity : FragmentActivity() {
                                 dateFormat = dateFormat,
                                 onAddVehicle = vm::addVehicleByName,
                                 onSaveProfile = vm::saveCarProfile,
-                                timelineEvents = remember(state.carProfile, state.maintenanceRecords, state.documents, state.trips) {
-                                    buildList {
-                                        if (state.carProfile.purchaseDate.isNotBlank()) {
-                                            add(state.carProfile.purchaseDate to "Vehicle purchased")
-                                        }
-                                        if (state.carProfile.insuranceLastDate.isNotBlank()) {
-                                            add(state.carProfile.insuranceLastDate to "Insurance renewed")
-                                        }
-                                        state.maintenanceRecords.take(5).forEach { m ->
-                                            val catName = state.maintenanceCategories.firstOrNull { it.id == m.categoryId }?.name ?: "Service"
-                                            add(m.date to catName)
-                                        }
-                                        state.documents.take(4).forEach { d ->
-                                            if (d.issueDate.isNotBlank()) add(d.issueDate to "${d.type.label}: ${d.title}")
-                                        }
-                                        state.trips.take(4).forEach { t ->
-                                            add(t.startDate to "Trip: ${t.name}")
-                                        }
-                                    }.sortedByDescending { it.first }
-                                },
                                 modifier = Modifier.weight(1f)
                             )
                                 }
                             }
                         }
                         }
-                            }
                         }
-                        }
-                    }
                     }
                 }
             }
@@ -790,3 +756,37 @@ class MainActivity : FragmentActivity() {
     }
 }
 
+/** Home-screen "+" button: one calm FAB that opens a short sheet with Fuel, Expense and Trip. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SpeedDialFab(
+    open: Boolean,
+    onToggle: () -> Unit,
+    onFuel: () -> Unit,
+    onExpense: () -> Unit,
+    onTrip: () -> Unit
+) {
+    FloatingActionButton(onClick = onToggle) {
+        Icon(Icons.Default.Add, contentDescription = "Quick add")
+    }
+    if (open) {
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = onToggle) {
+            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+                listOf(
+                    Triple("Fuel fill-up", Icons.Default.LocalGasStation, onFuel),
+                    Triple("Expense", Icons.Default.Build, onExpense),
+                    Triple("Trip", Icons.Default.DirectionsCar, onTrip)
+                ).forEach { (label, icon, action) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable(onClick = action).padding(horizontal = 24.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Text(label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        }
+    }
+}

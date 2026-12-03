@@ -564,7 +564,8 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
                             Trip(
                                 vehicleId = match.id, name = t.name, startDate = t.startDate, endDate = t.endDate,
                                 startOdometerKm = t.startOdometerKm, endOdometerKm = t.endOdometerKm, notes = t.notes,
-                                carpoolIncome = t.carpoolIncome, carpoolRiders = t.carpoolRiders
+                                carpoolIncome = t.carpoolIncome, carpoolRiders = t.carpoolRiders,
+                                fromPlace = t.fromPlace, toPlace = t.toPlace
                             )
                         )
                         t.fuelIndexes.mapNotNull { v.fuelLogs.getOrNull(it) }
@@ -623,7 +624,8 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
             Trip(
                 vehicleId = vehicleId, name = t.name, startDate = t.startDate, endDate = t.endDate,
                 startOdometerKm = t.startOdometerKm, endOdometerKm = t.endOdometerKm, notes = t.notes,
-                                carpoolIncome = t.carpoolIncome, carpoolRiders = t.carpoolRiders
+                                carpoolIncome = t.carpoolIncome, carpoolRiders = t.carpoolRiders,
+                                fromPlace = t.fromPlace, toPlace = t.toPlace
             )
         )
         t.fuelIndexes.mapNotNull { fuelIds.getOrNull(it) }.forEach { dbHelper.linkTripItem(tripId, TripItemType.FUEL, it) }
@@ -770,21 +772,18 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
         val avgPricePerLiter = if (totalFuelLiters > 0) totalFuelCost / totalFuelLiters else 0.0
         val latestPricePerLiter = fuelLogs.firstOrNull()?.log?.pricePerLiter
 
-        // Wallet movements (e.g. FASTag recharge) are not vehicle expenses. Keep them
-        // in the transaction history, but exclude them from expense totals and trends.
-        val reportableExpenses = expenses.filterNot { it.isWalletTransfer() }
-        val serviceCost = reportableExpenses.filter { it.category == ExpenseCategory.SERVICE }.sumOf { it.cost }
-        val maintenanceCost = reportableExpenses.filter { it.category == ExpenseCategory.MAINTENANCE }.sumOf { it.cost }
-        val sparesCost = reportableExpenses.filter { it.category == ExpenseCategory.SPARES }.sumOf { it.cost }
-        val repairCost = reportableExpenses.filter { it.category == ExpenseCategory.REPAIR }.sumOf { it.cost }
-        val accessoriesCost = reportableExpenses.filter { it.category == ExpenseCategory.ACCESSORIES }.sumOf { it.cost }
-        val insuranceCost = reportableExpenses.filter { it.category == ExpenseCategory.INSURANCE }.sumOf { it.cost }
-        val otherCost = reportableExpenses.filter { it.category == ExpenseCategory.OTHER }.sumOf { it.cost }
-        val tollCost = reportableExpenses.filter { it.category == ExpenseCategory.TOLL }.sumOf { it.cost }
-        val parkingCost = reportableExpenses.filter { it.category == ExpenseCategory.PARKING }.sumOf { it.cost }
-        val finesCost = reportableExpenses.filter { it.category == ExpenseCategory.FINES }.sumOf { it.cost }
-        val foodCost = reportableExpenses.filter { it.category == ExpenseCategory.FOOD }.sumOf { it.cost }
-        val accommodationCost = reportableExpenses.filter { it.category == ExpenseCategory.ACCOMMODATION }.sumOf { it.cost }
+        val serviceCost = expenses.filter { it.category == ExpenseCategory.SERVICE }.sumOf { it.cost }
+        val maintenanceCost = expenses.filter { it.category == ExpenseCategory.MAINTENANCE }.sumOf { it.cost }
+        val sparesCost = expenses.filter { it.category == ExpenseCategory.SPARES }.sumOf { it.cost }
+        val repairCost = expenses.filter { it.category == ExpenseCategory.REPAIR }.sumOf { it.cost }
+        val accessoriesCost = expenses.filter { it.category == ExpenseCategory.ACCESSORIES }.sumOf { it.cost }
+        val insuranceCost = expenses.filter { it.category == ExpenseCategory.INSURANCE }.sumOf { it.cost }
+        val otherCost = expenses.filter { it.category == ExpenseCategory.OTHER }.sumOf { it.cost }
+        val tollCost = expenses.filter { it.category == ExpenseCategory.TOLL }.sumOf { it.cost }
+        val parkingCost = expenses.filter { it.category == ExpenseCategory.PARKING }.sumOf { it.cost }
+        val finesCost = expenses.filter { it.category == ExpenseCategory.FINES }.sumOf { it.cost }
+        val foodCost = expenses.filter { it.category == ExpenseCategory.FOOD }.sumOf { it.cost }
+        val accommodationCost = expenses.filter { it.category == ExpenseCategory.ACCOMMODATION }.sumOf { it.cost }
 
         val insuranceBenefit = expenses.sumOf { it.insuranceClaim }
         val emiInterestCost = profile.calculateEmiInterestPaid()
@@ -823,7 +822,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
                 monthlyMap[mk] = (cur.first + item.log.totalCost) to cur.second
             }
         }
-        reportableExpenses.forEach { e ->
+        expenses.forEach { e ->
             val mk = e.date.take(7)
             if (mk.length == 7) {
                 val cur = monthlyMap[mk] ?: (0.0 to 0.0)
@@ -849,7 +848,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
                 yearlyMap[yk] = (cur.first + item.log.totalCost) to cur.second
             }
         }
-        reportableExpenses.forEach { e ->
+        expenses.forEach { e ->
             val yk = e.date.take(4)
             if (yk.length == 4) {
                 val cur = yearlyMap[yk] ?: (0.0 to 0.0)

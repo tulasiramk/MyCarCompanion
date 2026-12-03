@@ -4,8 +4,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ExpandLess
 import com.carcoststats.app.data.formatEconomy
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,11 +80,10 @@ private fun severityLabel(severity: AttentionSeverity): String = when (severity)
 fun NeedsAttentionCard(
     items: List<AttentionItem>,
     onOpen: (AttentionKind) -> Unit,
-    modifier: Modifier = Modifier,
-    maxRows: Int = 3
+    modifier: Modifier = Modifier
 ) {
     if (items.isEmpty()) return
-    val shown = items.take(maxRows)
+    val shown = items.take(4)
     FlatCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -492,189 +489,5 @@ fun InsightsToggle(
             contentDescription = if (open) "Hide insights" else "Show insights",
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
-    }
-}
-
-/** Vehicle identity header card for the Home command centre. */
-@Composable
-fun VehicleIdentityCard(
-    vehicleName: String,
-    registrationNumber: String,
-    fuelTypeLabel: String,
-    currentOdometerKm: Int,
-    distanceDrivenKm: Int,
-    ownershipStatus: String,
-    onOpenGarage: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    FlatCard(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenGarage)
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.DirectionsCar,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = vehicleName.ifBlank { "My Car" },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (fuelTypeLabel.isNotBlank()) {
-                        com.carcoststats.app.ui.theme.StatusBadge(
-                            label = fuelTypeLabel,
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                }
-                Text(
-                    text = buildString {
-                        if (registrationNumber.isNotBlank()) append("$registrationNumber \u2022 ")
-                        append("Odo ${formatKm(currentOdometerKm)}")
-                        if (distanceDrivenKm > 0) append(" \u2022 ${formatKm(distanceDrivenKm)} driven")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (ownershipStatus.isNotBlank()) {
-                    Text(
-                        text = ownershipStatus,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = "Open Garage",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-/** Central accounting cost summary card (Running, Net Ownership, TCO + /km). */
-@Composable
-fun CostSummaryCommandCard(
-    summary: com.carcoststats.app.data.VehicleCostSummary,
-    rangeLabel: String,
-    currency: String,
-    modifier: Modifier = Modifier
-) {
-    FlatCard(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Cost Summary ($rangeLabel)",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                com.carcoststats.app.ui.theme.MetricTile(
-                    label = com.carcoststats.app.data.VehicleCostStandard.RUNNING_COST,
-                    value = formatCurrency(summary.runningCost, currency),
-                    subtitle = formatPerKm(summary.runningCostPerKm, currency),
-                    modifier = Modifier.weight(1f)
-                )
-                com.carcoststats.app.ui.theme.MetricTile(
-                    label = "Net Ownership",
-                    value = formatCurrency(summary.netOwnershipCost, currency),
-                    subtitle = formatPerKm(summary.netOwnershipCostPerKm, currency),
-                    modifier = Modifier.weight(1f)
-                )
-                com.carcoststats.app.ui.theme.MetricTile(
-                    label = com.carcoststats.app.data.VehicleCostStandard.TCO_SHORT,
-                    value = formatCurrency(summary.tco, currency),
-                    subtitle = formatPerKm(summary.tcoPerKm, currency),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-data class RecentActivityItem(
-    val date: String,
-    val kind: String,
-    val title: String,
-    val detail: String,
-    val amountText: String = ""
-)
-
-@Composable
-fun RecentActivityCard(
-    items: List<RecentActivityItem>,
-    dateFormat: com.carcoststats.app.data.DateFormatOption,
-    modifier: Modifier = Modifier
-) {
-    if (items.isEmpty()) return
-    FlatCard(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Recent Activity", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            items.forEach { item ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    com.carcoststats.app.ui.theme.StatusBadge(
-                        label = item.kind,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(item.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            "${formatDate(item.date, dateFormat)}${if (item.detail.isNotBlank()) " \u2022 ${item.detail}" else ""}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (item.amountText.isNotBlank()) {
-                        Text(item.amountText, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        }
     }
 }

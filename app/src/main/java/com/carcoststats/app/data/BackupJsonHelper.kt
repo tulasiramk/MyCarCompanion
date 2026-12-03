@@ -32,7 +32,9 @@ data class TripBackup(
     val fuelIndexes: List<Int> = emptyList(),
     val expenseIndexes: List<Int> = emptyList(),
     val carpoolIncome: Double = 0.0,
-    val carpoolRiders: Int = 0
+    val carpoolRiders: Int = 0,
+    val fromPlace: String = "",
+    val toPlace: String = ""
 )
 
 data class DocumentBackup(
@@ -300,6 +302,8 @@ object BackupJsonHelper {
                         put("notes", t.notes)
                         put("carpoolIncome", t.carpoolIncome)
                         put("carpoolRiders", t.carpoolRiders)
+                        put("fromPlace", t.fromPlace)
+                        put("toPlace", t.toPlace)
                         put("fuelIndexes", JSONArray(t.fuelIndexes))
                         put("expenseIndexes", JSONArray(t.expenseIndexes))
                     })
@@ -527,7 +531,9 @@ object BackupJsonHelper {
                     fuelIndexes = ints(t.optJSONArray("fuelIndexes")),
                     expenseIndexes = ints(t.optJSONArray("expenseIndexes")),
                     carpoolIncome = t.optDouble("carpoolIncome", 0.0),
-                    carpoolRiders = t.optInt("carpoolRiders", 0)
+                    carpoolRiders = t.optInt("carpoolRiders", 0),
+                    fromPlace = t.optString("fromPlace", ""),
+                    toPlace = t.optString("toPlace", "")
                 )
             }
         }

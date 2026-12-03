@@ -75,6 +75,7 @@ object BackupManager {
                         name = t.name, startDate = t.startDate, endDate = t.endDate,
                         startOdometerKm = t.startOdometerKm, endOdometerKm = t.endOdometerKm, notes = t.notes,
                         carpoolIncome = t.carpoolIncome, carpoolRiders = t.carpoolRiders,
+                        fromPlace = t.fromPlace, toPlace = t.toPlace,
                         fuelIndexes = mine.filter { it.type == TripItemType.FUEL }.mapNotNull { indexByFuelId[it.itemId] },
                         expenseIndexes = mine.filter { it.type == TripItemType.EXPENSE }.mapNotNull { indexByExpenseId[it.itemId] }
                     )
