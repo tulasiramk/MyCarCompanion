@@ -58,15 +58,28 @@ import com.carcoststats.app.data.SetupStep
 import com.carcoststats.app.ui.theme.AmberAccent
 import com.carcoststats.app.ui.theme.CoralRepair
 import com.carcoststats.app.ui.theme.FlatCard
+import com.carcoststats.app.ui.theme.SemanticTone
+import com.carcoststats.app.ui.theme.StatusBadge
 import com.carcoststats.app.ui.theme.TealSecondary
+import com.carcoststats.app.ui.theme.semanticColors
 
 // Cards shown on the Home (Stats) screen between the summary and the charts. Each one only
 // appears when it has something useful to say.
 
-private fun severityColor(severity: AttentionSeverity): Color = when (severity) {
-    AttentionSeverity.OVERDUE -> CoralRepair
-    AttentionSeverity.DUE_SOON -> AmberAccent
-    AttentionSeverity.UPCOMING -> TealSecondary
+@Composable
+private fun severityColor(severity: AttentionSeverity): Color {
+    val sem = MaterialTheme.semanticColors
+    return when (severity) {
+        AttentionSeverity.OVERDUE -> sem.critical
+        AttentionSeverity.DUE_SOON -> sem.warning
+        AttentionSeverity.UPCOMING -> MaterialTheme.colorScheme.primary
+    }
+}
+
+private fun severityTone(severity: AttentionSeverity): SemanticTone = when (severity) {
+    AttentionSeverity.OVERDUE -> SemanticTone.CRITICAL
+    AttentionSeverity.DUE_SOON -> SemanticTone.WARNING
+    AttentionSeverity.UPCOMING -> SemanticTone.NEUTRAL
 }
 
 private fun severityLabel(severity: AttentionSeverity): String = when (severity) {
@@ -134,11 +147,9 @@ fun NeedsAttentionCard(
                             )
                         }
                     }
-                    Text(
-                        severityLabel(item.severity),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = severityColor(item.severity)
+                    StatusBadge(
+                        text = severityLabel(item.severity),
+                        tone = severityTone(item.severity)
                     )
                 }
             }

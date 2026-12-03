@@ -48,8 +48,14 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import com.carcoststats.app.ui.theme.CategoryColors
+import com.carcoststats.app.data.AttentionSeverity
+import com.carcoststats.app.ui.theme.AppRadius
+import com.carcoststats.app.ui.theme.AppSpacing
 import com.carcoststats.app.ui.theme.SegmentedTabs
+import com.carcoststats.app.ui.theme.SemanticTone
+import com.carcoststats.app.ui.theme.StatusBadge
 import com.carcoststats.app.ui.theme.FlatCard
+import com.carcoststats.app.ui.theme.semanticColors
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -218,31 +224,54 @@ fun DashboardScreen(
         )
     }
 
+    val overdueCount = remember(attention) { attention.count { it.severity == AttentionSeverity.OVERDUE } }
+    val dueSoonCount = remember(attention) { attention.count { it.severity == AttentionSeverity.DUE_SOON } }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = AppSpacing.ScreenHorizontal, top = AppSpacing.CardSpacing, end = AppSpacing.ScreenHorizontal, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing)
     ) {
         backupWarningItem(backupWarning, onClick = onOpenBackupSettings)
 
-        // Hero: one calm card with the period's spend, how it compares, the month's budget and the odometer
+        // Compact Vehicle Summary Card: period spend, odometer, current-month cost, economy, and overdue status
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                shape = RoundedCornerShape(20.dp),
+            FlatCard(
+                shape = RoundedCornerShape(AppRadius.LargeCard),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 val fg = MaterialTheme.colorScheme.onSurface
                 val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+                val sem = MaterialTheme.semanticColors
                 var menuOpen by remember { mutableStateOf(false) }
-                Column(modifier = Modifier.padding(start = 20.dp, top = 12.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 14.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Spent", style = MaterialTheme.typography.labelMedium, color = quiet)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("Vehicle summary", style = MaterialTheme.typography.labelLarge, color = quiet)
+                            when {
+                                overdueCount > 0 -> StatusBadge(
+                                    text = "$overdueCount overdue",
+                                    tone = SemanticTone.CRITICAL,
+                                    modifier = Modifier.clickable { onOpenAttention(attention.first().kind) }
+                                )
+                                dueSoonCount > 0 -> StatusBadge(
+                                    text = "$dueSoonCount due soon",
+                                    tone = SemanticTone.WARNING,
+                                    modifier = Modifier.clickable { onOpenAttention(attention.first().kind) }
+                                )
+                                else -> StatusBadge(text = "Up to date", tone = SemanticTone.HEALTHY)
+                            }
+                        }
                         Box {
                             androidx.compose.material3.TextButton(onClick = { menuOpen = true }) {
                                 Text(range.label, style = MaterialTheme.typography.labelMedium)
@@ -259,44 +288,68 @@ fun DashboardScreen(
                             }
                         }
                     }
-                    Text(formatCurrency(periodTotal, cur), style = MaterialTheme.typography.headlineLarge, color = fg)
-                    if (periodChange != null) {
-                        // For spending, up is the worrying direction
-                        val up = periodChange >= 0
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(formatCurrency(periodTotal, cur), style = MaterialTheme.typography.headlineLarge, color = fg)
+                            if (periodChange != null) {
+                                val up = periodChange >= 0
+                                Text(
+                                    "${if (up) "\u25B2" else "\u25BC"} ${String.format("%.0f", kotlin.math.abs(periodChange))}% vs previous",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (up) sem.critical else sem.healthy
+                                )
+                            }
+                        }
                         Text(
-                            "${if (up) "\u25B2" else "\u25BC"} ${String.format("%.0f", kotlin.math.abs(periodChange))}% vs previous period",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = if (up) CoralRepair else TealSecondary
-                        )
-                    }
-                    HeroBudgetLine(budget = monthlyBudget, spentThisMonth = spentMonth, currency = cur, onEdit = { showBudgetDialog = true })
-                    Text(
-                        "$entryCount entries \u2022 Odo ${formatKm(stats.currentOdometerKm)} \u2022 Driven ${formatKm(stats.totalDistanceKm)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = quiet
-                    )
-                    if (spentMonth > 0) {
-                        val day = java.time.LocalDate.now().dayOfMonth.coerceAtLeast(1)
-                        Text(
-                            "About ${formatCurrency(spentMonth / day, cur)}/day this month" +
-                                (typicalMonth?.let { " \u2022 ~${formatCurrency(it * 12, cur)}/yr at a typical month" } ?: ""),
-                            style = MaterialTheme.typography.bodySmall,
+                            "$entryCount entries",
+                            style = MaterialTheme.typography.labelMedium,
                             color = quiet
                         )
+                    }
+
+                    HeroBudgetLine(budget = monthlyBudget, spentThisMonth = spentMonth, currency = cur, onEdit = { showBudgetDialog = true })
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("This month", style = MaterialTheme.typography.labelSmall, color = quiet)
+                            Text(formatCurrency(spentMonth, cur), style = MaterialTheme.typography.titleSmall, color = fg)
+                        }
+                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Latest odo", style = MaterialTheme.typography.labelSmall, color = quiet)
+                            Text(formatKm(state.odometerKm), style = MaterialTheme.typography.titleSmall, color = fg)
+                        }
+                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                            Text("Avg economy", style = MaterialTheme.typography.labelSmall, color = quiet)
+                            Text(
+                                if (stats.averageFuelEconomyKmPerL > 0) formatEconomy(stats.averageFuelEconomyKmPerL, 1) else "--",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = fg
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Neutral stat tiles
+        // Compact metric tiles
         item {
             val tileBg = MaterialTheme.colorScheme.surface
             val tileFg = MaterialTheme.colorScheme.onSurface
             val showTcoPerKm = periodSummary.depreciation > 0
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Fuel", formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 1 }
-                StatTile("Service & other", formatCurrency(otherTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 0 }
+                StatTile("Fuel", formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 0 }
+                StatTile("Service & other", formatCurrency(otherTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 1 }
                 if (showTcoPerKm) {
                     StatTile(VehicleCostStandard.TCO_PER_KM, formatPerKm(periodSummary.tcoPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
                 } else {
@@ -613,15 +666,14 @@ private fun StatTile(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(bg)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+    FlatCard(
+        shape = RoundedCornerShape(AppRadius.Card),
+        modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
