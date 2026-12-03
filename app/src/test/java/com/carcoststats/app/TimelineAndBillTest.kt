@@ -8,9 +8,13 @@ import com.carcoststats.app.data.ExpenseLog
 import com.carcoststats.app.data.FuelLog
 import com.carcoststats.app.data.MaintenanceRecord
 import com.carcoststats.app.data.QUICK_ENTRY_CHIPS
+import com.carcoststats.app.data.DocStatus
+import com.carcoststats.app.data.DocumentType
+import com.carcoststats.app.data.TimelineDisplayItem
 import com.carcoststats.app.data.TimelineKind
 import com.carcoststats.app.data.TimelineLogic
 import com.carcoststats.app.data.Trip
+import com.carcoststats.app.data.VehicleDocument
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -143,5 +147,55 @@ class TimelineAndBillTest {
 
     @Test fun billWithNoLinesIsAnError() {
         assertNotNull(EntrySuggest.buildBill(emptyList(), "2026-10-02", "", 0, "", "", "", 0L).error)
+    }
+
+    @Test fun multiItemBillAssignsSharedBillIdAndPreservesTotal() {
+        val r = EntrySuggest.buildBill(
+            lines = listOf(BillLine("", "1200", chip("Service")), BillLine("Wheel alignment", "450")),
+            date = "2026-10-02", odometerText = "45100", fallbackOdometer = 45000, vendor = "Workshop",
+            receiptUri = "", insuranceEndDate = "", tripId = 0L
+        )
+        assertNull(r.error)
+        assertEquals(2, r.expenses.size)
+        val bid = r.expenses[0].billId
+        assertTrue(bid.isNotBlank())
+        assertEquals(bid, r.expenses[1].billId)
+        assertEquals(1650.0, r.expenses.sumOf { it.cost }, 0.001)
+    }
+
+    @Test fun timelineGroupsMultiItemBillsAndComputesBillTotal() {
+        val e1 = exp(1, "2026-10-07", 1200.0, "Service").copy(billId = "bill-1")
+        val e2 = exp(2, "2026-10-07", 450.0, "Alignment").copy(billId = "bill-1")
+        val e3 = exp(3, "2026-10-06", 100.0, "Toll")
+        val rows = TimelineLogic.build(emptyList(), listOf(e1, e2, e3), emptyList(), emptyMap(), emptyList())
+        val grouped = TimelineLogic.groupBills(rows)
+        assertEquals(2, grouped.size)
+        val bill = grouped[0] as TimelineDisplayItem.BillGroup
+        assertEquals("bill-1", bill.billId)
+        assertEquals(2, bill.entries.size)
+        assertEquals(1650.0, bill.totalAmount, 0.001)
+    }
+
+    @Test fun timelineProjectsDocumentExpiryMarkers() {
+        val today = LocalDate.of(2026, 10, 20)
+        val docs = listOf(
+            VehicleDocument(id = 1, type = DocumentType.PUC, title = "PUC", expiryDate = "2026-10-15", remindDaysBefore = 15),
+            VehicleDocument(id = 2, type = DocumentType.INSURANCE, title = "Policy", expiryDate = "2026-10-25", remindDaysBefore = 30),
+            VehicleDocument(id = 3, type = DocumentType.OTHER, title = "Manual", expiryDate = "")
+        )
+        val rows = TimelineLogic.build(emptyList(), emptyList(), emptyList(), emptyMap(), emptyList(), docs, today)
+        assertEquals(2, rows.size)
+        assertTrue(rows.all { it.kind == TimelineKind.DOCUMENT && it.amount == null })
+        assertEquals(DocStatus.EXPIRING_SOON, rows[0].docStatus)
+        assertEquals(DocStatus.EXPIRED, rows[1].docStatus)
+    }
+
+    @Test fun timelineFiltersByReceiptAndNeedsReview() {
+        val today = LocalDate.of(2026, 10, 20)
+        val fuelWithReceipt = FuelLog(id = 1, date = "2026-10-05", odometerKm = 100, liters = 10.0, totalCost = 1000.0, receiptUri = "receipts/f.jpg")
+        val unmappedCost = exp(1, "2026-10-07", 200.0, "Mystery")
+        val rows = TimelineLogic.build(listOf(fuelWithReceipt), listOf(unmappedCost), emptyList(), emptyMap(), emptyList(), emptyList(), today)
+        assertEquals(1, TimelineLogic.filter(rows, emptySet(), "", DateRange.ALL, today, onlyWithReceipt = true).size)
+        assertEquals(1, TimelineLogic.filter(rows, emptySet(), "", DateRange.ALL, today, onlyNeedsReview = true).size)
     }
 }

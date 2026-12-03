@@ -149,6 +149,33 @@ fun ExpenseEntryHost(
         state.expenseLogs.map { it.vendor.trim() }.filter { it.isNotBlank() }.groupingBy { it }.eachCount()
             .entries.sortedByDescending { it.value }.map { it.key }.take(6)
     }
+    val vendorByItem = remember(state.expenseLogs) {
+        buildMap<String, String> {
+            state.expenseLogs.forEach { e ->
+                val v = e.vendor.trim()
+                if (v.isNotBlank()) {
+                    if (e.catalogueItemId.isNotBlank()) putIfAbsent(e.catalogueItemId, v)
+                    if (e.title.isNotBlank()) putIfAbsent("title:${e.title.trim().lowercase()}", v)
+                    putIfAbsent("cat:${e.category.name}", v)
+                }
+            }
+        }
+    }
+    val lastBillLogs = remember(state.expenseLogs) {
+        val newest = state.expenseLogs.firstOrNull() ?: return@remember emptyList()
+        if (newest.billId.isNotBlank()) {
+            state.expenseLogs.filter { it.billId == newest.billId }
+        } else {
+            listOf(newest)
+        }
+    }
+
+    fun suggestedVendorFor(c: EntryChoice?): String? {
+        if (c == null) return null
+        return c.catalogueItemId.takeIf { it.isNotBlank() }?.let { vendorByItem[it] }
+            ?: vendorByItem["title:${c.title.trim().lowercase()}"]
+            ?: vendorByItem["cat:${c.category.name}"]
+    }
 
     fun finish(list: List<NewExpense>) {
         list.forEach { e -> e.catalogueItemId.takeIf { it.isNotBlank() }?.let { CataloguePrefs.recordUse(prefs, it) } }
@@ -160,6 +187,8 @@ fun ExpenseEntryHost(
             draft = draft,
             isEditingBill = existingBill.isNotEmpty(),
             existingBillId = existingBill.firstOrNull()?.billId.orEmpty(),
+            lastBillLogs = lastBillLogs,
+            suggestedVendorFor = ::suggestedVendorFor,
             onDraft = { draft = it },
             customItems = customItems,
             prefs = prefs,
@@ -176,7 +205,11 @@ fun ExpenseEntryHost(
             onSelect = { resolved ->
                 val c = EntrySuggest.choiceFromSelection(resolved)
                 val i = pickerLine.coerceIn(0, draft.lines.lastIndex)
-                draft = draft.copy(lines = draft.lines.mapIndexed { idx, l -> if (idx == i) l.copy(text = c.title, choice = c) else l })
+                val autoVendor = if (draft.vendor.isBlank()) suggestedVendorFor(c).orEmpty() else draft.vendor
+                draft = draft.copy(
+                    lines = draft.lines.mapIndexed { idx, l -> if (idx == i) l.copy(text = c.title, choice = c) else l },
+                    vendor = autoVendor
+                )
                 stage = EntryStage.SMART
             },
             onDismiss = { stage = EntryStage.SMART }
@@ -318,6 +351,8 @@ private fun SmartExpenseSheet(
     draft: SmartDraft,
     isEditingBill: Boolean,
     existingBillId: String,
+    lastBillLogs: List<ExpenseLog>,
+    suggestedVendorFor: (EntryChoice?) -> String?,
     onDraft: (SmartDraft) -> Unit,
     customItems: List<CostCatalogueItem>,
     prefs: android.content.SharedPreferences,
@@ -359,7 +394,13 @@ private fun SmartExpenseSheet(
     }
 
     fun setLine(i: Int, line: BillLine) {
-        onDraft(draft.copy(lines = draft.lines.mapIndexed { idx, l -> if (idx == i) line else l }))
+        val autoVendor = if (draft.vendor.isBlank()) suggestedVendorFor(line.choice).orEmpty() else draft.vendor
+        onDraft(
+            draft.copy(
+                lines = draft.lines.mapIndexed { idx, l -> if (idx == i) line else l },
+                vendor = autoVendor
+            )
+        )
         error = null
     }
 
@@ -397,11 +438,43 @@ private fun SmartExpenseSheet(
                 .padding(horizontal = 20.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                if (isEditingBill) "Edit bill" else "Add cost",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (isEditingBill) "Edit bill" else "Add cost",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (!isEditingBill && lastBillLogs.isNotEmpty()) {
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            val first = lastBillLogs.first()
+                            onDraft(
+                                draft.copy(
+                                    lines = lastBillLogs.map { e ->
+                                        BillLine(
+                                            text = e.title,
+                                            amount = formatMoneyInput(e.billAmount),
+                                            choice = choiceFromExisting(e)
+                                        )
+                                    },
+                                    odometer = if (fallbackOdometer > 0) fallbackOdometer.toString() else if (first.odometerKm > 0) first.odometerKm.toString() else "",
+                                    date = today,
+                                    vendor = first.vendor,
+                                    notes = first.notes
+                                )
+                            )
+                            showDateField = false
+                            error = null
+                        },
+                        label = { Text("Repeat last") }
+                    )
+                }
+            }
 
             // 1. Item 1: 75% What for + 25% Amount
             BillLineRowWithHints(
@@ -444,8 +517,10 @@ private fun SmartExpenseSheet(
                     }
                 )
             }
-            TextButton(onClick = { onDraft(draft.copy(lines = draft.lines + BillLine())); error = null }) {
-                Text("+ Add another item to this bill")
+            androidx.compose.material3.OutlinedButton(
+                onClick = { onDraft(draft.copy(lines = draft.lines + BillLine())); error = null }
+            ) {
+                Text("+ Add item")
             }
             if (draft.lines.size > 1) {
                 Text(
@@ -500,12 +575,16 @@ private fun SmartExpenseSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            if (recentVendors.isNotEmpty() && draft.vendor.isBlank()) {
+            val itemSuggestedVendor = resolvedChoices.firstNotNullOfOrNull { suggestedVendorFor(it) }
+            val vendorChips = remember(itemSuggestedVendor, recentVendors) {
+                (listOfNotNull(itemSuggestedVendor) + recentVendors).distinct().take(6)
+            }
+            if (vendorChips.isNotEmpty() && draft.vendor.isBlank()) {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    recentVendors.forEach { v ->
+                    vendorChips.forEach { v ->
                         androidx.compose.material3.SuggestionChip(onClick = { onDraft(draft.copy(vendor = v)) }, label = { Text(v) })
                     }
                 }

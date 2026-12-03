@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.carcoststats.app.ui.theme.AppRadius
+import com.carcoststats.app.ui.theme.AttachmentActionButton
 import com.carcoststats.app.ui.theme.SummaryCard
 import com.carcoststats.app.ui.theme.FlatCard
 import androidx.compose.ui.Alignment
@@ -302,12 +304,26 @@ private fun FuelLogCard(
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        formatCurrency(log.totalCost, cur),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            formatCurrency(log.totalCost, cur),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        if (log.receiptUri.isNotBlank()) {
+                            AttachmentActionButton(
+                                onClick = {
+                                    if (hasManagedReceipt) {
+                                        ReceiptStore.openReceipt(context, log.receiptUri)
+                                    } else {
+                                        android.widget.Toast.makeText(context, "Receipt note: ${log.receiptUri}", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                contentDescription = "Open fuel receipt"
+                            )
+                        }
+                    }
                     item.economyKmPerLiter?.let { econ ->
                         Spacer(modifier = Modifier.height(4.dp))
                         Surface(
@@ -427,76 +443,117 @@ internal fun AddEditFuelDialog(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            var showFuelDateField by remember { mutableStateOf(false) }
+            val fuelToday = remember { LocalDate.now().toString() }
+            val fuelYesterday = remember { LocalDate.now().minusDays(1).toString() }
             Text(
                 if (existing == null) "Log ${DisplayUnits.fuelType.fillName}" else "Edit ${DisplayUnits.fuelType.fillName}",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold
             )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DatePickerField(
-                        value = date,
-                        onValueChange = { date = it },
-                        label = "Date",
-                        dateFormat = dateFormat,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = odoText,
-                        onValueChange = { odoText = it },
-                        label = { Text("Odo (km)") },
-                        placeholder = { if (existing == null && lastOdometer > 0) Text("Last: $lastOdometer") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(
-                        value = litersText,
-                        onValueChange = { v ->
-                            litersText = v
-                            val l = v.toDoubleOrNull()
-                            val p = pricePerLText.toDoubleOrNull()
-                            if (l != null && p != null && l > 0 && p > 0) {
+            // Amount-first style consistent with Costs Quick Add
+            OutlinedTextField(
+                value = costText,
+                onValueChange = { v ->
+                    costText = v
+                    val c = v.toDoubleOrNull()
+                    val l = litersText.toDoubleOrNull()
+                    val p = pricePerLText.toDoubleOrNull()
+                    if (c != null && c > 0) {
+                        if (l != null && l > 0) {
+                            pricePerLText = String.format(java.util.Locale.US, "%.2f", c / l)
+                        } else if (p != null && p > 0) {
+                            litersText = String.format(java.util.Locale.US, "%.2f", c / p)
+                        }
+                    }
+                },
+                label = { Text("Total amount ($currencySymbol)") },
+                textStyle = MaterialTheme.typography.titleLarge,
+                shape = RoundedCornerShape(AppRadius.Input),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = litersText,
+                    onValueChange = { v ->
+                        litersText = v
+                        val l = v.toDoubleOrNull()
+                        val p = pricePerLText.toDoubleOrNull()
+                        val c = costText.toDoubleOrNull()
+                        if (l != null && l > 0) {
+                            if (p != null && p > 0) {
                                 costText = String.format(java.util.Locale.US, "%.2f", l * p)
-                            }
-                        },
-                        label = { Text(DisplayUnits.fuelType.quantityName) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = pricePerLText,
-                        onValueChange = { v ->
-                            pricePerLText = v
-                            val l = litersText.toDoubleOrNull()
-                            val p = v.toDoubleOrNull()
-                            if (l != null && p != null && l > 0 && p > 0) {
-                                costText = String.format(java.util.Locale.US, "%.2f", l * p)
-                            }
-                        },
-                        label = { Text("Cost$priceUnitSuffix") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = costText,
-                        onValueChange = { v ->
-                            costText = v
-                            val l = litersText.toDoubleOrNull()
-                            val c = v.toDoubleOrNull()
-                            if (l != null && c != null && l > 0 && c > 0) {
+                            } else if (c != null && c > 0) {
                                 pricePerLText = String.format(java.util.Locale.US, "%.2f", c / l)
                             }
-                        },
-                        label = { Text("Total") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                        }
+                    },
+                    label = { Text(DisplayUnits.fuelType.quantityName) },
+                    shape = RoundedCornerShape(AppRadius.Input),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = pricePerLText,
+                    onValueChange = { v ->
+                        pricePerLText = v
+                        val l = litersText.toDoubleOrNull()
+                        val p = v.toDoubleOrNull()
+                        val c = costText.toDoubleOrNull()
+                        if (p != null && p > 0) {
+                            if (l != null && l > 0) {
+                                costText = String.format(java.util.Locale.US, "%.2f", l * p)
+                            } else if (c != null && c > 0) {
+                                litersText = String.format(java.util.Locale.US, "%.2f", c / p)
+                            }
+                        }
+                    },
+                    label = { Text("Price$priceUnitSuffix") },
+                    shape = RoundedCornerShape(AppRadius.Input),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            OutlinedTextField(
+                value = odoText,
+                onValueChange = { odoText = it.filter(Char::isDigit) },
+                label = { Text("Odometer (km)") },
+                placeholder = { if (existing == null && lastOdometer > 0) Text("Last: $lastOdometer") },
+                shape = RoundedCornerShape(AppRadius.Input),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = date == fuelToday && !showFuelDateField,
+                    onClick = { showFuelDateField = false; date = fuelToday },
+                    label = { Text("Today") }
+                )
+                FilterChip(
+                    selected = date == fuelYesterday && !showFuelDateField,
+                    onClick = { showFuelDateField = false; date = fuelYesterday },
+                    label = { Text("Yesterday") }
+                )
+                FilterChip(
+                    selected = showFuelDateField || (date != fuelToday && date != fuelYesterday),
+                    onClick = { showFuelDateField = true },
+                    label = { Text(if (date != fuelToday && date != fuelYesterday) formatDate(date, dateFormat) else "Other date") }
+                )
+            }
+            if (showFuelDateField) {
+                DatePickerField(
+                    value = date,
+                    onValueChange = { date = it },
+                    label = "Date",
+                    dateFormat = dateFormat,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
                 OutlinedTextField(
                     value = station,
                     onValueChange = { station = it },
