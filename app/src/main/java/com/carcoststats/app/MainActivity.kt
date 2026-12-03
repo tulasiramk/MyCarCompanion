@@ -54,9 +54,9 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.History
@@ -1082,11 +1082,11 @@ private fun MoreHubScreen(
 ) {
     val items = remember(expenseCount, tripCount, documentCount, vehicleName) {
         listOf(
-            MoreMenuItem(MoreDestination.EXPENSES, "Expenses & Bills", "$expenseCount logged entries", Icons.Default.ReceiptLong),
+            MoreMenuItem(MoreDestination.EXPENSES, "Expenses & Bills", "$expenseCount logged entries", Icons.AutoMirrored.Filled.ReceiptLong),
             MoreMenuItem(MoreDestination.TRIPS, "Trips", "$tripCount recorded trips", Icons.Default.Place),
             MoreMenuItem(MoreDestination.DOCUMENTS, "Documents", "$documentCount saved documents", Icons.Default.Description),
             MoreMenuItem(MoreDestination.VEHICLE, "Garage & Vehicle", vehicleName, Icons.Default.DirectionsCar),
-            MoreMenuItem(MoreDestination.VALUE, "Value & Depreciation", "Resale & total ownership cost", Icons.Default.TrendingDown),
+            MoreMenuItem(MoreDestination.VALUE, "Value & Depreciation", "Resale & total ownership cost", Icons.AutoMirrored.Filled.TrendingDown),
             MoreMenuItem(MoreDestination.SETTINGS, "Reports, Export & Settings", "PDF, CSV, backup, theme & lock", Icons.Default.Settings)
         )
     }
