@@ -5,6 +5,7 @@
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="app_settings_prefs.xml" />
         <include domain="file" path="receipts/" />
+        <include domain="file" path="documents/" />
         <exclude domain="file" path="last_crash.txt" />
     </cloud-backup>
     <device-transfer>

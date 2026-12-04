@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.9.1 (versionCode 16)
+
+Same application ID and signing identity. Database version 15 -> 16 (adds the optional `make` column).
+
+- **Maker logo**: the car symbol is replaced by the manufacturer's logo in the Home switcher, the top-bar
+  switcher and the vehicle dropdown, and on the Android Auto screen. A **Make** picker in Garage and first-vehicle
+  setup lets you choose it (or leave "Auto-detect" to read it from the name, e.g. "Swift" or "Hyundai Creta").
+  Makes without a bundled logo get a coloured initials badge. Included in backups.
+- **Odometer beside the car name** in all vehicle switchers and in the Android Auto title.
+- **Android Auto**: errors are shown on the car screen instead of closing the app; uses the same database
+  connection as the phone app; follows changes made on the phone live; "Refresh" shows the last update time.
+  New "Android Auto help" card in Settings.
+- **App lock**: the unlock check and the prompt now use the same authenticator rules.
+- **Backups**: document-locker files are now included in Android's automatic cloud backup.
+- **Release builds**: R8 shrinking enabled, `proguard-rules.pro` added, CI builds a signed release APK when secrets exist.
+
+
 ## 1.9.0 (versionCode 15)
 
 Same application ID and signing identity: installs over 1.8.x and keeps your data. Database version 14 -> 15

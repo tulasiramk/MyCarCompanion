@@ -7,19 +7,22 @@ import androidx.car.app.Screen
 import androidx.car.app.Session
 import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.model.Action
+import androidx.car.app.model.CarIcon
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.car.app.validation.HostValidator
-import com.carcoststats.app.data.db.CarCostDatabaseHelper
 import com.carcoststats.app.data.db.CarCostRepository
 import com.carcoststats.app.domain.costs.buildAutoSummaryRows
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.carcoststats.app.data.db.CarCostDataState
+import androidx.core.graphics.drawable.IconCompat
+import com.carcoststats.app.ui.common.brandLogoBitmap
+import com.carcoststats.app.ui.common.formatKm
 import kotlinx.coroutines.launch
 
 class CarCompanionCarAppService : CarAppService() {
@@ -44,8 +47,14 @@ class CarCompanionCarAppService : CarAppService() {
 
 class CarCompanionAutoScreen(carContext: CarContext) : Screen(carContext) {
 
-    private val repo by lazy { CarCostRepository(CarCostDatabaseHelper(carContext)) }
+    // The same shared repository the phone app uses: one database connection, no second helper on the file.
+    private val repo by lazy { CarCostRepository.getInstance(carContext.applicationContext) }
     private var loadedState: CarCostDataState? = null
+    private var loadError: String? = null
+    private var logo: CarIcon? = null
+    private var logoFor: String? = null
+    private var loaded = false
+    private var updatedAt: String = ""
 
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
@@ -53,27 +62,53 @@ class CarCompanionAutoScreen(carContext: CarContext) : Screen(carContext) {
                 reload()
             }
         })
+        // Live updates: when the phone app saves something, the car screen follows without a manual refresh.
+        lifecycleScope.launch {
+            repo.state.collect { fresh ->
+                if (loaded) {
+                    loadedState = fresh
+                    stamp()
+                    invalidate()
+                }
+            }
+        }
     }
 
-    /** Loads data off the main thread, then asks the car host for a fresh template. */
+    private fun stamp() {
+        updatedAt = java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+    }
+
+    /**
+     * Loads data off the main thread, then asks the car host for a fresh template. Any failure is shown on
+     * the car screen instead of escaping: an exception thrown here would close the app on the car display.
+     */
     private fun reload() {
         lifecycleScope.launch {
-            repo.refresh()
-            loadedState = repo.state.value
+            runCatching { repo.refresh() }
+                .onSuccess { loadedState = repo.state.value; loadError = null; loaded = true; stamp() }
+                .onFailure { loadError = it.message ?: it.javaClass.simpleName }
             invalidate()
         }
     }
 
-    private fun loadingTemplate(): Template {
-        val list = ItemList.Builder()
-            .addItem(Row.Builder().setTitle("Loading...").build())
-            .build()
-        return ListTemplate.Builder()
+    private fun message(title: String, detail: String): Template =
+        ListTemplate.Builder()
             .setTitle("My Car Companion")
             .setHeaderAction(Action.APP_ICON)
-            .setSingleList(list)
+            .setSingleList(
+                ItemList.Builder().addItem(Row.Builder().setTitle(title).addText(detail).build()).build()
+            )
+            .setActionStrip(refreshStrip())
             .build()
-    }
+
+    private fun refreshStrip(): ActionStrip = ActionStrip.Builder()
+        .addAction(
+            Action.Builder()
+                .setTitle(if (updatedAt.isBlank()) "Refresh" else "Refresh \u2022 $updatedAt")
+                .setOnClickListener { reload() }
+                .build()
+        )
+        .build()
 
     /** How many rows this car allows in a list; exceeding it makes the host reject the template. */
     private fun listLimit(): Int = runCatching {
@@ -81,29 +116,39 @@ class CarCompanionAutoScreen(carContext: CarContext) : Screen(carContext) {
             .getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST)
     }.getOrDefault(6).coerceIn(1, 12)
 
+    /** The maker's logo for the vehicle name, cached so the bitmap is not rebuilt on every template. */
+    private fun logoFor(vehicleName: String, make: String): CarIcon? {
+        val key = "$make|$vehicleName"
+        if (logoFor == key) return logo
+        logo = runCatching {
+            brandLogoBitmap(carContext, vehicleName, make)?.let { CarIcon.Builder(IconCompat.createWithBitmap(it)).build() }
+        }.getOrNull()
+        logoFor = key
+        return logo
+    }
+
     override fun onGetTemplate(): Template {
-        val state = loadedState ?: return loadingTemplate()
+        loadError?.let { err -> if (loadedState == null) return message("Could not read your data", err.take(120)) }
+        val state = loadedState ?: return message("Loading...", "Reading your vehicle data")
+
+        // Car name with the last odometer reading beside it
+        val title = if (state.hasVehicles) {
+            "${state.carProfile.name.ifBlank { "My Car" }} \u2022 ${formatKm(state.odometerKm)}"
+        } else "My Car Companion"
+        val icon = if (state.hasVehicles) logoFor(state.carProfile.name, state.carProfile.make) else null
 
         val listBuilder = ItemList.Builder()
-        buildAutoSummaryRows(state, limit = listLimit()).forEach { row ->
-            val builder = Row.Builder().setTitle(row.title)
-            if (row.detail.isNotBlank()) builder.addText(row.detail)   // the host rejects empty text lines
+        buildAutoSummaryRows(state, limit = listLimit()).forEachIndexed { index, row ->
+            val builder = Row.Builder().setTitle(row.title.take(120))
+            if (row.detail.isNotBlank()) builder.addText(row.detail.take(160))   // the host rejects empty text lines
+            if (index == 0 && icon != null) builder.setImage(icon, Row.IMAGE_TYPE_ICON)
             listBuilder.addItem(builder.build())
         }
 
-        val actionStrip = ActionStrip.Builder()
-            .addAction(
-                Action.Builder()
-                    .setTitle("Refresh")
-                    .setOnClickListener { reload() }
-                    .build()
-            )
-            .build()
-
         return ListTemplate.Builder()
-            .setTitle("My Car Companion")
+            .setTitle(title)
             .setHeaderAction(Action.APP_ICON)
-            .setActionStrip(actionStrip)
+            .setActionStrip(refreshStrip())
             .setSingleList(listBuilder.build())
             .build()
     }

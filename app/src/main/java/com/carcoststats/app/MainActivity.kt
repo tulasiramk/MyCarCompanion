@@ -146,10 +146,11 @@ class MainActivity : FragmentActivity() {
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Unlock My Car Companion")
             .setSubtitle("Verify your identity to view your vehicle records")
-            .setAllowedAuthenticators(
-                BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
-            )
+            .setAllowedAuthenticators(AppLock.authenticators())
+            .apply {
+                // Below Android 11 the device PIN cannot be offered, so the prompt needs its own cancel button
+                if (android.os.Build.VERSION.SDK_INT < 30) setNegativeButtonText("Cancel")
+            }
             .build()
         prompt.authenticate(info)
     }

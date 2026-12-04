@@ -23,8 +23,8 @@ android {
         applicationId = "com.carcoststats.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "1.9.0"
+        versionCode = 16
+        versionName = "1.9.1"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -48,7 +48,8 @@ android {
             if (hasSigningCredentials) signingConfig = signingConfigs.getByName("persistentDebug")
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             // Release is always bound to the persistent key; the check below fails the build
             // clearly if the credentials are missing (no silent unsigned or re-keyed release).
             signingConfig = signingConfigs.getByName("persistentDebug")

@@ -66,6 +66,7 @@ fun VehicleScreen(
     // Vehicle Details state
     var name by remember(profile) { mutableStateOf(profile.name) }
     var regNo by remember(profile) { mutableStateOf(profile.registrationNumber) }
+    var make by remember(profile) { mutableStateOf(profile.make) }
     var purchaseDate by remember(profile) { mutableStateOf(profile.purchaseDate) }
     var mfgYear by remember(profile) { mutableStateOf(if (profile.manufacturingYear > 0) profile.manufacturingYear.toString() else "") }
     var mfgMonth by remember(profile) { mutableStateOf(if (profile.manufacturingMonth > 0) profile.manufacturingMonth.toString() else "") }
@@ -119,6 +120,7 @@ fun VehicleScreen(
         id = activeVehicleId,
         name = name.ifBlank { "My Car" },
         registrationNumber = regNo.trim(),
+        make = make,
         purchaseDate = purchaseDate.trim(),
         exShowroomPrice = exShowroom.toDoubleOrNull() ?: 0.0,
         registrationAndTax = regTax.toDoubleOrNull() ?: 0.0,
@@ -224,6 +226,11 @@ fun VehicleScreen(
                     label = { Text("Car Name / Model") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
+                )
+                com.carcoststats.app.ui.common.MakePicker(
+                    make = make,
+                    vehicleName = name,
+                    onMakeChange = { make = it; savedBanner = false }
                 )
                 OutlinedTextField(
                     value = regNo,

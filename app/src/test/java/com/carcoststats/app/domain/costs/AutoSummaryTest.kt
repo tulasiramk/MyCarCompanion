@@ -61,7 +61,7 @@ class AutoSummaryTest {
             records = listOf(MaintenanceRecord(1, 1, 1, "2026-06-01", 20000))
         )
         val titles = buildAutoSummaryRows(s, today, limit = 3).map { it.title }
-        assertTrue(titles[0].startsWith("Creta"))
+        assertTrue(titles[0].startsWith("Odometer"))
         assertEquals("Service: Oil change", titles[1])
         assertEquals("Document: Insurance", titles[2])
     }

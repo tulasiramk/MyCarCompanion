@@ -218,6 +218,8 @@ class CarCostDatabaseHelper(context: Context) :
 
         addColumnIfMissing(db, TABLE_CAR, "purchase_date", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, TABLE_CAR, "registration_number", "TEXT NOT NULL DEFAULT ''")
+        // v16: manufacturer chosen by the user (drives the logo)
+        addColumnIfMissing(db, TABLE_CAR, "make", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, TABLE_CAR, "currency_symbol", "TEXT NOT NULL DEFAULT '\u20B9'")
         addColumnIfMissing(db, TABLE_CAR, "initial_odometer_km", "INTEGER NOT NULL DEFAULT 0")
         addColumnIfMissing(db, TABLE_CAR, "ex_showroom_price", "REAL NOT NULL DEFAULT 0")
@@ -407,6 +409,7 @@ class CarCostDatabaseHelper(context: Context) :
                         id = c.lng("id"),
                         name = c.str("name"),
                         registrationNumber = c.str("registration_number"),
+                        make = c.str("make"),
                         purchaseDate = c.str("purchase_date"),
                         exShowroomPrice = c.dbl("ex_showroom_price"),
                         registrationAndTax = c.dbl("registration_and_tax"),
@@ -451,6 +454,7 @@ class CarCostDatabaseHelper(context: Context) :
             if (profile.id > 0) put("id", profile.id)
             put("name", profile.name)
             put("registration_number", profile.registrationNumber)
+            put("make", profile.make)
             put("purchase_date", profile.purchaseDate)
             put("ex_showroom_price", profile.exShowroomPrice)
             put("registration_and_tax", profile.registrationAndTax)

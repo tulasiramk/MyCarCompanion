@@ -100,6 +100,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     var showPdfRangeDialog by remember { mutableStateOf(false) }
     var showEncryptPrompt by remember { mutableStateOf(false) }
+    var expandAutoHelp by remember { mutableStateOf(false) }
     var backupPassphrase by remember { mutableStateOf<String?>(null) }
 
     val createBackupLauncher = rememberLauncherForActivityResult(
@@ -460,6 +461,26 @@ fun SettingsScreen(
                     onClick = { showPdfRangeDialog = true },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Export PDF Report") }
+            }
+        }
+
+        // Help: getting the app to appear on Android Auto
+        item {
+            FolderCard(
+                title = "Android Auto help",
+                subtitle = "App not showing on the car screen?",
+                expanded = expandAutoHelp,
+                onToggle = { expandAutoHelp = !expandAutoHelp }
+            ) {
+                val steps = listOf(
+                    "1. On your phone open Settings > Connected devices > Android Auto (or the Android Auto app).",
+                    "2. Scroll to Version and tap it 10 times, then accept the developer-mode prompt.",
+                    "3. Tap the three dots > Developer settings and switch on Unknown sources. This is needed because the app is not installed from Google Play.",
+                    "4. Go back to Android Auto > Customize launcher and make sure My Car Companion is ticked.",
+                    "5. Unplug and reconnect the phone to the car, or force-stop Android Auto and open it again.",
+                    "The car screen is read-only and shows your odometer, what needs attention, next service, documents, fuel economy and costs. Use Refresh there if it looks out of date."
+                )
+                steps.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         }
 

@@ -46,6 +46,7 @@ fun FirstVehicleOnboardingScreen(
 
     var name by remember { mutableStateOf("") }
     var regNo by remember { mutableStateOf("") }
+    var make by remember { mutableStateOf("") }
     var purchaseDate by remember { mutableStateOf(LocalDate.now().toString()) }
     var initialOdo by remember { mutableStateOf("0") }
     var exShowroom by remember { mutableStateOf("") }
@@ -91,6 +92,7 @@ fun FirstVehicleOnboardingScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    com.carcoststats.app.ui.common.MakePicker(make = make, vehicleName = name, onMakeChange = { make = it })
                     OutlinedTextField(
                         value = regNo,
                         onValueChange = { regNo = it },
@@ -166,6 +168,7 @@ fun FirstVehicleOnboardingScreen(
                                     CarProfile(
                                         name = name.trim(),
                                         registrationNumber = regNo.trim(),
+                                        make = make,
                                         purchaseDate = purchaseDate.trim(),
                                         initialOdometerKm = initialOdo.toIntOrNull() ?: 0,
                                         exShowroomPrice = exShowroom.toDoubleOrNull() ?: 0.0,

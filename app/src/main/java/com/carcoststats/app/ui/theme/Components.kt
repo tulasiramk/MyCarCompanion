@@ -12,7 +12,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import com.carcoststats.app.ui.common.BrandLogo
+import com.carcoststats.app.ui.common.formatKm
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -20,7 +25,6 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -307,13 +311,8 @@ fun VehicleSwitcher(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        Icons.Default.DirectionsCar,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Column(modifier = Modifier.widthIn(max = 172.dp)) {
+                    BrandLogo(vehicleName = active?.name.orEmpty(), make = active?.make.orEmpty(), size = 24.dp)
+                    Column(modifier = Modifier.widthIn(max = 220.dp)) {
                         val reg = active?.registrationNumber?.trim().orEmpty()
                         val name = active?.name?.ifBlank { "My Car" } ?: "Vehicle"
                         Text(
@@ -324,9 +323,11 @@ fun VehicleSwitcher(
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        if (reg.isNotBlank()) {
+                        val odo = active?.let { vehicleMeta[it.id]?.odometerKm }?.takeIf { it > 0 }
+                        val second = listOfNotNull(name.takeIf { reg.isNotBlank() }, odo?.let { formatKm(it) }).joinToString(" \u2022 ")
+                        if (second.isNotBlank()) {
                             Text(
-                                name,
+                                second,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelSmall,
@@ -343,14 +344,27 @@ fun VehicleSwitcher(
                 }
             }
         } else {
-            TextButton(onClick = { open = true }) {
-                Text(
-                    active?.name?.ifBlank { "My Car" } ?: "Vehicle",
-                    modifier = Modifier.widthIn(max = 104.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelLarge
-                )
+            TextButton(onClick = { open = true }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                BrandLogo(vehicleName = active?.name.orEmpty(), make = active?.make.orEmpty(), size = 22.dp)
+                Spacer(modifier = Modifier.width(6.dp))
+                Column(modifier = Modifier.widthIn(max = 120.dp)) {
+                    Text(
+                        active?.name?.ifBlank { "My Car" } ?: "Vehicle",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    val odo = active?.let { vehicleMeta[it.id]?.odometerKm }?.takeIf { it > 0 }
+                    if (odo != null) {
+                        Text(
+                            formatKm(odo),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 Icon(Icons.Default.ArrowDropDown, contentDescription = "Switch vehicle")
             }
         }
@@ -363,7 +377,7 @@ fun VehicleSwitcher(
                             Text(v.name.ifBlank { "My Car" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                             val subParts = buildList {
                                 if (v.registrationNumber.isNotBlank()) add(v.registrationNumber)
-                                if (meta != null && meta.odometerKm > 0) add("${meta.odometerKm} km")
+                                if (meta != null && meta.odometerKm > 0) add(formatKm(meta.odometerKm))
                                 if (meta != null && meta.overdueCount > 0) add("${meta.overdueCount} overdue")
                             }
                             if (subParts.isNotEmpty()) {
@@ -376,7 +390,7 @@ fun VehicleSwitcher(
                             }
                         }
                     },
-                    leadingIcon = { Icon(Icons.Default.DirectionsCar, contentDescription = null) },
+                    leadingIcon = { BrandLogo(vehicleName = v.name, make = v.make, size = 24.dp) },
                     trailingIcon = {
                         if (v.id == activeVehicleId) Icon(Icons.Default.Check, contentDescription = "Active")
                     },

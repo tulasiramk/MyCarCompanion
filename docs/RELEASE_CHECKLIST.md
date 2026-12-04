@@ -1,39 +1,25 @@
-# v1.5.0 release checklist
+# Release checklist (v1.9.x)
 
-## What has been verified (in a sandbox, not on a device)
-- The data layer, view model and reminder notifier compile with Kotlin 2.0.20 (against Android SDK stubs).
-- 164+ unit tests pass, including the v5 -> v6 SQL migration run on a real SQLite engine with user data
-  present, and parsing of a backup produced by the original 1.4.1 code (v2 and legacy single-car formats).
-- A v3 backup is still readable by the 1.4.1 parser (extra keys ignored).
-- Every call to a project composable/function uses parameter names that exist.
+## What CI verifies
+- Kotlin compiles, unit tests pass (`gradle :app:testDebugUnitTest`), a debug APK is built.
+- When the signing secrets exist, a signed **release** APK is built too (R8 shrinking is on, see `app/proguard-rules.pro`).
 
-## NOT verified (needs the GitHub Actions run and a phone)
-- Compose screens and MainActivity, the Android Auto service, WorkManager/notification behaviour.
-- Gradle build, signed debug/release APK, signed AAB, and the keystore fingerprint check.
-- ML Kit text recognition on real receipts.
+## NOT verified by CI (check on a phone)
+- Compose screens, the Android Auto screen, WorkManager and notifications, receipt OCR on real receipts.
+- The release (minified) APK: open every screen once, add a fuel entry, scan a receipt, take and restore a backup.
 
 ## Before the first push
-1. `git status`: make sure `app/mycar-signing.keystore` is NOT tracked. If it ever was committed:
-   `git rm --cached app/mycar-signing.keystore`, and consider the old hard-coded passwords exposed
-   (they were removed from the build file, but remain in history).
-2. Confirm the four repository secrets exist: KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD.
+1. `git status`: `app/mycar-signing.keystore` must NOT be tracked.
+2. Repository secrets (for signed builds): KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD.
 
-## After CI finishes
-1. All three artifacts present: debug APK, release APK, release AAB.
-2. The "Restore and verify signing keystore" step passed (fingerprint matches EB:52:F4:...:75:A1).
-3. Verify the APK signature locally:
-   `apksigner verify --print-certs app-release.apk` -> SHA-256 must match the fingerprint above.
+## On a phone (install OVER the current version, do not uninstall)
+- [ ] App opens; vehicles, fuel, expenses, reminders are all still there.
+- [ ] Settings, theme and date format preserved.
+- [ ] Garage > Vehicle details shows the new **Make** field; the logo appears next to the car name on Home.
+- [ ] Make a backup, restore it with Merge and with Replace; the Make survives.
+- [ ] Biometric / device-PIN unlock works (and "Cancel" shows on Android 10 and older).
 
-## On a phone (install OVER your current 1.4.1, do not uninstall)
-- [ ] App opens; vehicles, fuel, expenses, reminders all still there.
-- [ ] Settings/theme/date format preserved.
-- [ ] Make a backup (v3), then restore it with Merge and with Replace (Replace keeps a safety copy).
-- [ ] Restore an OLD v1.4.1 backup file: preview appears, restore succeeds.
-- [ ] Log a service; its cost appears in Expenses.
-- [ ] Create a trip, link entries, check cost per km.
-- [ ] Add a document with an expiry date inside its reminder window; confirm the notification.
-- [ ] Scan 3-5 real receipts (fuel, toll, restaurant); check the suggestions; confirm nothing saves without Save.
-- [ ] Android Auto (if used): enable developer mode -> Unknown sources; check the summary screen.
-
-## Release
-Do not publish a public release until the above passes and you approve.
+## Android Auto
+- [ ] Android Auto > Developer settings > Unknown sources is ON; the app is ticked in Customize launcher.
+- [ ] The car screen title shows "Car name - odometer" with the maker logo on the first row.
+- [ ] Saving a fuel entry on the phone updates the car screen without pressing Refresh.

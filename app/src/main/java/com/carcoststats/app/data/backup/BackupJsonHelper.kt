@@ -208,6 +208,7 @@ object BackupJsonHelper {
         val profileJson = JSONObject().apply {
             put("name", p.name)
             put("registrationNumber", p.registrationNumber)
+            put("make", p.make)
             put("purchaseDate", p.purchaseDate)
             put("exShowroomPrice", p.exShowroomPrice)
             put("registrationAndTax", p.registrationAndTax)
@@ -448,6 +449,7 @@ object BackupJsonHelper {
             id = 1L,
             name = pObj.optString("name", "My Car"),
             registrationNumber = pObj.optString("registrationNumber", ""),
+            make = pObj.optString("make", ""),
             purchaseDate = pObj.optString("purchaseDate", "2025-01-15"),
             exShowroomPrice = pObj.optDouble("exShowroomPrice", 0.0),
             registrationAndTax = pObj.optDouble("registrationAndTax", 0.0),

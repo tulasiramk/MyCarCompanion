@@ -137,7 +137,9 @@ data class CarProfile(
     val previousOwnersCount: Int = 0,
     val originalPurchaseDate: String = "",
     val originalPurchasePrice: Double = 0.0,
-    val valuationBasis: ValuationBasis = ValuationBasis.AUTO
+    val valuationBasis: ValuationBasis = ValuationBasis.AUTO,
+    /** Manufacturer chosen by the user (e.g. "Hyundai"); blank means "work it out from the name". */
+    val make: String = ""
 ) {
     val totalPurchaseCost: Double
         get() = exShowroomPrice + registrationAndTax + initialInsurance + accessoriesCost
