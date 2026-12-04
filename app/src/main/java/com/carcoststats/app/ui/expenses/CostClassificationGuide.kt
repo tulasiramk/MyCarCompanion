@@ -21,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,9 +31,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.data.db.CarCostDataState
+import com.carcoststats.app.domain.costs.VehicleCostOptions
 import com.carcoststats.app.domain.costs.VehicleCostStandard
+import com.carcoststats.app.domain.costs.VehicleCostSummary
+import com.carcoststats.app.ui.common.formatCurrency
 import com.carcoststats.app.ui.theme.AmberAccent
 import com.carcoststats.app.ui.theme.FlatCard
+import com.carcoststats.app.ui.theme.SegmentedTabs
 import com.carcoststats.app.ui.theme.TealSecondary
 
 private enum class CellKind {
@@ -67,9 +73,17 @@ private val GUIDE_ROWS = listOf(
 )
 
 @Composable
-fun CostClassificationGuideCard(modifier: Modifier = Modifier) {
+fun CostClassificationGuideCard(
+    state: CarCostDataState? = null,
+    summary: VehicleCostSummary? = null,
+    options: VehicleCostOptions = VehicleCostOptions(),
+    modifier: Modifier = Modifier
+) {
     var showDefinitions by remember { mutableStateOf(false) }
+    var viewTab by remember { mutableIntStateOf(if (state != null && summary != null) 1 else 0) }
+    val showValues = viewTab == 1 && state != null && summary != null
     val scrollState = rememberScrollState()
+    val cur = state?.carProfile?.currencySymbol ?: ""
 
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -79,10 +93,18 @@ fun CostClassificationGuideCard(modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-            "How every expense is grouped across Running Cost, Net Ownership Cost, and TCO without double-counting.",
+                "How every expense is grouped across Running Cost, Net Ownership Cost, and TCO without double-counting.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (state != null && summary != null) {
+                SegmentedTabs(
+                    titles = listOf("Rules", "Values"),
+                    selectedIndex = viewTab,
+                    onSelect = { viewTab = it }
+                )
+            }
 
             // Collapsible explanation of the four financial metrics
             Surface(
@@ -143,6 +165,21 @@ fun CostClassificationGuideCard(modifier: Modifier = Modifier) {
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     }
+                    if (showValues) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Text(
+                                "Total",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
 
                 // Horizontally scrollable metric columns
@@ -157,16 +194,64 @@ fun CostClassificationGuideCard(modifier: Modifier = Modifier) {
                         GUIDE_ROWS.forEachIndexed { idx, row ->
                             val rowBg = if (idx % 2 == 1) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f) else Color.Transparent
                             Row(modifier = Modifier.background(rowBg)) {
-                                GuideStatusCell(row.running, Modifier.width(104.dp))
-                                GuideStatusCell(row.netOwnership, Modifier.width(126.dp))
-                                GuideStatusCell(row.tco, Modifier.width(128.dp))
+                                if (showValues) {
+                                    val values = rowValuesFor(row.category, state!!, summary!!, options, cur)
+                                    GuideValueCell(row.running, values.first, Modifier.width(104.dp))
+                                    GuideValueCell(row.netOwnership, values.second, Modifier.width(126.dp))
+                                    GuideValueCell(row.tco, values.third, Modifier.width(128.dp))
+                                } else {
+                                    GuideStatusCell(row.running, Modifier.width(104.dp))
+                                    GuideStatusCell(row.netOwnership, Modifier.width(126.dp))
+                                    GuideStatusCell(row.tco, Modifier.width(128.dp))
+                                }
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        }
+                        if (showValues) {
+                            Row(modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))) {
+                                TotalValueCell(formatCurrency(summary!!.runningCost, cur), Modifier.width(104.dp))
+                                TotalValueCell(formatCurrency(summary.netOwnershipCost, cur), Modifier.width(126.dp))
+                                TotalValueCell(formatCurrency(summary.tco, cur), Modifier.width(128.dp))
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+private fun rowValuesFor(
+    category: String,
+    state: CarCostDataState,
+    summary: VehicleCostSummary,
+    options: VehicleCostOptions,
+    cur: String
+): Triple<String, String, String> {
+    val stats = state.stats
+    val profile = state.carProfile
+    fun fmt(v: Double): String = formatCurrency(v, cur)
+    fun neg(v: Double): String = if (v > 0.0) "-${formatCurrency(v, cur)}" else formatCurrency(0.0, cur)
+
+    return when (category) {
+        "Fuel" -> Triple(fmt(stats.totalFuelCost), fmt(stats.totalFuelCost), fmt(stats.totalFuelCost))
+        "Maintenance" -> Triple(fmt(stats.totalMaintenanceCost), fmt(stats.totalMaintenanceCost), fmt(stats.totalMaintenanceCost))
+        "Periodic Service" -> Triple(fmt(stats.totalServiceCost), fmt(stats.totalServiceCost), fmt(stats.totalServiceCost))
+        "Repairs" -> Triple(fmt(stats.totalRepairCost), fmt(stats.totalRepairCost), fmt(stats.totalRepairCost))
+        "Spare Parts" -> Triple(fmt(stats.totalSparesCost), fmt(stats.totalSparesCost), fmt(stats.totalSparesCost))
+        "Purchase Cost" -> Triple("–", fmt(summary.purchaseCost), "–")
+        "Depreciation" -> Triple("–", "–", fmt(summary.depreciation))
+        "Loan Principal" -> Triple("–", fmt(stats.totalLoanPaid), "–")
+        "Loan Interest" -> Triple("–", fmt(summary.loanInterest), fmt(summary.loanInterest))
+        "Insurance" -> Triple("–", fmt(summary.insuranceCost), fmt(summary.insuranceCost))
+        "Road Tax" -> Triple("–", fmt(summary.roadTaxAndOtherCost), fmt(summary.roadTaxAndOtherCost))
+        "Registration" -> Triple("–", fmt(profile.registrationAndTax), if (options.includeRegistrationInDepreciation) "In Dep." else "–")
+        "Parking" -> Triple(if (options.includeParkingInRunning) fmt(summary.parkingCost) else "–", fmt(summary.parkingCost), fmt(summary.parkingCost))
+        "Tolls" -> Triple(if (options.includeTollsInRunning) fmt(summary.tollCost) else "–", fmt(summary.tollCost), fmt(summary.tollCost))
+        "Accessories" -> Triple("–", fmt(summary.accessoriesCost), fmt(summary.accessoriesCost))
+        "Resale Value" -> Triple("–", neg(summary.resaleValue), "In Dep.")
+        "Carpool Income" -> Triple("–", neg(summary.carpoolIncome), "–")
+        else -> Triple("–", "–", "–")
     }
 }
 
@@ -182,6 +267,48 @@ private fun TableHeaderCell(text: String, align: TextAlign, modifier: Modifier =
             fontWeight = FontWeight.SemiBold,
             textAlign = align,
             color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun GuideValueCell(kind: CellKind, valueText: String, modifier: Modifier = Modifier) {
+    val color = when {
+        valueText == "–" -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+        valueText == "In Dep." -> MaterialTheme.colorScheme.onSurfaceVariant
+        kind == CellKind.DEDUCT -> MaterialTheme.colorScheme.error
+        kind == CellKind.CASH_FLOW -> MaterialTheme.colorScheme.primary
+        kind == CellKind.OPTIONAL -> AmberAccent
+        else -> TealSecondary
+    }
+    Box(
+        modifier = modifier.padding(horizontal = 4.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = valueText,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (valueText == "–" || valueText == "In Dep.") FontWeight.Normal else FontWeight.SemiBold,
+            color = color,
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun TotalValueCell(text: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 1
         )
     }
 }

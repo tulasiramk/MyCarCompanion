@@ -232,7 +232,7 @@ fun DepreciationScreen(
                 onReset = onReset
             )
         }
-        item { CostClassificationGuideCard() }
+        item { CostClassificationGuideCard(state = state, summary = summary, options = localOptions) }
     }
 }
 
