@@ -1,5 +1,8 @@
 package com.carcoststats.app.ui.expenses
 
+import com.carcoststats.app.R
+import androidx.compose.ui.res.stringResource
+
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -275,8 +278,8 @@ private fun BillLineRowWithHints(
                 modifier = Modifier.weight(0.25f)
             )
             if (onRemove != null) {
-                IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "Remove item")
+                IconButton(onClick = onRemove, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.costs_remove_item))
                 }
             }
         }
@@ -338,12 +341,12 @@ private fun BillLineRowWithHints(
                     FilterChip(
                         selected = c.purpose == TransactionPurpose.REPLACEMENT_REPAIR,
                         onClick = { onLine(line.copy(choice = EntrySuggest.choiceFromItem(c.item, TransactionPurpose.REPLACEMENT_REPAIR))) },
-                        label = { Text("Replacement / repair") }
+                        label = { Text(stringResource(R.string.costs_replacement_repair)) }
                     )
                     FilterChip(
                         selected = c.purpose == TransactionPurpose.UPGRADE_ADDITION,
                         onClick = { onLine(line.copy(choice = EntrySuggest.choiceFromItem(c.item, TransactionPurpose.UPGRADE_ADDITION))) },
-                        label = { Text("Upgrade") }
+                        label = { Text(stringResource(R.string.costs_upgrade)) }
                     )
                 }
             }
@@ -368,6 +371,8 @@ private fun SmartExpenseSheet(
     fallbackOdometer: Int,
     recentVendors: List<String>,
     onBrowse: (Int) -> Unit,
+    allExpenses: List<ExpenseLog> = emptyList(),
+    kmPerDay: Double? = null,
     onSave: (List<NewExpense>) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -415,6 +420,16 @@ private fun SmartExpenseSheet(
     val hasClaimable = resolvedChoices.any { it?.category?.claimable == true }
     val insuranceEnd = draft.insuranceEnd.ifBlank { EntrySuggest.defaultInsuranceEnd(draft.date) }
     val billTotal = draft.lines.sumOf { it.amount.trim().toDoubleOrNull() ?: 0.0 }
+    val liveWarnings = remember(draft.date, draft.odometer, billTotal, allExpenses, kmPerDay, existingBillId) {
+        val others = if (existingBillId.isNotBlank()) allExpenses.filter { it.billId != existingBillId } else allExpenses
+        validateExpenseEntryInline(
+            others = others,
+            date = draft.date,
+            odometerKm = draft.odometer.trim().toIntOrNull(),
+            totalBillAmount = billTotal.takeIf { it > 0.0 },
+            avgKmPerDay = kmPerDay
+        )
+    }
 
     fun save() {
         val r = EntrySuggest.buildBill(
@@ -477,7 +492,7 @@ private fun SmartExpenseSheet(
                             showDateField = false
                             error = null
                         },
-                        label = { Text("Repeat last") }
+                        label = { Text(stringResource(R.string.costs_repeat_last)) }
                     )
                 }
             }
@@ -498,7 +513,8 @@ private fun SmartExpenseSheet(
             OutlinedTextField(
                 value = draft.odometer,
                 onValueChange = { v -> onDraft(draft.copy(odometer = v.filter(Char::isDigit))); error = null },
-                label = { Text("Odometer (km)") },
+                label = { Text(stringResource(R.string.fuel_odometer_km_label)) },
+                supportingText = liveWarnings.odometerWarning?.let { w -> { Text(w, color = AmberAccent) } },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 modifier = Modifier.fillMaxWidth()
@@ -535,6 +551,9 @@ private fun SmartExpenseSheet(
                     fontWeight = FontWeight.SemiBold
                 )
             }
+            liveWarnings.duplicateWarning?.let { w ->
+                Text(w, color = AmberAccent, style = MaterialTheme.typography.bodySmall)
+            }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = draft.date == today && !showDateField, onClick = { showDateField = false; onDraft(draft.copy(date = today)) }, label = { Text("Today") })
@@ -554,12 +573,15 @@ private fun SmartExpenseSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+            liveWarnings.dateWarning?.let { w ->
+                Text(w, color = AmberAccent, style = MaterialTheme.typography.bodySmall)
+            }
 
             if (hasInsurance) {
                 DatePickerField(
                     value = insuranceEnd,
                     onValueChange = { onDraft(draft.copy(insuranceEnd = it)); error = null },
-                    label = "Insurance due date",
+                    label = stringResource(R.string.costs_insurance_due_date),
                     dateFormat = dateFormat,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -577,7 +599,7 @@ private fun SmartExpenseSheet(
             OutlinedTextField(
                 value = draft.vendor,
                 onValueChange = { onDraft(draft.copy(vendor = it)) },
-                label = { Text("Vendor / workshop (optional)") },
+                label = { Text(stringResource(R.string.costs_vendor_workshop_optional)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -610,7 +632,7 @@ private fun SmartExpenseSheet(
                 OutlinedTextField(
                     value = draft.notes,
                     onValueChange = { onDraft(draft.copy(notes = it)) },
-                    label = { Text("Notes (optional)") },
+                    label = { Text(stringResource(R.string.common_notes_opt)) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (hasClaimable) {

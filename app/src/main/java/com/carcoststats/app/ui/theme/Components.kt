@@ -58,7 +58,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 
 /**
  * Primary card container with crisp light-mode separation (elevated white surface + subtle hairline border
@@ -260,10 +262,10 @@ fun SectionHeader(
 @Composable
 fun AttachmentActionButton(
     onClick: () -> Unit,
-    contentDescription: String = "Open attachment",
+    contentDescription: String = stringResource(R.string.common_open_attachment),
     modifier: Modifier = Modifier
 ) {
-    IconButton(onClick = onClick, modifier = modifier.size(34.dp)) {
+    IconButton(onClick = onClick, modifier = modifier.size(48.dp)) {
         Icon(
             imageVector = Icons.Default.AttachFile,
             contentDescription = contentDescription,
@@ -314,7 +316,7 @@ fun VehicleSwitcher(
                     BrandLogo(vehicleName = active?.name.orEmpty(), make = active?.make.orEmpty(), size = 24.dp)
                     Column(modifier = Modifier.widthIn(max = 220.dp)) {
                         val reg = active?.registrationNumber?.trim().orEmpty()
-                        val name = active?.name?.ifBlank { "My Car" } ?: "Vehicle"
+                        val name = active?.name?.ifBlank { stringResource(R.string.auto_default_car_name) } ?: stringResource(R.string.fuel_default_vehicle)
                         Text(
                             if (reg.isNotBlank()) reg else name,
                             maxLines = 1,
@@ -337,7 +339,7 @@ fun VehicleSwitcher(
                     }
                     Icon(
                         Icons.Default.ArrowDropDown,
-                        contentDescription = "Switch vehicle",
+                        contentDescription = stringResource(R.string.common_switch_vehicle),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
@@ -349,7 +351,7 @@ fun VehicleSwitcher(
                 Spacer(modifier = Modifier.width(6.dp))
                 Column(modifier = Modifier.widthIn(max = 120.dp)) {
                     Text(
-                        active?.name?.ifBlank { "My Car" } ?: "Vehicle",
+                        active?.name?.ifBlank { stringResource(R.string.auto_default_car_name) } ?: stringResource(R.string.fuel_default_vehicle),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelLarge
@@ -365,7 +367,7 @@ fun VehicleSwitcher(
                         )
                     }
                 }
-                Icon(Icons.Default.ArrowDropDown, contentDescription = "Switch vehicle")
+                Icon(Icons.Default.ArrowDropDown, contentDescription = stringResource(R.string.common_switch_vehicle))
             }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -374,11 +376,11 @@ fun VehicleSwitcher(
                 DropdownMenuItem(
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(v.name.ifBlank { "My Car" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(v.name.ifBlank { stringResource(R.string.auto_default_car_name) }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                             val subParts = buildList {
                                 if (v.registrationNumber.isNotBlank()) add(v.registrationNumber)
                                 if (meta != null && meta.odometerKm > 0) add(formatKm(meta.odometerKm))
-                                if (meta != null && meta.overdueCount > 0) add("${meta.overdueCount} overdue")
+                                if (meta != null && meta.overdueCount > 0) add(stringResource(R.string.home_overdue_count, meta.overdueCount))
                             }
                             if (subParts.isNotEmpty()) {
                                 Text(
@@ -392,7 +394,7 @@ fun VehicleSwitcher(
                     },
                     leadingIcon = { BrandLogo(vehicleName = v.name, make = v.make, size = 24.dp) },
                     trailingIcon = {
-                        if (v.id == activeVehicleId) Icon(Icons.Default.Check, contentDescription = "Active")
+                        if (v.id == activeVehicleId) Icon(Icons.Default.Check, contentDescription = stringResource(R.string.common_active))
                     },
                     onClick = {
                         open = false
@@ -403,7 +405,7 @@ fun VehicleSwitcher(
             if (onManage != null) {
                 HorizontalDivider()
                 DropdownMenuItem(
-                    text = { Text("Manage vehicles") },
+                    text = { Text(stringResource(R.string.common_manage_vehicles)) },
                     onClick = { open = false; onManage() }
                 )
             }
@@ -443,7 +445,7 @@ fun SwipeToDeleteRow(
             ) {
                 Icon(
                     Icons.Default.Delete,
-                    contentDescription = "Delete",
+                    contentDescription = stringResource(R.string.common_delete),
                     tint = MaterialTheme.colorScheme.onErrorContainer
                 )
             }

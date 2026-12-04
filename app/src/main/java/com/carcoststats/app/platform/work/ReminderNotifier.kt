@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.carcoststats.app.MainActivity
+import com.carcoststats.app.R
 import com.carcoststats.app.data.db.CarCostDatabaseHelper
 import com.carcoststats.app.data.documents.DocumentType
 import com.carcoststats.app.data.reminders.ReminderStage
@@ -19,13 +20,13 @@ import java.time.temporal.ChronoUnit
 
 object ReminderNotifier {
     private const val CHANNEL_ID = "service_reminders"
-    private const val NOTIFIED_PREFS = "reminder_notified"
+    const val NOTIFIED_PREFS = "reminder_notified"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = context.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Service & renewal reminders", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL_ID, context.getString(R.string.notifications_channel_name), NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
     }
@@ -44,7 +45,7 @@ object ReminderNotifier {
                 // Insurance already has its own renewal reminder when the dates match
                 if (d.type == DocumentType.INSURANCE && owner != null && owner.insuranceNextDueDate == d.expiryDate) return@forEach
                 evaluate(
-                    context, notified, "doc:${d.id}", owner?.name ?: "Documents", "${d.title} expires",
+                    context, notified, "doc:${d.id}", owner?.name ?: context.getString(R.string.notifications_documents_group), context.getString(R.string.notifications_doc_expires, d.title),
                     d.expiryDate, 0, 0, today, windowDays = d.remindDaysBefore, expiry = true
                 )
             }
@@ -57,7 +58,7 @@ object ReminderNotifier {
                     exp.maxOfOrNull { it.odometerKm } ?: 0
                 )
                 db.getRemindersForVehicle(v.id).forEach { r ->
-                    evaluate(context, notified, "rem:${r.id}", v.name, r.title, r.dueDate, r.dueOdometerKm, odo, today)
+                    evaluate(context, notified, "rem:${r.id}", v.name, r.title, r.dueDate, r.dueOdometerKm, odo, today, reminderId = r.id, vehicleId = v.id)
                 }
                 // Maintenance due dates / odometer targets (only categories with a service logged)
                 val records = db.getMaintenanceRecords(v.id)
@@ -67,11 +68,12 @@ object ReminderNotifier {
                     .forEach { st ->
                         evaluate(
                             context, notified, "mnt:${v.id}:${st.category.id}", v.name,
-                            "${st.category.name} due", st.dueDate, st.dueOdometerKm, maintOdo, today
+                            context.getString(R.string.notifications_service_due, st.category.name), st.dueDate, st.dueOdometerKm, maintOdo, today,
+                            vehicleId = v.id, categoryId = st.category.id
                         )
                     }
                 if (v.insuranceNextDueDate.isNotBlank()) {
-                    evaluate(context, notified, "ins:${v.id}", v.name, "Insurance renewal", v.insuranceNextDueDate, 0, odo, today)
+                    evaluate(context, notified, "ins:${v.id}", v.name, context.getString(R.string.notifications_insurance_renewal), v.insuranceNextDueDate, 0, odo, today)
                 }
             }
         } finally {
@@ -90,8 +92,16 @@ object ReminderNotifier {
         currentOdo: Int,
         today: LocalDate,
         windowDays: Int = 7,
-        expiry: Boolean = false
+        expiry: Boolean = false,
+        reminderId: Long = 0L,
+        vehicleId: Long = 0L,
+        categoryId: Long = 0L
     ) {
+        val snoozeUntil = notified.getString("snooze_until:$kind", null)
+        if (!snoozeUntil.isNullOrBlank()) {
+            val until = runCatching { LocalDate.parse(snoozeUntil) }.getOrNull()
+            if (until != null && today.isBefore(until)) return
+        }
         var stage = reminderStage(dueDate, dueOdo, currentOdo, today)
         if (stage == ReminderStage.NONE && windowDays > 7 && dueDate.isNotBlank()) {
             // Documents can ask for an earlier heads-up than the usual 7 days
@@ -109,12 +119,17 @@ object ReminderNotifier {
         val daysLeft = runCatching {
             if (dueDate.isBlank()) null else ChronoUnit.DAYS.between(today, LocalDate.parse(dueDate))
         }.getOrNull()
+        val daysCount = (daysLeft ?: if (expiry) windowDays.toLong() else 7L).toInt().coerceAtLeast(1)
         val body = when (stage) {
-            ReminderStage.OVERDUE -> if (expiry) "Expired - please renew it." else "Overdue - please schedule it."
-            ReminderStage.TODAY -> if (expiry) "Expires today." else "Due today."
-            ReminderStage.TOMORROW -> if (expiry) "Expires tomorrow." else "Due tomorrow."
-            ReminderStage.WEEK -> if (expiry) "Expires in ${daysLeft ?: windowDays} days." else "Due in ${daysLeft ?: 7} days."
-            ReminderStage.ODO_SOON -> "Due within 500 km."
+            ReminderStage.OVERDUE -> context.getString(if (expiry) R.string.notifications_expired_body else R.string.notifications_overdue_body)
+            ReminderStage.TODAY -> context.getString(if (expiry) R.string.notifications_expires_today else R.string.notifications_due_today)
+            ReminderStage.TOMORROW -> context.getString(if (expiry) R.string.notifications_expires_tomorrow else R.string.notifications_due_tomorrow)
+            ReminderStage.WEEK -> context.resources.getQuantityString(
+                if (expiry) R.plurals.notifications_expires_in_days else R.plurals.notifications_due_in_days,
+                daysCount,
+                daysCount
+            )
+            ReminderStage.ODO_SOON -> context.getString(R.string.notifications_due_within_500km)
             ReminderStage.NONE -> return
         }
 
@@ -127,7 +142,24 @@ object ReminderNotifier {
         val pending = PendingIntent.getActivity(
             context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        fun actionPending(actionName: String, reqOffset: Int): PendingIntent {
+            val actIntent = Intent(context, ReminderActionReceiver::class.java).apply {
+                this.action = actionName
+                putExtra(ReminderActionReceiver.EXTRA_NOTIFICATION_ID, id)
+                putExtra(ReminderActionReceiver.EXTRA_KIND, kind)
+                putExtra(ReminderActionReceiver.EXTRA_REMINDER_ID, reminderId)
+                putExtra(ReminderActionReceiver.EXTRA_VEHICLE_ID, vehicleId)
+                putExtra(ReminderActionReceiver.EXTRA_CATEGORY_ID, categoryId)
+            }
+            return PendingIntent.getBroadcast(
+                context,
+                id * 31 + reqOffset,
+                actIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("$vehicleName: $title")
             .setContentText(body)
@@ -135,7 +167,12 @@ object ReminderNotifier {
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .build()
+            .addAction(0, context.getString(R.string.notifications_snooze_1d), actionPending(ReminderActionReceiver.ACTION_SNOOZE_1_DAY, 1))
+            .addAction(0, context.getString(R.string.notifications_snooze_1w), actionPending(ReminderActionReceiver.ACTION_SNOOZE_1_WEEK, 2))
+        if (reminderId > 0L || (vehicleId > 0L && categoryId > 0L)) {
+            builder.addAction(0, context.getString(R.string.notifications_mark_done), actionPending(ReminderActionReceiver.ACTION_MARK_DONE, 3))
+        }
+        val notification = builder.build()
         try {
             NotificationManagerCompat.from(context).notify(id, notification)
             notified.edit().putBoolean(key, true).apply()

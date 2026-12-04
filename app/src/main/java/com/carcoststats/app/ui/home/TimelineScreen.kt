@@ -64,7 +64,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import com.carcoststats.app.domain.costs.AttentionKind
 import com.carcoststats.app.domain.costs.AttentionSeverity
 import com.carcoststats.app.data.db.CarCostDataState
@@ -148,7 +151,7 @@ private fun openTimelineAttachment(context: Context, uri: String, kind: Timeline
         kind == TimelineKind.DOCUMENT && DocumentStore.isManaged(uri) -> {
             val contentUri = DocumentStore.contentUri(context, uri)
             if (contentUri == null) {
-                Toast.makeText(context, "Document file is missing.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.timeline_doc_missing), Toast.LENGTH_SHORT).show()
                 return
             }
             val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -156,11 +159,11 @@ private fun openTimelineAttachment(context: Context, uri: String, kind: Timeline
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             runCatching { context.startActivity(intent) }.onFailure {
-                Toast.makeText(context, "No app available to open this file.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.timeline_no_app), Toast.LENGTH_SHORT).show()
             }
         }
         ReceiptStore.isManaged(uri) -> ReceiptStore.openReceipt(context, uri)
-        uri.isNotBlank() -> Toast.makeText(context, "Attachment note: $uri", Toast.LENGTH_SHORT).show()
+        uri.isNotBlank() -> Toast.makeText(context, context.getString(R.string.timeline_attachment_note, uri), Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -219,7 +222,7 @@ fun TimelineScreen(
         if (attention.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                "Due soon",
+                stringResource(R.string.home_due_soon),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -267,9 +270,9 @@ fun TimelineScreen(
                             }
                             StatusBadge(
                                 text = when (item.severity) {
-                                    AttentionSeverity.OVERDUE -> "Overdue"
-                                    AttentionSeverity.DUE_SOON -> "Due soon"
-                                    AttentionSeverity.UPCOMING -> "Upcoming"
+                                    AttentionSeverity.OVERDUE -> stringResource(R.string.home_overdue)
+                                    AttentionSeverity.DUE_SOON -> stringResource(R.string.home_due_soon)
+                                    AttentionSeverity.UPCOMING -> stringResource(R.string.timeline_upcoming)
                                 },
                                 tone = tone
                             )
@@ -287,7 +290,7 @@ fun TimelineScreen(
             FilterChip(
                 selected = kinds.isEmpty() && !onlyWithReceipt && !onlyNeedsReview,
                 onClick = { kinds = emptySet(); onlyWithReceipt = false; onlyNeedsReview = false },
-                label = { Text("All") }
+                label = { Text(stringResource(R.string.common_all)) }
             )
             TimelineKind.entries.forEach { k ->
                 FilterChip(
@@ -299,12 +302,12 @@ fun TimelineScreen(
             FilterChip(
                 selected = onlyWithReceipt,
                 onClick = { onlyWithReceipt = !onlyWithReceipt },
-                label = { Text("Has receipt") }
+                label = { Text(stringResource(R.string.timeline_has_receipt)) }
             )
             FilterChip(
                 selected = onlyNeedsReview,
                 onClick = { onlyNeedsReview = !onlyNeedsReview },
-                label = { Text("Needs review") }
+                label = { Text(stringResource(R.string.timeline_needs_review)) }
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
@@ -313,14 +316,14 @@ fun TimelineScreen(
             onQueryChange = { query = it },
             range = range,
             onRangeChange = { range = it },
-            placeholder = "Search item, station, doc or trip"
+            placeholder = stringResource(R.string.timeline_search_hint)
         )
         Spacer(modifier = Modifier.height(8.dp))
 
         if (filtered.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    if (all.isEmpty()) "Nothing logged yet. Tap + to add fuel, a cost or a trip." else "Nothing matches your filters.",
+                    stringResource(if (all.isEmpty()) R.string.timeline_empty_none else R.string.timeline_empty_filtered),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -393,8 +396,8 @@ fun TimelineScreen(
     pendingDeleteSingle?.let { target ->
         AlertDialog(
             onDismissRequest = { pendingDeleteSingle = null },
-            title = { Text("Delete ${target.kind.label.lowercase()} entry?") },
-            text = { Text("Remove \"${target.title}\" (${formatDate(target.date, dateFormat)})?") },
+            title = { Text(stringResource(R.string.timeline_delete_entry_title, target.kind.label.lowercase())) },
+            text = { Text(stringResource(R.string.timeline_remove_entry_body, target.title, formatDate(target.date, dateFormat))) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -402,10 +405,10 @@ fun TimelineScreen(
                         pendingDeleteSingle = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Delete") }
+                ) { Text(stringResource(R.string.common_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteSingle = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingDeleteSingle = null }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -413,8 +416,8 @@ fun TimelineScreen(
     pendingDeleteBill?.let { group ->
         AlertDialog(
             onDismissRequest = { pendingDeleteBill = null },
-            title = { Text("Delete bill?") },
-            text = { Text("Remove all ${group.entries.size} items in this bill (${formatCurrency(group.totalAmount, cur)})?") },
+            title = { Text(stringResource(R.string.timeline_delete_bill_title)) },
+            text = { Text(pluralStringResource(R.plurals.timeline_remove_bill_body, group.entries.size, group.entries.size, formatCurrency(group.totalAmount, cur))) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -422,10 +425,10 @@ fun TimelineScreen(
                         pendingDeleteBill = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Delete bill") }
+                ) { Text(stringResource(R.string.timeline_delete_bill_btn)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteBill = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingDeleteBill = null }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -481,7 +484,7 @@ private fun TimelineCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     if (e.needsReview) {
-                        StatusBadge(text = "Needs review", tone = SemanticTone.WARNING)
+                        StatusBadge(text = stringResource(R.string.timeline_needs_review), tone = SemanticTone.WARNING)
                     } else if (e.kind == TimelineKind.DOCUMENT && e.docStatus != null && e.docStatus != DocStatus.NO_EXPIRY) {
                         val tone = when (e.docStatus) {
                             DocStatus.EXPIRED -> SemanticTone.CRITICAL
@@ -490,9 +493,9 @@ private fun TimelineCard(
                             DocStatus.NO_EXPIRY -> SemanticTone.NEUTRAL
                         }
                         val label = when (e.docStatus) {
-                            DocStatus.EXPIRED -> "Expired"
-                            DocStatus.EXPIRING_SOON -> "Due soon"
-                            DocStatus.VALID -> "Valid"
+                            DocStatus.EXPIRED -> stringResource(R.string.documents_status_expired)
+                            DocStatus.EXPIRING_SOON -> stringResource(R.string.home_due_soon)
+                            DocStatus.VALID -> stringResource(R.string.documents_status_valid)
                             DocStatus.NO_EXPIRY -> ""
                         }
                         if (label.isNotBlank()) StatusBadge(text = label, tone = tone)
@@ -509,7 +512,7 @@ private fun TimelineCard(
                     if (e.hasReceipt) {
                         AttachmentActionButton(
                             onClick = onOpenAttachment,
-                            contentDescription = "Open ${e.kind.label.lowercase()} attachment"
+                            contentDescription = stringResource(R.string.timeline_open_attachment, e.kind.label.lowercase())
                         )
                     }
                 }
@@ -518,19 +521,19 @@ private fun TimelineCard(
 
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             DropdownMenuItem(
-                text = { Text("Edit") },
+                text = { Text(stringResource(R.string.common_edit)) },
                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                 onClick = { menuOpen = false; onClick() }
             )
             if (e.kind == TimelineKind.FUEL || e.kind == TimelineKind.COST || e.kind == TimelineKind.SERVICE) {
                 DropdownMenuItem(
-                    text = { Text("Duplicate") },
+                    text = { Text(stringResource(R.string.timeline_duplicate)) },
                     leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
                     onClick = { menuOpen = false; onDuplicate() }
                 )
             }
             DropdownMenuItem(
-                text = { Text("Delete") },
+                text = { Text(stringResource(R.string.common_delete)) },
                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                 onClick = { menuOpen = false; onDelete() }
             )
@@ -575,19 +578,19 @@ private fun TimelineBillCard(
                         modifier = Modifier.size(36.dp).clip(CircleShape).background(TealSecondary.copy(alpha = 0.15f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = "Bill", tint = TealSecondary, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = stringResource(R.string.timeline_bill_label), tint = TealSecondary, modifier = Modifier.size(18.dp))
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                "Bill \u2022 ${group.entries.size} items",
+                                pluralStringResource(R.plurals.timeline_bill_items, group.entries.size, group.entries.size),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
                             )
                             Icon(
                                 if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = if (expanded) "Collapse bill" else "Expand bill",
+                                contentDescription = stringResource(if (expanded) R.string.timeline_collapse_bill else R.string.timeline_expand_bill),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -606,7 +609,7 @@ private fun TimelineBillCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         if (group.needsReview) {
-                            StatusBadge(text = "Needs review", tone = SemanticTone.WARNING)
+                            StatusBadge(text = stringResource(R.string.timeline_needs_review), tone = SemanticTone.WARNING)
                         }
                     }
                     Column(horizontalAlignment = Alignment.End) {
@@ -618,7 +621,7 @@ private fun TimelineBillCard(
                         if (group.hasReceipt) {
                             AttachmentActionButton(
                                 onClick = onOpenAttachment,
-                                contentDescription = "Open bill receipt"
+                                contentDescription = stringResource(R.string.timeline_open_bill_receipt)
                             )
                         }
                     }
@@ -653,7 +656,7 @@ private fun TimelineBillCard(
                         horizontalArrangement = Arrangement.End
                     ) {
                         TextButton(onClick = onEditBill) {
-                            Text("Edit bill")
+                            Text(stringResource(R.string.timeline_edit_bill))
                         }
                     }
                 }
@@ -662,12 +665,12 @@ private fun TimelineBillCard(
 
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             DropdownMenuItem(
-                text = { Text("Edit bill") },
+                text = { Text(stringResource(R.string.timeline_edit_bill)) },
                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                 onClick = { menuOpen = false; onEditBill() }
             )
             DropdownMenuItem(
-                text = { Text("Delete bill") },
+                text = { Text(stringResource(R.string.timeline_delete_bill_btn)) },
                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                 onClick = { menuOpen = false; onDeleteBill() }
             )

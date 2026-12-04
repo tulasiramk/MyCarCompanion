@@ -16,8 +16,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import com.carcoststats.app.data.model.CarProfile
+import com.carcoststats.app.data.model.FuelLog
+import com.carcoststats.app.data.model.FuelType
+import com.carcoststats.app.ui.fuel.PasteHistoryDialog
 import com.carcoststats.app.data.model.DateFormatOption
 import java.time.LocalDate
 import com.carcoststats.app.ui.common.DatePickerField
@@ -36,10 +43,11 @@ private class OpenBackupDocument : ActivityResultContracts.OpenDocument() {
 fun FirstVehicleOnboardingScreen(
     dateFormat: DateFormatOption = DateFormatOption.deviceDefault(),
     backupStatus: String?,
-    onCreateVehicle: (CarProfile) -> Unit,
+    onCreateVehicle: (CarProfile, List<FuelLog>) -> Unit,
     onRestoreBackupUri: (Uri) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val openBackupLauncher = rememberLauncherForActivityResult(
         OpenBackupDocument()
     ) { uri -> uri?.let(onRestoreBackupUri) }
@@ -54,6 +62,8 @@ fun FirstVehicleOnboardingScreen(
     var insurance by remember { mutableStateOf("") }
     var accessories by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var pendingHistoryLogs by remember { mutableStateOf<List<FuelLog>>(emptyList()) }
+    var showPasteHistory by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -72,9 +82,9 @@ fun FirstVehicleOnboardingScreen(
                     modifier = Modifier.size(48.dp)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Text("Welcome to My Car Companion", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.onboarding_welcome_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Add your first vehicle to start tracking fuel, service, spares, repairs, loan EMIs, and insurance.",
+                    stringResource(R.string.onboarding_welcome_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -84,11 +94,11 @@ fun FirstVehicleOnboardingScreen(
         item {
             FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Vehicle Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.onboarding_vehicle_details), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it; errorMsg = null },
-                        label = { Text("Car Name / Model *") },
+                        label = { Text(stringResource(R.string.onboarding_car_name_label)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -96,7 +106,7 @@ fun FirstVehicleOnboardingScreen(
                     OutlinedTextField(
                         value = regNo,
                         onValueChange = { regNo = it },
-                        label = { Text("Registration No.") },
+                        label = { Text(stringResource(R.string.onboarding_reg_no_label)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -104,14 +114,14 @@ fun FirstVehicleOnboardingScreen(
                         DatePickerField(
                             value = purchaseDate,
                             onValueChange = { purchaseDate = it },
-                            label = "Purchase Date",
+                            label = stringResource(R.string.onboarding_purchase_date_label),
                             dateFormat = dateFormat,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
                             value = initialOdo,
                             onValueChange = { initialOdo = it },
-                            label = { Text("Initial Odo (km)") },
+                            label = { Text(stringResource(R.string.onboarding_initial_odo_label)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -119,12 +129,12 @@ fun FirstVehicleOnboardingScreen(
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    Text("Purchase Cost (Optional)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.onboarding_purchase_cost_optional), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = exShowroom,
                             onValueChange = { exShowroom = it },
-                            label = { Text("Ex-Showroom") },
+                            label = { Text(stringResource(R.string.onboarding_ex_showroom_label)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -132,7 +142,7 @@ fun FirstVehicleOnboardingScreen(
                         OutlinedTextField(
                             value = regTax,
                             onValueChange = { regTax = it },
-                            label = { Text("Reg & Tax") },
+                            label = { Text(stringResource(R.string.onboarding_reg_tax_label)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -142,7 +152,7 @@ fun FirstVehicleOnboardingScreen(
                         OutlinedTextField(
                             value = insurance,
                             onValueChange = { insurance = it },
-                            label = { Text("Initial Insurance") },
+                            label = { Text(stringResource(R.string.onboarding_initial_insurance_label)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -150,7 +160,7 @@ fun FirstVehicleOnboardingScreen(
                         OutlinedTextField(
                             value = accessories,
                             onValueChange = { accessories = it },
-                            label = { Text("Accessories") },
+                            label = { Text(stringResource(R.string.onboarding_accessories_label)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -162,7 +172,7 @@ fun FirstVehicleOnboardingScreen(
                     Button(
                         onClick = {
                             if (name.isBlank()) {
-                                errorMsg = "Please enter your vehicle name."
+                                errorMsg = context.getString(R.string.onboarding_name_required)
                             } else {
                                 onCreateVehicle(
                                     CarProfile(
@@ -175,13 +185,14 @@ fun FirstVehicleOnboardingScreen(
                                         registrationAndTax = regTax.toDoubleOrNull() ?: 0.0,
                                         initialInsurance = insurance.toDoubleOrNull() ?: 0.0,
                                         accessoriesCost = accessories.toDoubleOrNull() ?: 0.0
-                                    )
+                                    ),
+                                    pendingHistoryLogs
                                 )
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Add Vehicle & Continue")
+                        Text(stringResource(R.string.onboarding_add_vehicle_continue))
                     }
                 }
             }
@@ -190,13 +201,22 @@ fun FirstVehicleOnboardingScreen(
         item {
           Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(
+                onClick = { showPasteHistory = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (pendingHistoryLogs.isEmpty()) stringResource(R.string.onboarding_paste_history)
+                    else pluralStringResource(R.plurals.onboarding_history_ready, pendingHistoryLogs.size, pendingHistoryLogs.size)
+                )
+            }
+            OutlinedButton(
                 onClick = { openBackupLauncher.launch(arrayOf("application/json", "*/*")) },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Or Restore Existing Backup File")
+                Text(stringResource(R.string.onboarding_restore_backup))
             }
             Text(
-                "The file you pick (e.g. from Google Drive) is also set up as your automatic backup file.",
+                stringResource(R.string.onboarding_restore_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -205,5 +225,19 @@ fun FirstVehicleOnboardingScreen(
             }
           }
         }
+    }
+
+    if (showPasteHistory) {
+        PasteHistoryDialog(
+            fuelType = FuelType.PETROL,
+            existingLogs = emptyList(),
+            avgPrice = 0.0,
+            currencySymbol = com.carcoststats.app.data.model.DisplayUnits.currency,
+            onDismiss = { showPasteHistory = false },
+            onImport = { validLogs, _, _ ->
+                pendingHistoryLogs = validLogs
+                showPasteHistory = false
+            }
+        )
     }
 }

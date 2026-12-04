@@ -1,5 +1,8 @@
 package com.carcoststats.app.ui.depreciation.components
 
+import com.carcoststats.app.R
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -108,7 +111,7 @@ internal fun ValueChart(points: List<com.carcoststats.app.domain.depreciation.Va
     val horizon = points.last().years.coerceAtLeast(1.0)
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("15-year value projection", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.garage_15_year_value_projection), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             val p = points[selected.coerceIn(0, n - 1)]
             Text(
                 "Year ${p.years.toInt()}: about ${formatCurrency(p.value, cur)}",
@@ -204,7 +207,7 @@ internal fun AssumptionsEditor(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Depreciation schedule & overrides", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.garage_depreciation_schedule_overrides), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
                         if (hasOverride) "Vehicle-specific override active" else "Following global default unless overridden",
                         style = MaterialTheme.typography.bodySmall,
@@ -214,7 +217,7 @@ internal fun AssumptionsEditor(
                 Switch(checked = hasOverride, onCheckedChange = { hasOverride = it })
             }
 
-            Text("Depreciation profile", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.garage_depreciation_profile), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -240,14 +243,14 @@ internal fun AssumptionsEditor(
                 }
             }
 
-            Text("Method", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.garage_method), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DepreciationMethod.entries.forEach { m ->
                     FilterChip(selected = method == m, onClick = { method = m; hasOverride = true }, label = { Text(m.label) })
                 }
             }
 
-            Text("Calculation frequency & partial year", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.garage_calculation_frequency_partial_year), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -322,7 +325,7 @@ internal fun AssumptionsEditor(
                 NumberField("Annual cap (%)", annualCap, Modifier.weight(1f)) { annualCap = it; hasOverride = true }
                 NumberField("Expected km/yr", km, Modifier.weight(1f), decimal = false) { km = it; hasOverride = true }
             }
-            Text("Resale scenarios (% vs estimated value)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.garage_resale_scenarios_vs_estimated_value), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             ScenarioAdjustFields(
                 conservative = consAdj, average = avgAdj, optimistic = optAdj,
                 onConservative = { consAdj = it; hasOverride = true },
@@ -333,7 +336,7 @@ internal fun AssumptionsEditor(
             OutlinedTextField(
                 value = startOverride,
                 onValueChange = { startOverride = it; hasOverride = true },
-                label = { Text("Depreciation start date override (YYYY-MM-DD, optional)") },
+                label = { Text(stringResource(R.string.garage_depreciation_start_date_override_yyyy_mm_d)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -386,19 +389,19 @@ internal fun AssumptionsEditor(
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Save depreciation settings") }
+            ) { Text(stringResource(R.string.garage_save_depreciation_settings)) }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(onClick = { confirmAction = "STANDARD" }, modifier = Modifier.weight(1f)) {
-                    Text("Restore Standard", maxLines = 1)
+                    Text(stringResource(R.string.garage_restore_standard), maxLines = 1)
                 }
                 OutlinedButton(onClick = { confirmAction = "MARKET" }, modifier = Modifier.weight(1f)) {
-                    Text("Restore Market", maxLines = 1)
+                    Text(stringResource(R.string.garage_restore_market), maxLines = 1)
                 }
             }
             if (isCustom) {
                 OutlinedButton(onClick = { confirmAction = "RESET" }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Clear vehicle override (use global default)")
+                    Text(stringResource(R.string.garage_clear_vehicle_override_use_global_default))
                 }
             }
         }
@@ -407,7 +410,7 @@ internal fun AssumptionsEditor(
     confirmAction?.let { act ->
         AlertDialog(
             onDismissRequest = { confirmAction = null },
-            title = { Text("Confirm schedule reset") },
+            title = { Text(stringResource(R.string.garage_confirm_schedule_reset)) },
             text = {
                 Text(
                     when (act) {
@@ -433,7 +436,7 @@ internal fun AssumptionsEditor(
                         else -> onReset()
                     }
                     confirmAction = null
-                }) { Text("Confirm") }
+                }) { Text(stringResource(R.string.garage_confirm)) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmAction = null }) { Text("Cancel") }
@@ -469,22 +472,22 @@ internal fun CostOptionsCard(
 ) {
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Cost Calculation Options", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.garage_cost_calculation_options), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             OptionSwitchRow(
-                title = "Include registration charges in depreciation",
+                title = stringResource(R.string.garage_include_registration_charges_in_depreciati),
                 subtitle = "Adds registration charges and road tax to the depreciation base price.",
                 checked = options.includeRegistrationInDepreciation,
                 onCheckedChange = { onChange(options.copy(includeRegistrationInDepreciation = it)) }
             )
             OptionSwitchRow(
-                title = "Include Parking in Running Cost",
-                subtitle = "When off, parking is counted in Ownership and TCO only.",
+                title = stringResource(R.string.garage_include_parking_in_running_cost),
+                subtitle = stringResource(R.string.garage_when_off_parking_is_counted_in_ownership_a),
                 checked = options.includeParkingInRunning,
                 onCheckedChange = { onChange(options.copy(includeParkingInRunning = it)) }
             )
             OptionSwitchRow(
-                title = "Include Tolls in Running Cost",
-                subtitle = "When off, tolls are counted in Ownership and TCO only.",
+                title = stringResource(R.string.garage_include_tolls_in_running_cost),
+                subtitle = stringResource(R.string.garage_when_off_tolls_are_counted_in_ownership_an),
                 checked = options.includeTollsInRunning,
                 onCheckedChange = { onChange(options.copy(includeTollsInRunning = it)) }
             )

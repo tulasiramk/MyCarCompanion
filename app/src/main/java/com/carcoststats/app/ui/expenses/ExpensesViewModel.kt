@@ -15,10 +15,12 @@ import com.carcoststats.app.ui.common.AppEventBus
 import com.carcoststats.app.ui.common.UndoEvent
 import kotlinx.coroutines.launch
 
-class ExpensesViewModel(application: Application) : AndroidViewModel(application) {
+class ExpensesViewModel(
+    application: Application,
+    private val repository: CarCostRepository
+) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val prefs = application.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
-    private val repository = CarCostRepository.getInstance(application)
 
     private fun resolveTripId(requested: Long): Long = when {
         requested < 0L -> 0L

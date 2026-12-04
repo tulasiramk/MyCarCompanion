@@ -1,5 +1,8 @@
 package com.carcoststats.app.ui.settings
 
+import com.carcoststats.app.R
+import androidx.compose.ui.res.stringResource
+
 import com.carcoststats.app.ui.vehicle.components.*
 
 import android.content.Intent
@@ -137,12 +140,12 @@ fun SettingsScreen(
         // General: app-wide currency and units (applies to every vehicle)
         item {
             FolderCard(
-                title = "General",
+                title = stringResource(R.string.settings_general),
                 subtitle = "${com.carcoststats.app.data.model.DisplayUnits.currency} \u2022 ${com.carcoststats.app.data.model.DisplayUnits.economy.label} \u2022 ${com.carcoststats.app.data.model.DisplayUnits.numberStyle.label} numbers",
                 expanded = expandGeneralFolder,
                 onToggle = { expandGeneralFolder = !expandGeneralFolder }
             ) {
-                Text("Currency (all vehicles)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.settings_currency_all_vehicles), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     com.carcoststats.app.data.model.CURRENCY_OPTIONS.forEach { sym ->
                         FilterChip(
@@ -152,7 +155,7 @@ fun SettingsScreen(
                         )
                     }
                 }
-                Text("Mileage shown as", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.settings_mileage_shown_as), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     com.carcoststats.app.data.model.EconomyUnit.entries.forEach { unit ->
                         FilterChip(
@@ -162,7 +165,7 @@ fun SettingsScreen(
                         )
                     }
                 }
-                Text("Number grouping", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.settings_number_grouping), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     com.carcoststats.app.data.model.NumberStyle.entries.forEach { style ->
                         FilterChip(
@@ -178,12 +181,12 @@ fun SettingsScreen(
         // App Appearance
         item {
             FolderCard(
-                title = "App Appearance",
+                title = stringResource(R.string.settings_app_appearance),
                 subtitle = "${themeMode.label} • ${colorScheme.label} • ${textSize.label}",
                 expanded = expandAppearanceFolder,
                 onToggle = { expandAppearanceFolder = !expandAppearanceFolder }
             ) {
-                Text("App Theme", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.settings_app_theme), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppThemeMode.entries.forEach { mode ->
                         FilterChip(
@@ -193,7 +196,7 @@ fun SettingsScreen(
                         )
                     }
                 }
-                Text("Colour Scheme", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.settings_colour_scheme), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppColorScheme.entries.filter { it != AppColorScheme.DYNAMIC || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }.forEach { scheme ->
                         FilterChip(
@@ -211,7 +214,7 @@ fun SettingsScreen(
                         )
                     }
                 }
-                Text("Text Size", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.settings_text_size), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppTextSize.entries.forEach { sizeOption ->
                         FilterChip(
@@ -235,12 +238,12 @@ fun SettingsScreen(
             var scOpt by remember(globalDepreciation.optimisticAdjustPercent) { mutableStateOf(fmtNum(globalDepreciation.optimisticAdjustPercent)) }
             var scError by remember { mutableStateOf<String?>(null) }
             FolderCard(
-                title = "Depreciation defaults",
+                title = stringResource(R.string.settings_depreciation_defaults),
                 subtitle = "${globalDepreciation.defaultProfile.label.substringBefore(" –").substringBefore(" Schedule")} \u2022 Resale ${formatSignedPercent(globalDepreciation.conservativeAdjustPercent)} / ${formatSignedPercent(globalDepreciation.averageAdjustPercent)} / ${formatSignedPercent(globalDepreciation.optimisticAdjustPercent)}",
                 expanded = expandDep,
                 onToggle = { expandDep = !expandDep }
             ) {
-                Text("Global default profile", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.settings_global_default_profile), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 com.carcoststats.app.domain.depreciation.DepreciationProfile.entries.forEach { prof ->
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable {
@@ -256,7 +259,7 @@ fun SettingsScreen(
                         Text(prof.label, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
-                Text("Default for new vehicles", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.settings_default_for_new_vehicles), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -269,7 +272,7 @@ fun SettingsScreen(
                         )
                     }
                 }
-                Text("Default for used vehicles", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.settings_default_for_used_vehicles), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -282,7 +285,7 @@ fun SettingsScreen(
                         )
                     }
                 }
-                Text("Resale scenarios (% vs estimated value)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.garage_resale_scenarios_vs_estimated_value), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 ScenarioAdjustFields(
                     conservative = scCons, average = scAvg, optimistic = scOpt,
                     onConservative = { scCons = it; scError = null },
@@ -310,7 +313,7 @@ fun SettingsScreen(
                             }
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Save scenarios") }
+                    ) { Text(stringResource(R.string.settings_save_scenarios)) }
                     OutlinedButton(
                         onClick = {
                             scError = null
@@ -323,17 +326,17 @@ fun SettingsScreen(
                             )
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Reset -5/0/+5") }
+                    ) { Text(stringResource(R.string.settings_reset_5_0_5)) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { confirmRestoreProfile = com.carcoststats.app.domain.depreciation.DepreciationProfile.STANDARD_15_YEAR },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Restore Standard") }
+                    ) { Text(stringResource(R.string.garage_restore_standard)) }
                     OutlinedButton(
                         onClick = { confirmRestoreProfile = com.carcoststats.app.domain.depreciation.DepreciationProfile.MARKET_BASED },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Restore Market") }
+                    ) { Text(stringResource(R.string.garage_restore_market)) }
                 }
                 Text(
                     "Vehicle-specific overrides in More → Value & Depreciation always take precedence over global defaults.",
@@ -344,7 +347,7 @@ fun SettingsScreen(
             confirmRestoreProfile?.let { target ->
                 AlertDialog(
                     onDismissRequest = { confirmRestoreProfile = null },
-                    title = { Text("Restore global schedule?") },
+                    title = { Text(stringResource(R.string.settings_restore_global_schedule)) },
                     text = { Text("Reset global depreciation rates to ${target.label}? Recorded vehicle prices and expenses will not change.") },
                     confirmButton = {
                         Button(onClick = {
@@ -362,7 +365,7 @@ fun SettingsScreen(
                                 )
                             )
                             confirmRestoreProfile = null
-                        }) { Text("Restore") }
+                        }) { Text(stringResource(R.string.settings_restore_btn)) }
                     },
                     dismissButton = {
                         TextButton(onClick = { confirmRestoreProfile = null }) { Text("Cancel") }
@@ -374,7 +377,7 @@ fun SettingsScreen(
         // Folder 6: Auto-Backup, CSV Import & Data
         item {
             FolderCard(
-                title = "Auto-Backup, CSV Import & Data",
+                title = stringResource(R.string.settings_auto_backup_csv_import_data),
                 subtitle = if (autoBackupEnabled && autoBackupUri != null) "Auto-backup ON" else "Android OS Backup + JSON/CSV",
                 expanded = expandBackupFolder,
                 onToggle = { expandBackupFolder = !expandBackupFolder }
@@ -385,7 +388,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Auto-backup on every change", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.settings_auto_backup_on_every_change), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (autoBackupUri != null) "Linked to backup file" else "Pick a file to enable auto-overwrite",
                             style = MaterialTheme.typography.bodySmall,
@@ -412,17 +415,17 @@ fun SettingsScreen(
                     Button(
                         onClick = { showEncryptPrompt = true },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Save Backup") }
+                    ) { Text(stringResource(R.string.settings_save_backup)) }
                     OutlinedButton(
                         onClick = { openBackupLauncher.launch(arrayOf("application/json", "*/*")) },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Restore Backup") }
+                    ) { Text(stringResource(R.string.settings_restore_backup)) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
                         onClick = { openCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "*/*")) },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Import CSV") }
+                    ) { Text(stringResource(R.string.settings_import_csv)) }
                     OutlinedButton(
                         onClick = {
                             val csv = onGetCsvExport()
@@ -434,7 +437,7 @@ fun SettingsScreen(
                             context.startActivity(Intent.createChooser(intent, "Export Car Cost CSV"))
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Export CSV") }
+                    ) { Text(stringResource(R.string.settings_export_csv)) }
                 }
                 Text(
                     "Tip: in the file picker choose Drive > My Drive. Every change is then uploaded in the background (waits for internet if offline). Backups include all vehicles and receipts.",
@@ -460,15 +463,15 @@ fun SettingsScreen(
                 OutlinedButton(
                     onClick = { showPdfRangeDialog = true },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Export PDF Report") }
+                ) { Text(stringResource(R.string.settings_export_pdf_report)) }
             }
         }
 
         // Help: getting the app to appear on Android Auto
         item {
             FolderCard(
-                title = "Android Auto help",
-                subtitle = "App not showing on the car screen?",
+                title = stringResource(R.string.settings_android_auto_help),
+                subtitle = stringResource(R.string.settings_app_not_showing_on_the_car_screen),
                 expanded = expandAutoHelp,
                 onToggle = { expandAutoHelp = !expandAutoHelp }
             ) {
@@ -493,7 +496,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("App lock", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.settings_app_lock), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
                             "Ask for fingerprint / screen lock when opening the app",
                             style = MaterialTheme.typography.bodySmall,
@@ -511,10 +514,10 @@ fun SettingsScreen(
         var selectedRange by remember { mutableStateOf(DateRange.ALL) }
         AlertDialog(
             onDismissRequest = { showPdfRangeDialog = false },
-            title = { Text("Export PDF Report") },
+            title = { Text(stringResource(R.string.settings_export_pdf_report)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Choose the period to include:", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.settings_choose_the_period_to_include), style = MaterialTheme.typography.bodySmall)
                     DateRange.entries.forEach { r ->
                         Row(
                             modifier = Modifier
@@ -544,7 +547,7 @@ fun SettingsScreen(
                             context.startActivity(Intent.createChooser(send, "Share cost report"))
                         }
                     }
-                }) { Text("Export") }
+                }) { Text(stringResource(R.string.settings_export)) }
             },
             dismissButton = {
                 TextButton(onClick = { showPdfRangeDialog = false }) { Text("Cancel") }
@@ -556,7 +559,7 @@ fun SettingsScreen(
         var pass by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showEncryptPrompt = false },
-            title = { Text("Save Backup") },
+            title = { Text(stringResource(R.string.settings_save_backup)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -566,7 +569,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = pass,
                         onValueChange = { pass = it },
-                        label = { Text("Passphrase (optional)") },
+                        label = { Text(stringResource(R.string.settings_passphrase_optional)) },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth()

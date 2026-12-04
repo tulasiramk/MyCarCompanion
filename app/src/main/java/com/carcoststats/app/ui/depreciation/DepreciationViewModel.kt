@@ -15,10 +15,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class DepreciationViewModel(application: Application) : AndroidViewModel(application) {
+class DepreciationViewModel(
+    application: Application,
+    private val repository: CarCostRepository
+) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val prefs = application.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
-    private val repository = CarCostRepository.getInstance(application)
 
     private val _globalDepreciation = MutableStateFlow(DepreciationPreferences.load(prefs))
     val globalDepreciation: StateFlow<GlobalDepreciationSettings> = _globalDepreciation.asStateFlow()

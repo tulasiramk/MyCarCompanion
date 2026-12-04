@@ -13,10 +13,12 @@ import com.carcoststats.app.ui.common.AppEventBus
 import com.carcoststats.app.ui.common.UndoEvent
 import kotlinx.coroutines.launch
 
-class FuelViewModel(application: Application) : AndroidViewModel(application) {
+class FuelViewModel(
+    application: Application,
+    private val repository: CarCostRepository
+) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val prefs = application.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
-    private val repository = CarCostRepository.getInstance(application)
 
     private fun resolveTripId(requested: Long): Long = when {
         requested < 0L -> 0L
@@ -57,10 +59,25 @@ class FuelViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun addFuelEntry(log: FuelLog, tripId: Long = -1L) {
+        viewModelScope.launch {
+            repository.addFuelLog(log, resolveTripId(tripId))
+            AppEventBus.afterDataChange(appContext)
+        }
+    }
+
     fun updateFuelLog(log: FuelLog) {
         viewModelScope.launch {
             repository.updateFuelLog(log)
             AppEventBus.afterDataChange(appContext)
+        }
+    }
+
+    fun importPastedFuelLogs(logs: List<FuelLog>, onDone: (Int) -> Unit = {}) {
+        viewModelScope.launch {
+            val count = repository.importFuelLogs(logs)
+            AppEventBus.afterDataChange(appContext)
+            onDone(count)
         }
     }
 
@@ -71,7 +88,7 @@ class FuelViewModel(application: Application) : AndroidViewModel(application) {
             AppEventBus.afterDataChange(appContext)
             if (removed != null) {
                 AppEventBus.emitUndo(
-                    UndoEvent("Fuel entry deleted") {
+                    UndoEvent(if (removed.isKwh) "Charge entry deleted" else "Fuel entry deleted") {
                         repository.addFuelLog(removed)
                         AppEventBus.afterDataChange(appContext)
                     }

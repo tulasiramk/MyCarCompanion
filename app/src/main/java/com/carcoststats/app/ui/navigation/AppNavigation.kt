@@ -67,7 +67,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -104,15 +107,16 @@ fun AppNavigation(
     onAppLockChanged: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
-    val dashboardVm: DashboardViewModel = viewModel()
-    val fuelVm: FuelViewModel = viewModel()
-    val expensesVm: ExpensesViewModel = viewModel()
-    val tripsVm: TripsViewModel = viewModel()
-    val depreciationVm: DepreciationViewModel = viewModel()
-    val maintenanceVm: MaintenanceViewModel = viewModel()
-    val remindersVm: RemindersViewModel = viewModel()
-    val vehicleVm: VehicleViewModel = viewModel()
-    val settingsVm: SettingsViewModel = viewModel()
+    val vmFactory = remember(context) { (context.applicationContext as CarApp).container.viewModelFactory }
+    val dashboardVm: DashboardViewModel = viewModel(factory = vmFactory)
+    val fuelVm: FuelViewModel = viewModel(factory = vmFactory)
+    val expensesVm: ExpensesViewModel = viewModel(factory = vmFactory)
+    val tripsVm: TripsViewModel = viewModel(factory = vmFactory)
+    val depreciationVm: DepreciationViewModel = viewModel(factory = vmFactory)
+    val maintenanceVm: MaintenanceViewModel = viewModel(factory = vmFactory)
+    val remindersVm: RemindersViewModel = viewModel(factory = vmFactory)
+    val vehicleVm: VehicleViewModel = viewModel(factory = vmFactory)
+    val settingsVm: SettingsViewModel = viewModel(factory = vmFactory)
 
     val state by dashboardVm.uiState.collectAsState()
     val dateFormat by dashboardVm.dateFormat.collectAsState()
@@ -156,7 +160,7 @@ fun AppNavigation(
         dashboardVm.undoEvents.collect { event ->
             val result = snackbarHostState.showSnackbar(
                 message = event.message,
-                actionLabel = "Undo",
+                actionLabel = context.getString(R.string.nav_undo),
                 duration = SnackbarDuration.Long
             )
             if (result == SnackbarResult.ActionPerformed) event.undo()
@@ -174,11 +178,11 @@ fun AppNavigation(
 
     val backupWarning: String? = when {
         !autoBackupEnabled || autoBackupUri == null ->
-            "Auto-backup is off. Turn it on in Reports & Settings so your data is saved to Google Drive after every change."
+            stringResource(R.string.nav_autobackup_off)
         lastBackupError != null ->
-            "Auto-backup is failing: $lastBackupError. It keeps retrying; make sure Google Drive is available."
+            stringResource(R.string.nav_autobackup_failing, lastBackupError.orEmpty())
         lastBackupMs > 0L && System.currentTimeMillis() - lastBackupMs > 30L * 24 * 60 * 60 * 1000 ->
-            "Your last backup was over 30 days ago. Open the app on Wi-Fi so it can sync."
+            stringResource(R.string.nav_autobackup_stale)
         else -> null
     }
 
@@ -226,9 +230,10 @@ fun AppNavigation(
                 lastOdometer = state.stats.currentOdometerKm,
                 allLogs = state.fuelLogs.map { it.log },
                 avgPrice = state.stats.avgPricePerLiter,
+                kmPerDay = state.kmPerDay,
                 onDismiss = { navState.homeFuelOpen = false },
-                onSave = { date, odo, liters, cost, fullTank, station, notes, receipt ->
-                    fuelVm.addFuelLog(date, odo, liters, cost, fullTank, station, notes, receipt, fuelTripId)
+                onSave = { log ->
+                    fuelVm.addFuelEntry(log, fuelTripId)
                     navState.homeFuelOpen = false
                 },
                 trips = state.trips,
@@ -258,7 +263,7 @@ fun AppNavigation(
                     File(context.filesDir, CarApp.CRASH_FILE).delete()
                     crashText = null
                 },
-                title = { Text("The app crashed last time") },
+                title = { Text(stringResource(R.string.nav_crash_title)) },
                 text = {
                     Text(
                         text.take(2500),
@@ -267,13 +272,13 @@ fun AppNavigation(
                     )
                 },
                 confirmButton = {
-                    Button(onClick = { clipboard.setText(AnnotatedString(text)) }) { Text("Copy error") }
+                    Button(onClick = { clipboard.setText(AnnotatedString(text)) }) { Text(stringResource(R.string.nav_copy_error)) }
                 },
                 dismissButton = {
                     TextButton(onClick = {
                         File(context.filesDir, CarApp.CRASH_FILE).delete()
                         crashText = null
-                    }) { Text("Dismiss") }
+                    }) { Text(stringResource(R.string.home_dismiss)) }
                 }
             )
         }
@@ -290,12 +295,12 @@ fun AppNavigation(
                 var pass by remember { mutableStateOf("") }
                 AlertDialog(
                     onDismissRequest = settingsVm::dismissPasswordPrompt,
-                    title = { Text("Encrypted Backup") },
+                    title = { Text(stringResource(R.string.nav_encrypted_backup)) },
                     text = {
                         OutlinedTextField(
                             value = pass,
                             onValueChange = { pass = it },
-                            label = { Text("Enter passphrase") },
+                            label = { Text(stringResource(R.string.nav_enter_passphrase)) },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation()
                         )
@@ -304,10 +309,10 @@ fun AppNavigation(
                         Button(
                             onClick = { settingsVm.submitRestorePassphrase(pass) },
                             enabled = pass.isNotEmpty()
-                        ) { Text("Decrypt") }
+                        ) { Text(stringResource(R.string.nav_decrypt)) }
                     },
                     dismissButton = {
-                        TextButton(onClick = settingsVm::dismissPasswordPrompt) { Text("Cancel") }
+                        TextButton(onClick = settingsVm::dismissPasswordPrompt) { Text(stringResource(R.string.common_cancel)) }
                     }
                 )
             }
@@ -328,9 +333,9 @@ fun AppNavigation(
                 ) {
                     Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text("My Car Companion is locked", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.nav_app_locked), style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(16.dp))
-                    Button(onClick = onPromptUnlock) { Text("Unlock") }
+                    Button(onClick = onPromptUnlock) { Text(stringResource(R.string.nav_unlock)) }
                 }
             }
         } else if (!state.hasVehicles) {
@@ -338,7 +343,7 @@ fun AppNavigation(
                 containerColor = MaterialTheme.colorScheme.background,
                 topBar = {
                     TopAppBar(
-                        title = { Text("My Car Companion", style = MaterialTheme.typography.titleLarge) },
+                        title = { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge) },
                         colors = topBarColors
                     )
                 }
@@ -372,14 +377,14 @@ fun AppNavigation(
                                 onClick = { actions.selectTab(tab) },
                                 icon = {
                                     Icon(
-                                        if (selected) tab.iconSelected else tab.icon,
-                                        contentDescription = tab.label,
+                                        tab.displayIcon(selected),
+                                        contentDescription = tab.displayLabel(),
                                         modifier = Modifier.size(22.dp)
                                     )
                                 },
                                 label = {
                                     Text(
-                                        tab.label,
+                                        tab.displayLabel(),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         style = MaterialTheme.typography.labelSmall
@@ -414,7 +419,7 @@ fun AppNavigation(
                                     )
                                 } else {
                                     Text(
-                                        if (navState.currentTab == AppTab.MORE) navState.moreDestination.title else navState.currentTab.label,
+                                        if (navState.currentTab == AppTab.MORE) navState.moreDestination.title else navState.currentTab.displayLabel(),
                                         style = MaterialTheme.typography.titleLarge,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -424,7 +429,7 @@ fun AppNavigation(
                             navigationIcon = {
                                 if (navState.isMoreSubPage) {
                                     IconButton(onClick = { navState.moreDestination = MoreDestination.HUB }) {
-                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to More")
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.nav_back_to_more))
                                     }
                                 }
                             },
@@ -445,12 +450,12 @@ fun AppNavigation(
                                     }) {
                                         Icon(
                                             if (navState.currentTab == AppTab.MORE && navState.moreDestination == MoreDestination.MAINTENANCE && navState.remindersSection == 0) Icons.Default.Notifications else Icons.Outlined.Notifications,
-                                            contentDescription = if (careCount > 0) "Reminders: $careCount need attention" else "Reminders"
+                                            contentDescription = if (careCount > 0) pluralStringResource(R.plurals.nav_reminders_attention, careCount, careCount) else stringResource(R.string.nav_reminders)
                                         )
                                     }
                                 }
                                 IconButton(onClick = { actions.openMore(MoreDestination.SETTINGS) }) {
-                                    Icon(Icons.Default.Settings, contentDescription = "Reports & Settings")
+                                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.nav_reports_settings))
                                 }
                             },
                             colors = topBarColors
@@ -459,16 +464,16 @@ fun AppNavigation(
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     floatingActionButton = {
                         val fabSpec: Pair<String, () -> Unit>? = when (navState.currentTab) {
-                            AppTab.FUEL -> "Add Fuel Log" to { navState.autoOpenFuel = true }
-                            AppTab.COSTS -> "Add Cost" to { navState.autoOpenExpense = true }
+                            AppTab.FUEL -> stringResource(if (DisplayUnits.fuelType.isElectric) R.string.nav_add_charge else R.string.nav_add_fuel_log) to { navState.autoOpenFuel = true }
+                            AppTab.COSTS -> stringResource(R.string.nav_add_cost) to { navState.autoOpenExpense = true }
                             AppTab.MORE -> when (navState.moreDestination) {
                                 MoreDestination.MAINTENANCE -> if (navState.remindersSection == 0) {
-                                    "Add Reminder" to { navState.autoOpenReminder = true }
+                                    stringResource(R.string.nav_add_reminder) to { navState.autoOpenReminder = true }
                                 } else {
-                                    "Log Service" to { navState.autoOpenMaintenance = true }
+                                    stringResource(R.string.nav_log_service) to { navState.autoOpenMaintenance = true }
                                 }
-                                MoreDestination.TRIPS -> if (!navState.tripDetailOpen) "New Trip" to { navState.autoOpenTrip = true } else null
-                                MoreDestination.DOCUMENTS -> "Add Document" to { navState.autoOpenDocument = true }
+                                MoreDestination.TRIPS -> if (!navState.tripDetailOpen) stringResource(R.string.nav_new_trip) to { navState.autoOpenTrip = true } else null
+                                MoreDestination.DOCUMENTS -> stringResource(R.string.nav_add_document) to { navState.autoOpenDocument = true }
                                 else -> null
                             }
                             AppTab.DASHBOARD, AppTab.TIMELINE -> null
@@ -510,14 +515,14 @@ fun AppNavigation(
                                         onClick = { actions.selectTab(tab) },
                                         icon = {
                                             Icon(
-                                                if (selected) tab.iconSelected else tab.icon,
-                                                contentDescription = tab.label,
+                                                tab.displayIcon(selected),
+                                                contentDescription = tab.displayLabel(),
                                                 modifier = Modifier.size(22.dp)
                                             )
                                         },
                                         label = {
                                             Text(
-                                                tab.label,
+                                                tab.displayLabel(),
                                                 maxLines = 1,
                                                 softWrap = false,
                                                 overflow = TextOverflow.Ellipsis,

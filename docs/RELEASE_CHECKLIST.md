@@ -17,6 +17,7 @@
 - [ ] Settings, theme and date format preserved.
 - [ ] Garage > Vehicle details shows the new **Make** field; the logo appears next to the car name on Home.
 - [ ] Make a backup, restore it with Merge and with Replace; the Make survives.
+- [ ] Switch the phone to dark mode and open Garage > Make: every bundled logo is visible (Audi, Nissan, Citroen, Renault, VW, Kia, Volvo especially).
 - [ ] Biometric / device-PIN unlock works (and "Cancel" shows on Android 10 and older).
 
 ## Android Auto

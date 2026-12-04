@@ -10,9 +10,11 @@ import com.carcoststats.app.ui.common.AppEventBus
 import com.carcoststats.app.ui.common.UndoEvent
 import kotlinx.coroutines.launch
 
-class MaintenanceViewModel(application: Application) : AndroidViewModel(application) {
+class MaintenanceViewModel(
+    application: Application,
+    private val repository: CarCostRepository
+) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
-    private val repository = CarCostRepository.getInstance(application)
 
     fun addMaintenanceRecord(categoryId: Long, date: String, odometerKm: Int, cost: Double, notes: String) {
         viewModelScope.launch {

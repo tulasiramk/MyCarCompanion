@@ -14,6 +14,7 @@ import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.car.app.validation.HostValidator
+import com.carcoststats.app.R
 import com.carcoststats.app.data.db.CarCostRepository
 import com.carcoststats.app.domain.costs.buildAutoSummaryRows
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -93,7 +94,7 @@ class CarCompanionAutoScreen(carContext: CarContext) : Screen(carContext) {
 
     private fun message(title: String, detail: String): Template =
         ListTemplate.Builder()
-            .setTitle("My Car Companion")
+            .setTitle(carContext.getString(R.string.auto_app_title))
             .setHeaderAction(Action.APP_ICON)
             .setSingleList(
                 ItemList.Builder().addItem(Row.Builder().setTitle(title).addText(detail).build()).build()
@@ -104,7 +105,7 @@ class CarCompanionAutoScreen(carContext: CarContext) : Screen(carContext) {
     private fun refreshStrip(): ActionStrip = ActionStrip.Builder()
         .addAction(
             Action.Builder()
-                .setTitle(if (updatedAt.isBlank()) "Refresh" else "Refresh \u2022 $updatedAt")
+                .setTitle(if (updatedAt.isBlank()) carContext.getString(R.string.auto_refresh) else carContext.getString(R.string.auto_refresh_at, updatedAt))
                 .setOnClickListener { reload() }
                 .build()
         )
@@ -128,13 +129,13 @@ class CarCompanionAutoScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     override fun onGetTemplate(): Template {
-        loadError?.let { err -> if (loadedState == null) return message("Could not read your data", err.take(120)) }
-        val state = loadedState ?: return message("Loading...", "Reading your vehicle data")
+        loadError?.let { err -> if (loadedState == null) return message(carContext.getString(R.string.auto_load_error_title), err.take(120)) }
+        val state = loadedState ?: return message(carContext.getString(R.string.auto_loading_title), carContext.getString(R.string.auto_loading_detail))
 
         // Car name with the last odometer reading beside it
         val title = if (state.hasVehicles) {
-            "${state.carProfile.name.ifBlank { "My Car" }} \u2022 ${formatKm(state.odometerKm)}"
-        } else "My Car Companion"
+            "${state.carProfile.name.ifBlank { carContext.getString(R.string.auto_default_car_name) }} \u2022 ${formatKm(state.odometerKm)}"
+        } else carContext.getString(R.string.auto_app_title)
         val icon = if (state.hasVehicles) logoFor(state.carProfile.name, state.carProfile.make) else null
 
         val listBuilder = ItemList.Builder()

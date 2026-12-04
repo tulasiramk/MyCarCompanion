@@ -48,7 +48,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import com.carcoststats.app.data.db.CarCostDataState
 import com.carcoststats.app.data.model.DateFormatOption
 import com.carcoststats.app.data.documents.DocStatus
@@ -109,14 +113,14 @@ fun DocumentsScreen(
             item {
                 FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Document locker", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.documents_locker_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (attention == 0) "Nothing expiring soon" else "$attention document(s) expired or due for renewal",
+                            if (attention == 0) stringResource(R.string.documents_none_expiring) else pluralStringResource(R.plurals.documents_expiring_count, attention, attention),
                             style = MaterialTheme.typography.titleSmall,
                             color = if (attention == 0) TealSecondary else CoralRepair
                         )
                         Text(
-                            "Files are stored only inside this app. They are included in your app backup, but kept out of Google cloud backup.",
+                            stringResource(R.string.documents_storage_note),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -124,7 +128,7 @@ fun DocumentsScreen(
             }
             item {
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("All") })
+                    FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text(stringResource(R.string.common_all)) })
                     DocumentType.entries.forEach { t ->
                         FilterChip(selected = filter == t, onClick = { filter = if (filter == t) null else t }, label = { Text(t.label) })
                     }
@@ -133,8 +137,7 @@ fun DocumentsScreen(
             if (shown.isEmpty()) {
                 item {
                     Text(
-                        if (state.documents.isEmpty()) "No documents yet. Tap + to add your RC, insurance, PUC, licence or invoices."
-                        else "No documents of this type.",
+                        stringResource(if (state.documents.isEmpty()) R.string.documents_empty_none else R.string.documents_empty_type),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -151,14 +154,14 @@ fun DocumentsScreen(
 
     if (creating) {
         DocumentFormDialog(
-            title = "Add document", initial = null, activeVehicleId = state.activeVehicleId, dateFormat = dateFormat,
+            title = stringResource(R.string.documents_add_title), initial = null, activeVehicleId = state.activeVehicleId, dateFormat = dateFormat,
             onDismiss = { creating = false },
             onSave = { d, uri, remove -> onSave(d, uri, remove); creating = false }
         )
     }
     editing?.let { doc ->
         DocumentFormDialog(
-            title = "Edit document", initial = doc, activeVehicleId = state.activeVehicleId, dateFormat = dateFormat,
+            title = stringResource(R.string.documents_edit_title), initial = doc, activeVehicleId = state.activeVehicleId, dateFormat = dateFormat,
             onDismiss = { editing = null },
             onSave = { d, uri, remove -> onSave(d, uri, remove); editing = null }
         )
@@ -166,10 +169,10 @@ fun DocumentsScreen(
     deleting?.let { doc ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Delete \"${doc.title}\"?") },
-            text = { Text(if (doc.hasFile) "The details and the stored file are permanently removed from this device." else "The details are removed.") },
-            confirmButton = { TextButton(onClick = { onDelete(doc); deleting = null }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
+            title = { Text(stringResource(R.string.documents_delete_title, doc.title)) },
+            text = { Text(stringResource(if (doc.hasFile) R.string.documents_delete_with_file else R.string.documents_delete_no_file)) },
+            confirmButton = { TextButton(onClick = { onDelete(doc); deleting = null }) { Text(stringResource(R.string.common_delete)) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.common_cancel)) } }
         )
     }
 }
@@ -178,7 +181,7 @@ fun DocumentsScreen(
 private fun viewDocument(context: android.content.Context, doc: VehicleDocument) {
     val uri = DocumentStore.contentUri(context, doc.filePath)
     if (uri == null) {
-        Toast.makeText(context, "The file is missing. Edit the document to attach it again.", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, context.getString(R.string.documents_file_missing_toast), Toast.LENGTH_LONG).show()
         return
     }
     val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -189,7 +192,7 @@ private fun viewDocument(context: android.content.Context, doc: VehicleDocument)
     try {
         context.startActivity(intent)
     } catch (e: ActivityNotFoundException) {
-        Toast.makeText(context, "No app can open this file", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.documents_no_app_toast), Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -210,13 +213,13 @@ private fun DocumentCard(
         DocStatus.NO_EXPIRY -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val statusText = when (status.status) {
-        DocStatus.EXPIRED -> "Expired"
-        DocStatus.EXPIRING_SOON -> "Renew soon"
-        DocStatus.VALID -> "Valid"
+        DocStatus.EXPIRED -> stringResource(R.string.documents_status_expired)
+        DocStatus.EXPIRING_SOON -> stringResource(R.string.documents_status_renew_soon)
+        DocStatus.VALID -> stringResource(R.string.documents_status_valid)
         DocStatus.NO_EXPIRY -> ""
     }
     val fileMissing = doc.hasFile && DocumentStore.file(context, doc.filePath)?.exists() != true
-    FlatCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+    FlatCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(doc.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -226,35 +229,35 @@ private fun DocumentCard(
                 buildString {
                     append(doc.type.label)
                     if (doc.number.isNotBlank()) append(" \u2022 ${doc.number}")
-                    if (doc.isGeneral) append(" \u2022 all vehicles")
+                    if (doc.isGeneral) append(" \u2022 " + stringResource(R.string.documents_all_vehicles))
                 },
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (doc.expiryDate.isNotBlank()) {
                 val days = status.daysLeft
                 Text(
-                    "Expires ${formatDate(doc.expiryDate, dateFormat)}" + when {
+                    stringResource(R.string.documents_expires_on, formatDate(doc.expiryDate, dateFormat)) + when {
                         days == null -> ""
-                        days < 0 -> " (${-days} days ago)"
-                        days == 0L -> " (today)"
-                        else -> " (in $days days)"
+                        days < 0 -> pluralStringResource(R.plurals.documents_days_ago, (-days).toInt(), (-days).toInt())
+                        days == 0L -> stringResource(R.string.documents_today_suffix)
+                        else -> pluralStringResource(R.plurals.documents_in_days, days.toInt(), days.toInt())
                     },
                     style = MaterialTheme.typography.bodySmall, color = color
                 )
             }
             Text(
                 when {
-                    !doc.hasFile -> "No file attached"
-                    fileMissing -> "File missing - edit to attach it again"
-                    else -> doc.fileName.ifBlank { "File attached" }
+                    !doc.hasFile -> stringResource(R.string.documents_no_file)
+                    fileMissing -> stringResource(R.string.documents_file_missing)
+                    else -> doc.fileName.ifBlank { stringResource(R.string.documents_file_attached) }
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = if (fileMissing) CoralRepair else MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (doc.hasFile && !fileMissing) TextButton(onClick = onView) { Text("View") }
-                TextButton(onClick = onEdit) { Text("Edit") }
-                TextButton(onClick = onDelete) { Text("Delete") }
+                if (doc.hasFile && !fileMissing) TextButton(onClick = onView) { Text(stringResource(R.string.common_view)) }
+                TextButton(onClick = onEdit) { Text(stringResource(R.string.common_edit)) }
+                TextButton(onClick = onDelete) { Text(stringResource(R.string.common_delete)) }
             }
         }
     }
@@ -290,7 +293,7 @@ private fun DocumentFormDialog(
             pickedLabel = runCatching {
                 context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-            }.getOrNull().orEmpty().ifBlank { "Selected file" }
+            }.getOrNull().orEmpty().ifBlank { context.getString(R.string.documents_selected_file) }
         }
     }
 
@@ -315,44 +318,44 @@ private fun DocumentFormDialog(
                     }
                 }
                 OutlinedTextField(
-                    value = docTitle, onValueChange = { docTitle = it }, label = { Text("Title (optional)") },
+                    value = docTitle, onValueChange = { docTitle = it }, label = { Text(stringResource(R.string.documents_title_opt)) },
                     placeholder = { Text(type.label) }, singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(value = number, onValueChange = { number = it }, label = { Text("Number / policy no.") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                DatePickerField(value = issue, onValueChange = { issue = it }, label = "Issue date (optional)", dateFormat = dateFormat)
-                DatePickerField(value = expiry, onValueChange = { expiry = it }, label = "Expiry date (optional)", dateFormat = dateFormat)
-                if (expiry.isNotBlank()) TextButton(onClick = { expiry = "" }) { Text("Clear expiry date") }
+                OutlinedTextField(value = number, onValueChange = { number = it }, label = { Text(stringResource(R.string.documents_number_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                DatePickerField(value = issue, onValueChange = { issue = it }, label = stringResource(R.string.documents_issue_date_opt), dateFormat = dateFormat)
+                DatePickerField(value = expiry, onValueChange = { expiry = it }, label = stringResource(R.string.documents_expiry_date_opt), dateFormat = dateFormat)
+                if (expiry.isNotBlank()) TextButton(onClick = { expiry = "" }) { Text(stringResource(R.string.documents_clear_expiry)) }
                 if (expiry.isNotBlank()) {
                     OutlinedTextField(
                         value = remind, onValueChange = { remind = it.filter(Char::isDigit).take(3) },
-                        label = { Text("Remind me this many days before") },
+                        label = { Text(stringResource(R.string.documents_remind_days_label)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth()
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(checked = general, onCheckedChange = { general = it })
-                    Text("  Applies to all vehicles", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.documents_applies_all_vehicles), style = MaterialTheme.typography.bodySmall)
                 }
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(stringResource(R.string.common_notes)) }, modifier = Modifier.fillMaxWidth())
 
                 val currentFile = when {
                     picked != null -> pickedLabel
                     removeFile -> ""
-                    else -> initial?.takeIf { it.hasFile }?.fileName?.ifBlank { "File attached" } ?: ""
+                    else -> initial?.takeIf { it.hasFile }?.fileName?.ifBlank { stringResource(R.string.documents_file_attached) } ?: ""
                 }
                 Text(
-                    if (currentFile.isBlank()) "No file attached" else "File: $currentFile",
+                    if (currentFile.isBlank()) stringResource(R.string.documents_no_file) else stringResource(R.string.documents_file_name_label, currentFile),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { picker.launch(arrayOf("application/pdf", "image/*")) }) {
-                        Text(if (currentFile.isBlank()) "Choose file" else "Replace file")
+                        Text(stringResource(if (currentFile.isBlank()) R.string.documents_choose_file else R.string.documents_replace_file))
                     }
                     if (currentFile.isNotBlank()) {
-                        TextButton(onClick = { picked = null; removeFile = true }) { Text("Remove file") }
+                        TextButton(onClick = { picked = null; removeFile = true }) { Text(stringResource(R.string.documents_remove_file)) }
                     }
                 }
-                if (!expiryOk || !issueOk) Text("Check the dates.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (!expiryOk || !issueOk) Text(stringResource(R.string.documents_check_dates), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
@@ -369,8 +372,8 @@ private fun DocumentFormDialog(
                     ),
                     picked, removeFile && picked == null
                 )
-            }) { Text("Save") }
+            }) { Text(stringResource(R.string.common_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
     )
 }

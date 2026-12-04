@@ -26,7 +26,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import com.carcoststats.app.data.model.DateFormatOption
 import com.carcoststats.app.data.receipts.ReceiptOcr
 import com.carcoststats.app.data.receipts.ReceiptParser
@@ -79,47 +81,47 @@ fun ReceiptScanPanel(
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Read receipt text") }
+            ) { Text(stringResource(R.string.costs_read_receipt_text)) }
 
             ScanState.Reading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CircularProgressIndicator(modifier = Modifier.padding(4.dp), strokeWidth = 2.dp)
-                Text("Reading the receipt on your phone...", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.costs_reading_receipt), style = MaterialTheme.typography.bodySmall)
             }
 
             is ScanState.Failed -> {
                 Text(st.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = { state = ScanState.Idle }) { Text("Try again") }
+                TextButton(onClick = { state = ScanState.Idle }) { Text(stringResource(R.string.costs_try_again)) }
             }
 
             is ScanState.Done -> {
                 val s = st.suggestions
                 if (s.isEmpty) {
                     Text(
-                        "Text was read, but no date, total or name could be picked out. Please type the values in.",
+                        stringResource(R.string.costs_receipt_no_fields),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     Text(
-                        "Suggestions from the receipt. Tap to use, then check them against the receipt. Nothing is saved until you press Save.",
+                        stringResource(R.string.costs_receipt_suggestions_hint),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 if (onUseMerchant != null && s.merchants.isNotEmpty()) {
-                    SuggestionRow("Name") {
+                    SuggestionRow(stringResource(R.string.costs_name_label)) {
                         s.merchants.forEach { m ->
                             FilterChip(selected = "m:$m" in used, onClick = { onUseMerchant(m); used = used + "m:$m" }, label = { Text(m, maxLines = 1) })
                         }
                     }
                 }
                 if (onUseDate != null && s.dates.isNotEmpty()) {
-                    SuggestionRow("Date") {
+                    SuggestionRow(stringResource(R.string.common_date)) {
                         s.dates.forEach { d ->
                             FilterChip(selected = "d:$d" in used, onClick = { onUseDate(d); used = used + "d:$d" }, label = { Text(formatDate(d, dateFormat)) })
                         }
                     }
                 }
                 if (onUseAmount != null && s.amounts.isNotEmpty()) {
-                    SuggestionRow("Total") {
+                    SuggestionRow(stringResource(R.string.home_total_label)) {
                         s.amounts.forEach { a ->
                             FilterChip(selected = "a:$a" in used, onClick = { onUseAmount(a); used = used + "a:$a" }, label = { Text(formatCurrencyDecimal(a, currencySymbol)) })
                         }
@@ -133,8 +135,8 @@ fun ReceiptScanPanel(
                     }
                 }
                 Row {
-                    TextButton(onClick = { showText = !showText }) { Text(if (showText) "Hide recognised text" else "Show recognised text") }
-                    TextButton(onClick = { state = ScanState.Idle; used = emptySet() }) { Text("Read again") }
+                    TextButton(onClick = { showText = !showText }) { Text(stringResource(if (showText) R.string.costs_hide_recognised else R.string.costs_show_recognised)) }
+                    TextButton(onClick = { state = ScanState.Idle; used = emptySet() }) { Text(stringResource(R.string.costs_read_again)) }
                 }
                 if (showText) {
                     SelectionContainer {

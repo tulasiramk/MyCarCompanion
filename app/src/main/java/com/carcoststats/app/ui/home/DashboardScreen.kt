@@ -79,7 +79,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.layout.PaddingValues as BtnPaddingValues
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import com.carcoststats.app.domain.costs.AttentionKind
 import com.carcoststats.app.data.db.CarCostDataState
 import com.carcoststats.app.domain.costs.SetupStep
@@ -101,6 +104,7 @@ import com.carcoststats.app.domain.fuel.fillsWithoutOdometer
 import com.carcoststats.app.domain.costs.VehicleCostCalculator
 import com.carcoststats.app.domain.costs.VehicleCostOptions
 import com.carcoststats.app.domain.costs.VehicleCostStandard
+import com.carcoststats.app.domain.costs.prepareYearOverYearComparison
 import com.carcoststats.app.domain.fuel.fuelCostPerKm
 import com.carcoststats.app.domain.fuel.monthlyFuelSpend
 import com.carcoststats.app.domain.fuel.priceTrend
@@ -128,7 +132,12 @@ import com.carcoststats.app.ui.fuel.MonthlyFuelChart
 import com.carcoststats.app.ui.fuel.VehicleFuelComparison
 
 // Fuel first, then everything else spent, then the ownership picture
-private val TAB_TITLES = listOf("Fuel", "Spending", "Ownership")
+@Composable
+private fun tabTitles(): List<String> = listOf(
+    stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_tab_charge else R.string.home_tab_fuel),
+    stringResource(R.string.home_tab_spending),
+    stringResource(R.string.home_tab_ownership)
+)
 
 @Composable
 fun DashboardScreen(
@@ -182,7 +191,7 @@ fun DashboardScreen(
     }
 
     val slices = remember(periodFuel, periodExpenses) {
-        buildSlices(periodFuel.map { EntryLine(it.date, it.station.ifBlank { "Fuel fill-up" }, it.totalCost) }, periodExpenses)
+        buildSlices(periodFuel.map { EntryLine(it.date, it.station.ifBlank { DisplayUnits.fuelType.fillName }, it.totalCost) }, periodExpenses, fuelLabel = DisplayUnits.fuelType.tabLabel)
     }
 
     val previousTotal = remember(state.fuelLogs, state.expenseLogs, range) {
@@ -255,26 +264,26 @@ fun DashboardScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Vehicle summary", style = MaterialTheme.typography.labelLarge, color = quiet)
+                            Text(stringResource(R.string.home_vehicle_summary), style = MaterialTheme.typography.labelLarge, color = quiet)
                             when {
                                 overdueCount > 0 -> StatusBadge(
-                                    text = "$overdueCount overdue",
+                                    text = stringResource(R.string.home_overdue_count, overdueCount),
                                     tone = SemanticTone.CRITICAL,
                                     modifier = Modifier.clickable { onOpenAttention(attention.first().kind) }
                                 )
                                 dueSoonCount > 0 -> StatusBadge(
-                                    text = "$dueSoonCount due soon",
+                                    text = stringResource(R.string.home_due_soon_count, dueSoonCount),
                                     tone = SemanticTone.WARNING,
                                     modifier = Modifier.clickable { onOpenAttention(attention.first().kind) }
                                 )
-                                else -> StatusBadge(text = "Up to date", tone = SemanticTone.HEALTHY)
+                                else -> StatusBadge(text = stringResource(R.string.home_up_to_date), tone = SemanticTone.HEALTHY)
                             }
                         }
                         Box {
                             androidx.compose.material3.TextButton(onClick = { menuOpen = true }) {
                                 Text(range.label, style = MaterialTheme.typography.labelMedium)
                                 Spacer(modifier = Modifier.width(2.dp))
-                                Icon(Icons.Default.ExpandMore, contentDescription = "Change period", modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.ExpandMore, contentDescription = stringResource(R.string.home_change_period), modifier = Modifier.size(18.dp))
                             }
                             androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DateRange.entries.forEach { r ->
@@ -297,7 +306,7 @@ fun DashboardScreen(
                             if (periodChange != null) {
                                 val up = periodChange >= 0
                                 Text(
-                                    "${if (up) "\u25B2" else "\u25BC"} ${String.format("%.0f", kotlin.math.abs(periodChange))}% vs previous",
+                                    stringResource(R.string.home_vs_previous, if (up) "\u25B2" else "\u25BC", String.format("%.0f", kotlin.math.abs(periodChange))),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                     color = if (up) sem.critical else sem.healthy
@@ -305,7 +314,7 @@ fun DashboardScreen(
                             }
                         }
                         Text(
-                            "$entryCount entries",
+                            pluralStringResource(R.plurals.home_entries_count, entryCount, entryCount),
                             style = MaterialTheme.typography.labelMedium,
                             color = quiet
                         )
@@ -320,15 +329,15 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("This month", style = MaterialTheme.typography.labelSmall, color = quiet)
+                            Text(stringResource(R.string.home_this_month), style = MaterialTheme.typography.labelSmall, color = quiet)
                             Text(formatCurrency(spentMonth, cur), style = MaterialTheme.typography.titleSmall, color = fg)
                         }
                         Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Latest odo", style = MaterialTheme.typography.labelSmall, color = quiet)
+                            Text(stringResource(R.string.home_latest_odo), style = MaterialTheme.typography.labelSmall, color = quiet)
                             Text(formatKm(state.odometerKm), style = MaterialTheme.typography.titleSmall, color = fg)
                         }
                         Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                            Text("Avg economy", style = MaterialTheme.typography.labelSmall, color = quiet)
+                            Text(stringResource(R.string.home_avg_economy), style = MaterialTheme.typography.labelSmall, color = quiet)
                             Text(
                                 if (stats.averageFuelEconomyKmPerL > 0) formatEconomy(stats.averageFuelEconomyKmPerL, 1) else "--",
                                 style = MaterialTheme.typography.titleSmall,
@@ -346,8 +355,8 @@ fun DashboardScreen(
             val tileFg = MaterialTheme.colorScheme.onSurface
             val showTcoPerKm = periodSummary.depreciation > 0
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile("Fuel", formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 0 }
-                StatTile("Service & other", formatCurrency(otherTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 1 }
+                StatTile(DisplayUnits.fuelType.tabLabel, formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 0 }
+                StatTile(stringResource(R.string.home_service_and_other), formatCurrency(otherTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 1 }
                 if (showTcoPerKm) {
                     StatTile(VehicleCostStandard.TCO_PER_KM, formatPerKm(periodSummary.tcoPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }
                 } else {
@@ -406,7 +415,7 @@ fun DashboardScreen(
 
         // Segmented tabs
         item {
-            SegmentedTabs(titles = TAB_TITLES, selectedIndex = tab, onSelect = { tab = it })
+            SegmentedTabs(titles = tabTitles(), selectedIndex = tab, onSelect = { tab = it })
         }
 
         // The three blocks below are written in the order Spending, Fuel, Ownership; the tabs show Fuel, Spending, Ownership
@@ -414,14 +423,17 @@ fun DashboardScreen(
         when (statsBlock) {
             0 -> {
                 val months = stats.monthlyBreakdown.take(12).reversed()
-                if (months.isNotEmpty()) item { MonthlyChart(months, cur) }
+                val yoy = remember(state.fuelLogs, state.expenseLogs, range) {
+                    prepareYearOverYearComparison(state.fuelLogs.map { it.log }, state.expenseLogs, range)
+                }
+                if (months.isNotEmpty()) item { MonthlyChart(months, cur, yoy) }
                 item { CategoryCard(slices, periodTotal, range, cur, dateFormat) }
                 if (stats.yearlyBreakdown.isNotEmpty()) {
                     item {
-                        ExpandCard("Yearly summary", "${stats.yearlyBreakdown.size} year(s) of spending") {
+                        ExpandCard(stringResource(R.string.home_yearly_summary), pluralStringResource(R.plurals.home_years_of_spending, stats.yearlyBreakdown.size, stats.yearlyBreakdown.size)) {
                             stats.yearlyBreakdown.forEach { y ->
                                 KeyValue(
-                                    "${y.year}  (fuel ${formatCurrency(y.fuelCost, cur)} + other ${formatCurrency(y.otherCost, cur)})",
+                                    stringResource(R.string.home_yearly_line, y.year, DisplayUnits.fuelType.tabLabel.lowercase(), formatCurrency(y.fuelCost, cur), formatCurrency(y.otherCost, cur)),
                                     formatCurrency(y.totalCost, cur),
                                     bold = true
                                 )
@@ -439,9 +451,9 @@ fun DashboardScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val bg = MaterialTheme.colorScheme.surfaceVariant
                         val fg = MaterialTheme.colorScheme.onSurfaceVariant
-                        StatTile("Avg economy", if (stats.averageFuelEconomyKmPerL > 0) formatEconomy(stats.averageFuelEconomyKmPerL, 1) else "--", bg, fg, Modifier.weight(1f))
-                        StatTile("Latest tank", stats.latestFuelEconomyKmPerL?.let { formatEconomy(it, 1) } ?: "--", bg, fg, Modifier.weight(1f))
-                        StatTile("Avg price$priceUnitSuffix", if (stats.avgPricePerLiter > 0) formatCurrencyDecimal(stats.avgPricePerLiter, cur) else "--", bg, fg, Modifier.weight(1f))
+                        StatTile(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_avg_efficiency else R.string.home_avg_economy), if (stats.averageFuelEconomyKmPerL > 0) formatEconomy(stats.averageFuelEconomyKmPerL, 1) else "--", bg, fg, Modifier.weight(1f))
+                        StatTile(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_latest_charge else R.string.home_latest_tank), stats.latestFuelEconomyKmPerL?.let { formatEconomy(it, 1) } ?: "--", bg, fg, Modifier.weight(1f))
+                        StatTile(stringResource(R.string.home_avg_price_unit, priceUnitSuffix), if (stats.avgPricePerLiter > 0) formatCurrencyDecimal(stats.avgPricePerLiter, cur) else "--", bg, fg, Modifier.weight(1f))
                     }
                 }
                 run {
@@ -454,9 +466,9 @@ fun DashboardScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val bg = MaterialTheme.colorScheme.surfaceVariant
                             val fg = MaterialTheme.colorScheme.onSurfaceVariant
-                            StatTile("Cost / km", costPerKm?.let { formatCurrencyDecimal(it, cur) } ?: "--", bg, fg, Modifier.weight(1f))
+                            StatTile(stringResource(R.string.home_cost_per_km), costPerKm?.let { formatCurrencyDecimal(it, cur) } ?: "--", bg, fg, Modifier.weight(1f))
                             StatTile(
-                                "Avg / month",
+                                stringResource(R.string.home_avg_per_month),
                                 if (monthly.isNotEmpty()) formatCurrency(monthly.map { it.cost }.average(), cur) else "--",
                                 bg, fg, Modifier.weight(1f)
                             )
@@ -465,13 +477,13 @@ fun DashboardScreen(
                     if (missingOdo > 0) {
                         item {
                             Text(
-                                "$missingOdo fill-up(s) have no odometer reading and are left out of mileage and cost per km.",
+                                pluralStringResource(if (DisplayUnits.fuelType.isElectric) R.plurals.home_missing_odo_charges else R.plurals.home_missing_odo_fills, missingOdo, missingOdo),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.tertiary
                             )
                         }
                     }
-                    if (monthly.size >= 2) item { MonthlyFuelChart(monthly, cur) }
+                    if (monthly.size >= 2) item { MonthlyFuelChart(monthly, cur, rawFuel) }
                     if (prices.size >= 2) item { FuelPriceChart(prices, cur, dateFormat) }
                     if (state.vehicleFuelSummaries.size > 1) item { VehicleFuelComparison(state.vehicleFuelSummaries, cur) }
                 }
@@ -480,30 +492,30 @@ fun DashboardScreen(
                 } else {
                     item {
                         Text(
-                            "Log at least two full-tank fill-ups to see your mileage trend.",
+                            stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_need_two_charges else R.string.home_need_two_fills),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 item {
-                    ExpandCard("Fuel totals", "${state.fuelLogs.size} fill-ups • ${formatQuantity(stats.totalFuelLiters, 0)}") {
-                        KeyValue("Total fuel spent", formatCurrency(stats.totalFuelCost, cur), bold = true)
-                        KeyValue("Total ${DisplayUnits.fuelType.quantityUnit}", formatQuantity(stats.totalFuelLiters, 1))
-                        KeyValue("Fuel cost / km", formatCurrencyDecimal(stats.fuelCostPerKm, cur))
+                    ExpandCard(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_charging_totals else R.string.home_fuel_totals), "${state.fuelLogs.size} ${if (DisplayUnits.fuelType.isElectric) "charges" else "fill-ups"} • ${formatQuantity(stats.totalFuelLiters, 0)}") {
+                        KeyValue(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_total_charging_spent else R.string.home_total_fuel_spent), formatCurrency(stats.totalFuelCost, cur), bold = true)
+                        KeyValue(stringResource(R.string.home_total_unit, DisplayUnits.fuelType.quantityUnit), formatQuantity(stats.totalFuelLiters, 1))
+                        KeyValue(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_energy_cost_per_km else R.string.home_fuel_cost_per_km), formatCurrencyDecimal(stats.fuelCostPerKm, cur))
                         if (state.fuelLogs.isNotEmpty()) {
-                            KeyValue("Average per fill-up", formatCurrency(stats.totalFuelCost / state.fuelLogs.size, cur))
+                            KeyValue(stringResource(R.string.home_avg_per_entry, DisplayUnits.fuelType.fillName.lowercase()), formatCurrency(stats.totalFuelCost / state.fuelLogs.size, cur))
                         }
                         if (points.isNotEmpty()) {
-                            KeyValue("Best tank", formatEconomy(points.maxOf { it.value }, 1))
-                            KeyValue("Worst tank", formatEconomy(points.minOf { it.value }, 1))
+                            KeyValue(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_best_charge else R.string.home_best_tank), formatEconomy(points.maxOf { it.value }, 1))
+                            KeyValue(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_worst_charge else R.string.home_worst_tank), formatEconomy(points.minOf { it.value }, 1))
                         }
-                        stats.latestPricePerLiter?.let { KeyValue("Latest price $priceUnitSuffix", formatCurrencyDecimal(it, cur)) }
+                        stats.latestPricePerLiter?.let { KeyValue(stringResource(R.string.home_latest_price_unit, priceUnitSuffix), formatCurrencyDecimal(it, cur)) }
                     }
                 }
                 if (state.fuelLogs.isNotEmpty()) {
                     item {
-                        ExpandCard("Recent fill-ups", "Last ${minOf(5, state.fuelLogs.size)}") {
+                        ExpandCard(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_recent_charges else R.string.home_recent_fills), stringResource(R.string.home_last_n, minOf(5, state.fuelLogs.size))) {
                             state.fuelLogs.take(5).forEach { f ->
                                 KeyValue(
                                     "${formatDate(f.log.date, dateFormat)} • ${formatQuantity(f.log.liters, 1)}" +
@@ -529,35 +541,35 @@ fun DashboardScreen(
                 item {
                     ExpandCard(VehicleCostStandard.TCO, formatCurrency(periodSummary.tco, cur), startExpanded = true) {
                         val purchaseParts = listOf(
-                            "Ex-showroom price" to profile.exShowroomPrice,
-                            "Registration & tax" to profile.registrationAndTax,
-                            "Initial insurance" to profile.initialInsurance,
-                            "Accessories" to profile.accessoriesCost
+                            stringResource(R.string.home_ex_showroom_price) to profile.exShowroomPrice,
+                            stringResource(R.string.home_reg_and_tax) to profile.registrationAndTax,
+                            stringResource(R.string.home_initial_insurance) to profile.initialInsurance,
+                            stringResource(R.string.home_accessories) to profile.accessoriesCost
                         ).filter { it.second > 0 }
-                        KeyValue("Purchase cost (reference)", formatCurrency(periodSummary.purchaseCost, cur), bold = true)
+                        KeyValue(stringResource(R.string.home_purchase_cost_ref), formatCurrency(periodSummary.purchaseCost, cur), bold = true)
                         if (purchaseParts.size > 1 || (purchaseParts.size == 1 && purchaseParts[0].second != periodSummary.purchaseCost)) {
                             purchaseParts.forEach { (label, amount) -> KeyValue("   $label", formatCurrency(amount, cur)) }
                         }
                         KeyValue(VehicleCostStandard.RUNNING_COST, formatCurrency(periodSummary.runningCost, cur), bold = true)
-                        KeyValue("Depreciation", formatCurrency(periodSummary.depreciation, cur))
-                        if (periodSummary.loanInterest > 0) KeyValue("Loan interest", formatCurrency(periodSummary.loanInterest, cur))
-                        if (periodSummary.insuranceCost > 0) KeyValue("Insurance", formatCurrency(periodSummary.insuranceCost, cur))
-                        if (periodSummary.roadTaxAndOtherCost > 0) KeyValue("Road Tax / Other", formatCurrency(periodSummary.roadTaxAndOtherCost, cur))
-                        if (periodSummary.accessoriesCost > 0) KeyValue("Accessories", formatCurrency(periodSummary.accessoriesCost, cur))
-                        if (periodSummary.otherOwnershipExpenses > 0) KeyValue("Fines / Other ownership", formatCurrency(periodSummary.otherOwnershipExpenses, cur))
-                        if (periodSummary.recoveryIncome > 0) KeyValue("Income / recoveries (offset)", "-${formatCurrency(periodSummary.recoveryIncome, cur)}")
+                        KeyValue(stringResource(R.string.home_depreciation), formatCurrency(periodSummary.depreciation, cur))
+                        if (periodSummary.loanInterest > 0) KeyValue(stringResource(R.string.home_loan_interest), formatCurrency(periodSummary.loanInterest, cur))
+                        if (periodSummary.insuranceCost > 0) KeyValue(stringResource(R.string.home_insurance), formatCurrency(periodSummary.insuranceCost, cur))
+                        if (periodSummary.roadTaxAndOtherCost > 0) KeyValue(stringResource(R.string.home_road_tax_other), formatCurrency(periodSummary.roadTaxAndOtherCost, cur))
+                        if (periodSummary.accessoriesCost > 0) KeyValue(stringResource(R.string.home_accessories), formatCurrency(periodSummary.accessoriesCost, cur))
+                        if (periodSummary.otherOwnershipExpenses > 0) KeyValue(stringResource(R.string.home_fines_other_own), formatCurrency(periodSummary.otherOwnershipExpenses, cur))
+                        if (periodSummary.recoveryIncome > 0) KeyValue(stringResource(R.string.home_recoveries_offset), "-${formatCurrency(periodSummary.recoveryIncome, cur)}")
                         HorizontalDivider()
                         KeyValue(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(periodSummary.netOwnershipCost, cur), bold = true)
                         KeyValue(VehicleCostStandard.TCO, formatCurrency(periodSummary.tco, cur), bold = true)
                         if (stats.totalInsuranceBenefit > 0) {
                             HorizontalDivider()
-                            KeyValue("Insurance benefit (paid by insurer, not in the costs above)", formatCurrency(stats.totalInsuranceBenefit, cur), bold = true)
-                            KeyValue("Total bills incl. insurer's share", formatCurrency(periodSummary.tco + stats.totalInsuranceBenefit, cur))
+                            KeyValue(stringResource(R.string.home_insurance_benefit), formatCurrency(stats.totalInsuranceBenefit, cur), bold = true)
+                            KeyValue(stringResource(R.string.home_total_bills_incl_insurer), formatCurrency(periodSummary.tco + stats.totalInsuranceBenefit, cur))
                         }
                     }
                 }
                 item {
-                    ExpandCard("Per-KM Cost Breakdown", "${VehicleCostStandard.RUNNING_COST_PER_KM}: ${formatPerKm(periodSummary.runningCostPerKm, cur)}", startExpanded = true) {
+                    ExpandCard(stringResource(R.string.home_per_km_breakdown), "${VehicleCostStandard.RUNNING_COST_PER_KM}: ${formatPerKm(periodSummary.runningCostPerKm, cur)}", startExpanded = true) {
                         val rKm = periodSummary.runningCostPerKm ?: 0.0
                         val nKm = periodSummary.netOwnershipCostPerKm ?: 0.0
                         val tKm = periodSummary.tcoPerKm ?: 0.0
@@ -565,19 +577,19 @@ fun DashboardScreen(
                         CostBar(VehicleCostStandard.RUNNING_COST_PER_KM, rKm, maxV, TealSecondary, cur)
                         CostBar(VehicleCostStandard.NET_OWNERSHIP_COST_PER_KM, nKm, maxV, MaterialTheme.colorScheme.secondary, cur)
                         CostBar(VehicleCostStandard.TCO_PER_KM, tKm, maxV, MaterialTheme.colorScheme.primary, cur)
-                        KeyValue("Distance (${range.label})", if (periodSummary.distanceKm > 0) formatKm(periodSummary.distanceKm) else "N/A")
+                        KeyValue(stringResource(R.string.home_distance_range, range.label), if (periodSummary.distanceKm > 0) formatKm(periodSummary.distanceKm) else stringResource(R.string.home_na))
                     }
                 }
                 if (profile.loanPrincipal > 0) {
                     item {
                         val total = profile.emiMonthsTotal.coerceAtLeast(1)
                         val frac = (profile.effectiveEmisPaid.toFloat() / total).coerceIn(0f, 1f)
-                        ExpandCard("Loan & EMI", "${profile.effectiveEmisPaid}/${profile.emiMonthsTotal} EMIs paid \u2022 ${formatCurrency(stats.remainingLoanBalance, cur)} left", startExpanded = true) {
+                        ExpandCard(stringResource(R.string.home_loan_emi), stringResource(R.string.home_loan_emi_summary, profile.effectiveEmisPaid, profile.emiMonthsTotal, formatCurrency(stats.remainingLoanBalance, cur)), startExpanded = true) {
                             LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth().height(8.dp))
-                            KeyValue("Remaining loan balance", formatCurrency(stats.remainingLoanBalance, cur), bold = true)
-                            KeyValue("Monthly EMI", formatCurrency(profile.effectiveMonthlyEmi, cur))
-                            KeyValue("EMIs paid so far", formatCurrency(profile.effectiveMonthlyEmi * profile.effectiveEmisPaid, cur))
-                            KeyValue("Interest paid so far", formatCurrency(stats.totalEmiInterestCost, cur))
+                            KeyValue(stringResource(R.string.home_remaining_loan_balance), formatCurrency(stats.remainingLoanBalance, cur), bold = true)
+                            KeyValue(stringResource(R.string.home_monthly_emi), formatCurrency(profile.effectiveMonthlyEmi, cur))
+                            KeyValue(stringResource(R.string.home_emis_paid_so_far), formatCurrency(profile.effectiveMonthlyEmi * profile.effectiveEmisPaid, cur))
+                            KeyValue(stringResource(R.string.home_interest_paid_so_far), formatCurrency(stats.totalEmiInterestCost, cur))
                         }
                     }
                 }
@@ -585,17 +597,17 @@ fun DashboardScreen(
                     val effectiveResale = stats.estimatedResaleValue
                     if (effectiveResale > 0) {
                         val cash = effectiveResale - stats.remainingLoanBalance
-                        val suffix = if (profile.estimatedResaleValue > 0) "" else " (model estimate)"
-                        ExpandCard("If you sold today", "Cash after closing loan ${formatCurrency(cash, cur)}") {
-                            KeyValue("Estimated resale value$suffix", formatCurrency(effectiveResale, cur))
-                            if (stats.remainingLoanBalance > 0) KeyValue("Loan to close", formatCurrency(stats.remainingLoanBalance, cur))
-                            KeyValue("Cash in hand", formatCurrency(cash, cur), bold = true)
-                            KeyValue("Depreciation so far", formatCurrency(stats.estimatedDepreciation, cur))
+                        val suffix = if (profile.estimatedResaleValue > 0) "" else stringResource(R.string.home_model_estimate_suffix)
+                        ExpandCard(stringResource(R.string.home_if_sold_today), stringResource(R.string.home_cash_after_loan, formatCurrency(cash, cur))) {
+                            KeyValue(stringResource(R.string.home_est_resale_val, suffix), formatCurrency(effectiveResale, cur))
+                            if (stats.remainingLoanBalance > 0) KeyValue(stringResource(R.string.home_loan_to_close), formatCurrency(stats.remainingLoanBalance, cur))
+                            KeyValue(stringResource(R.string.home_cash_in_hand), formatCurrency(cash, cur), bold = true)
+                            KeyValue(stringResource(R.string.home_depreciation_so_far), formatCurrency(stats.estimatedDepreciation, cur))
                             KeyValue(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(stats.netOwnershipCost, cur), bold = true)
                         }
                     } else {
                         Text(
-                            "Add an estimated resale value in Garage (Purchase cost) to see depreciation and sell-today numbers.",
+                            stringResource(R.string.home_add_resale_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -605,15 +617,15 @@ fun DashboardScreen(
                     item {
                         val days = runCatching { ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(profile.insuranceNextDueDate)) }.getOrNull()
                         val summary = when {
-                            days == null -> "Due ${formatDate(profile.insuranceNextDueDate, dateFormat)}"
-                            days < 0 -> "Expired ${-days} days ago"
-                            else -> "Renews in $days days"
+                            days == null -> stringResource(R.string.home_ins_due, formatDate(profile.insuranceNextDueDate, dateFormat))
+                            days < 0 -> pluralStringResource(R.plurals.home_ins_expired_days, (-days).toInt(), (-days).toInt())
+                            else -> pluralStringResource(R.plurals.home_ins_renews_in_days, days.toInt(), days.toInt())
                         }
-                        ExpandCard("Insurance", summary) {
-                            KeyValue("Provider", profile.insuranceProvider.ifBlank { "--" })
-                            KeyValue("Term", profile.insuranceTermLabel)
-                            KeyValue("Next due", formatDate(profile.insuranceNextDueDate, dateFormat), bold = true)
-                            if (profile.insurancePremium > 0) KeyValue("Premium", formatCurrency(profile.insurancePremium, cur))
+                        ExpandCard(stringResource(R.string.home_insurance), summary) {
+                            KeyValue(stringResource(R.string.home_provider), profile.insuranceProvider.ifBlank { "--" })
+                            KeyValue(stringResource(R.string.home_term), profile.insuranceTermLabel)
+                            KeyValue(stringResource(R.string.home_next_due), formatDate(profile.insuranceNextDueDate, dateFormat), bold = true)
+                            if (profile.insurancePremium > 0) KeyValue(stringResource(R.string.home_premium), formatCurrency(profile.insurancePremium, cur))
                         }
                     }
                 }

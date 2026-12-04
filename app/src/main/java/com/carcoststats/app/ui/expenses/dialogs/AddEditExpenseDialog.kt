@@ -1,5 +1,8 @@
 package com.carcoststats.app.ui.expenses.dialogs
 
+import com.carcoststats.app.R
+import androidx.compose.ui.res.stringResource
+
 import com.carcoststats.app.data.catalogue.costBenchmark
 import com.carcoststats.app.data.catalogue.CostBenchmark
 import com.carcoststats.app.ui.theme.SwipeToDeleteRow
@@ -47,6 +50,8 @@ import com.carcoststats.app.data.catalogue.insuranceEndDateForEdit
 import com.carcoststats.app.data.model.DateFormatOption
 import com.carcoststats.app.data.model.ExpenseCategory
 import com.carcoststats.app.data.model.ExpenseLog
+import com.carcoststats.app.domain.fuel.validateExpenseEntryInline
+import com.carcoststats.app.ui.theme.AmberAccent
 import com.carcoststats.app.data.receipts.ReceiptStore
 import com.carcoststats.app.data.catalogue.ResolvedCatalogueSelection
 import com.carcoststats.app.domain.costs.VehicleCostCalculator
@@ -105,7 +110,9 @@ internal fun AddEditExpenseDialog(
     /** New entries can be filed under a trip; hidden while editing or when no handler is given. */
     trips: List<Trip> = emptyList(),
     tripId: Long = 0L,
-    onTripChange: ((Long) -> Unit)? = null
+    onTripChange: ((Long) -> Unit)? = null,
+    allExpenses: List<ExpenseLog> = emptyList(),
+    kmPerDay: Double? = null
 ) {
     var category by remember(existing, catalogueSelection) {
         mutableStateOf(catalogueSelection?.legacyCategory ?: existing?.category ?: initialCategory)
@@ -171,6 +178,16 @@ internal fun AddEditExpenseDialog(
     val claim = if (category.claimable) (claimText.trim().toDoubleOrNull() ?: 0.0) else 0.0
     val youPay = if (bill != null) bill - claim else null
     val titleChips = (recentTitles[category].orEmpty() + QUICK_TITLES[category].orEmpty()).distinct().take(8)
+    val liveWarnings = remember(date, odoText, bill, allExpenses, kmPerDay, existing) {
+        val others = allExpenses.filter { it.id != existing?.id }
+        validateExpenseEntryInline(
+            others = others,
+            date = date,
+            odometerKm = odoText.trim().toIntOrNull(),
+            totalBillAmount = bill,
+            avgKmPerDay = kmPerDay
+        )
+    }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -229,7 +246,7 @@ internal fun AddEditExpenseDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("What was it for?") },
+                    label = { Text(stringResource(R.string.costs_what_was_it_for)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -260,11 +277,15 @@ internal fun AddEditExpenseDialog(
                     OutlinedTextField(
                         value = odoText,
                         onValueChange = { odoText = it.filter(Char::isDigit) },
-                        label = { Text("Odo (km)") },
+                        label = { Text(stringResource(R.string.reminders_odo_km_label)) },
+                        supportingText = liveWarnings.odometerWarning?.let { w -> { Text(w, color = AmberAccent) } },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
+                }
+                liveWarnings.dateWarning?.let { w ->
+                    Text(w, color = AmberAccent, style = MaterialTheme.typography.bodySmall)
                 }
                 if (category == ExpenseCategory.INSURANCE) {
                     DatePickerField(
@@ -273,7 +294,7 @@ internal fun AddEditExpenseDialog(
                             insuranceEndDate = it
                             endDateManuallyEdited = true
                         },
-                        label = "Insurance end / due date",
+                        label = stringResource(R.string.costs_insurance_end_due_date),
                         dateFormat = dateFormat,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -290,7 +311,7 @@ internal fun AddEditExpenseDialog(
                             }
                             useItemizedParts = false
                         },
-                        label = { Text("Whole sum") }
+                        label = { Text(stringResource(R.string.costs_whole_sum)) }
                     )
                     FilterChip(
                         selected = useItemizedParts,
@@ -306,7 +327,7 @@ internal fun AddEditExpenseDialog(
                             }
                             useItemizedParts = true
                         },
-                        label = { Text("Multiple items") }
+                        label = { Text(stringResource(R.string.costs_multiple_items)) }
                     )
                 }
                 if (!useItemizedParts) {
@@ -314,6 +335,7 @@ internal fun AddEditExpenseDialog(
                         value = billText,
                         onValueChange = { billText = it.filter { ch -> ch.isDigit() || ch == '.' } },
                         label = { Text(if (category.claimable) "Total bill ($currencySymbol)" else "Cost ($currencySymbol)") },
+                        supportingText = liveWarnings.duplicateWarning?.let { w -> { Text(w, color = AmberAccent) } },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -365,7 +387,7 @@ internal fun AddEditExpenseDialog(
                                             },
                                             modifier = Modifier.size(32.dp)
                                         ) {
-                                            Icon(Icons.Default.Close, contentDescription = "Remove item")
+                                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.costs_remove_item))
                                         }
                                     }
                                 }
@@ -405,7 +427,7 @@ internal fun AddEditExpenseDialog(
                     OutlinedTextField(
                         value = claimText,
                         onValueChange = { claimText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Insurance claim paid by insurer (optional)") },
+                        label = { Text(stringResource(R.string.costs_insurance_claim_paid_by_insurer_optional)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -439,7 +461,7 @@ internal fun AddEditExpenseDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Notes (optional)") },
+                    label = { Text(stringResource(R.string.common_notes_opt)) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 ReceiptField(value = receiptUri, onValueChange = { receiptUri = it })

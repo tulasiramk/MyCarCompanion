@@ -300,4 +300,22 @@ CREATE TABLE reminders (
         assertEquals(4500, count("SELECT CAST(cost AS INTEGER) FROM expense_logs WHERE id = 1"))
         assertEquals(1, count("SELECT COUNT(*) FROM expense_logs WHERE id = 1 AND catalogue_item_id = 'periodic_service'"))
     }
+
+    @Test fun v17EvColumnsCanBeAddedIdempotentlyWithoutDataLoss() {
+        runV6()
+        repeat(2) {
+            addColumnIfMissing("fuel_logs", "kwh_unit", "INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing("fuel_logs", "charger_type", "TEXT NOT NULL DEFAULT ''")
+            addColumnIfMissing("fuel_logs", "battery_start", "INTEGER NOT NULL DEFAULT -1")
+            addColumnIfMissing("fuel_logs", "battery_end", "INTEGER NOT NULL DEFAULT -1")
+        }
+        assertEquals(1, count("SELECT COUNT(*) FROM fuel_logs WHERE kwh_unit = 0 AND charger_type = '' AND battery_start = -1 AND battery_end = -1"))
+        conn.createStatement().use { st ->
+            st.execute(
+                "INSERT INTO fuel_logs (vehicle_id,date,odometer_km,liters,total_cost,is_full_tank,station,notes,kwh_unit,charger_type,battery_start,battery_end) " +
+                    "VALUES (1,'2026-04-01',2000,42.5,680,1,'Home AC','',1,'HOME_AC',20,100)"
+            )
+        }
+        assertEquals(1, count("SELECT COUNT(*) FROM fuel_logs WHERE kwh_unit = 1 AND charger_type = 'HOME_AC' AND battery_start = 20 AND battery_end = 100"))
+    }
 }

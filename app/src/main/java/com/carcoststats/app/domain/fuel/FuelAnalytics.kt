@@ -4,6 +4,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import com.carcoststats.app.data.model.FuelLog
+import com.carcoststats.app.data.model.FuelType
 
 /** A stretch between two full tanks: the fuel put in after the first one, and the distance covered. */
 data class FuelSpan(
@@ -33,13 +34,13 @@ fun fuelSpans(logs: List<FuelLog>): List<FuelSpan> {
     var fills = 0
     for (log in asc) {
         if (startOdo == null) {
-            if (log.isFullTank) { startOdo = log.odometerKm; liters = 0.0; cost = 0.0; fills = 0 }
+            if (isFullCharge(log)) { startOdo = log.odometerKm; liters = 0.0; cost = 0.0; fills = 0 }
             continue
         }
         liters += log.liters
         cost += log.totalCost
         fills += 1
-        if (log.isFullTank && liters > 0.0 && log.odometerKm > startOdo) {
+        if (isFullCharge(log) && liters > 0.0 && log.odometerKm > startOdo) {
             spans += FuelSpan(startOdo, log.odometerKm, liters, cost, fills, log.date)
             startOdo = log.odometerKm
             liters = 0.0; cost = 0.0; fills = 0
@@ -84,10 +85,11 @@ data class VehicleFuelSummary(
     /** Distance-weighted km/L over complete spans; null until a span exists. */
     val kmPerLiter: Double?,
     val costPerKm: Double?,
-    val avgMonthlySpend: Double
+    val avgMonthlySpend: Double,
+    val fuelType: FuelType = FuelType.PETROL
 )
 
-fun vehicleFuelSummary(vehicleId: Long, name: String, logs: List<FuelLog>): VehicleFuelSummary {
+fun vehicleFuelSummary(vehicleId: Long, name: String, logs: List<FuelLog>, fuelType: FuelType = FuelType.PETROL): VehicleFuelSummary {
     val totalCost = logs.sumOf { it.totalCost }
     val totalLiters = logs.sumOf { it.liters }
     val spans = fuelSpans(logs)
@@ -107,7 +109,8 @@ fun vehicleFuelSummary(vehicleId: Long, name: String, logs: List<FuelLog>): Vehi
         avgPricePerLiter = if (totalLiters > 0) totalCost / totalLiters else 0.0,
         kmPerLiter = if (spanKm > 0 && spanLiters > 0) spanKm / spanLiters else null,
         costPerKm = if (spanKm > 0) spans.sumOf { it.cost } / spanKm else null,
-        avgMonthlySpend = totalCost / months
+        avgMonthlySpend = totalCost / months,
+        fuelType = fuelType
     )
 }
 

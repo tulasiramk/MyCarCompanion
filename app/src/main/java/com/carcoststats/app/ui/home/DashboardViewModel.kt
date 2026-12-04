@@ -9,6 +9,7 @@ import com.carcoststats.app.data.db.CarCostDataState
 import com.carcoststats.app.data.db.CarCostRepository
 import com.carcoststats.app.data.model.DateFormatOption
 import com.carcoststats.app.data.model.DateRange
+import com.carcoststats.app.platform.widget.QuickAddWidgetProvider
 import com.carcoststats.app.platform.work.Scheduler
 import com.carcoststats.app.ui.common.AppEventBus
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,10 +17,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class DashboardViewModel(application: Application) : AndroidViewModel(application) {
+class DashboardViewModel(
+    application: Application,
+    private val repository: CarCostRepository
+) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val prefs = application.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
-    private val repository = CarCostRepository.getInstance(application)
 
     val uiState: StateFlow<CarCostDataState> = repository.state
     val dateFormat: StateFlow<DateFormatOption> = MutableStateFlow(DateFormatOption.deviceDefault()).asStateFlow()
@@ -45,7 +48,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }
         viewModelScope.launch {
-            AppEventBus.restoreCompleted.collect { _monthlyBudgets.value = loadMonthlyBudgets() }
+            AppEventBus.restoreCompleted.collect { _monthlyBudgets.value = loadMonthlyBudgets()
+        runCatching { QuickAddWidgetProvider.refresh(appContext) } }
         }
         runCatching { Scheduler.ensureScheduled(appContext) }
     }

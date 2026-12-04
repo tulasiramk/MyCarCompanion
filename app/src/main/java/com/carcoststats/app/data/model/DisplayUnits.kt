@@ -27,8 +27,21 @@ enum class FuelType(
     PETROL("Petrol", "L", "Litres", "Fill-up", null),
     DIESEL("Diesel", "L", "Litres", "Fill-up", null),
     HYBRID("Hybrid", "L", "Litres", "Fill-up", null),
+    PHEV("Plug-in Hybrid", "kWh", "Energy (kWh)", "Charge", "km/kWh"),
     CNG("CNG", "kg", "Kilograms", "Fill-up", "km/kg"),
-    EV("Electric", "kWh", "Energy (kWh)", "Charge", "km/kWh")
+    EV("Electric", "kWh", "Energy (kWh)", "Charge", "km/kWh");
+
+    val isElectric: Boolean get() = this == EV || this == PHEV
+    val tabLabel: String get() = if (isElectric) "Charge" else "Fuel"
+    val logSectionTitle: String get() = if (isElectric) "Charging log" else "Fuel log"
+
+    companion object {
+        fun fromName(raw: String?): FuelType = when (raw?.trim()?.uppercase()) {
+            "ELECTRIC", "EV" -> EV
+            "PLUG_IN_HYBRID", "PLUG-IN HYBRID", "PHEV" -> PHEV
+            else -> runCatching { valueOf(raw?.trim()?.uppercase() ?: "") }.getOrDefault(PETROL)
+        }
+    }
 }
 
 /** Digit grouping used for money and distances. */

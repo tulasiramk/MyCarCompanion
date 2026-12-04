@@ -236,6 +236,24 @@ data class CarProfile(
         get() = downPayment + (effectiveMonthlyEmi * effectiveEmisPaid)
 }
 
+enum class ChargerType(val label: String) {
+    HOME_AC("Home AC"),
+    PUBLIC_AC("Public AC"),
+    DC_FAST("DC fast");
+
+    companion object {
+        fun fromName(raw: String?): ChargerType? = when (raw?.trim()?.uppercase()) {
+            "HOME_AC", "HOME AC" -> HOME_AC
+            "PUBLIC_AC", "PUBLIC AC" -> PUBLIC_AC
+            "DC_FAST", "DC FAST" -> DC_FAST
+            else -> entries.firstOrNull {
+                it.name.equals(raw?.trim(), ignoreCase = true) ||
+                    it.label.equals(raw?.trim(), ignoreCase = true)
+            }
+        }
+    }
+}
+
 data class FuelLog(
     val id: Long = 0L,
     val vehicleId: Long = 1L,
@@ -246,10 +264,17 @@ data class FuelLog(
     val isFullTank: Boolean = true,
     val station: String = "",
     val notes: String = "",
-    val receiptUri: String = ""
+    val receiptUri: String = "",
+    val isKwh: Boolean = false,
+    val chargerType: String = "",
+    val batteryStartPercent: Int? = null,
+    val batteryEndPercent: Int? = null
 ) {
     val pricePerLiter: Double
         get() = if (liters > 0) totalCost / liters else 0.0
+
+    val chargerTypeEnum: ChargerType?
+        get() = ChargerType.fromName(chargerType)
 }
 
 data class FuelLogWithEconomy(

@@ -13,8 +13,11 @@ import com.carcoststats.app.data.model.PREF_CURRENCY
 
 /** Saves the stack trace of an uncaught crash so the next launch can show it (see MainActivity). */
 class CarApp : Application() {
+    lateinit var container: AppContainer
+        private set
     override fun onCreate() {
         super.onCreate()
+        container = AppContainer(this)
         runCatching {
             val prefs = getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
             prefs.getString("economy_unit", null)?.let { raw -> runCatching { EconomyUnit.valueOf(raw) }.getOrNull() }

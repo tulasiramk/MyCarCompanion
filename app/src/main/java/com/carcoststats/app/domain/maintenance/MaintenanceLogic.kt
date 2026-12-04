@@ -6,7 +6,9 @@ import kotlin.math.ceil
 import com.carcoststats.app.data.maintenance.MaintenanceCategory
 import com.carcoststats.app.data.maintenance.MaintenanceInterval
 import com.carcoststats.app.data.maintenance.MaintenanceRecord
+import com.carcoststats.app.data.model.CarProfile
 import com.carcoststats.app.data.model.ExpenseCategory
+import com.carcoststats.app.data.model.FuelType
 import com.carcoststats.app.data.reminders.ReminderStage
 import com.carcoststats.app.data.reminders.reminderStage
 
@@ -102,4 +104,76 @@ fun buildMaintenanceStatuses(
             .thenBy { it.expectedDate.ifBlank { "9999-12-31" } }
             .thenBy { it.category.id }
     )
+}
+
+data class SuggestedInterval(
+    val intervalKm: Int,
+    val intervalMonths: Int,
+    val note: String = ""
+)
+
+/** Approximate vehicle age in whole years (>= 0) from manufacturing year, registration date, or purchase date. */
+fun vehicleAgeYears(profile: CarProfile, today: LocalDate = LocalDate.now()): Int {
+    if (profile.manufacturingYear > 1900) {
+        val m = profile.manufacturingMonth.takeIf { it in 1..12 } ?: 1
+        val start = runCatching { LocalDate.of(profile.manufacturingYear, m, 1) }.getOrNull()
+        if (start != null) return ChronoUnit.YEARS.between(start, today).toInt().coerceAtLeast(0)
+    }
+    val dateStr = profile.originalPurchaseDate.ifBlank { profile.registrationDate }.ifBlank { profile.purchaseDate }
+    val start = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: return 0
+    return ChronoUnit.YEARS.between(start, today).toInt().coerceAtLeast(0)
+}
+
+/**
+ * Pure suggested service intervals derived from [fuelType] and [vehicleAgeYears].
+ * Clearly labelled as "Suggested" in the UI; users can override per vehicle.
+ */
+fun suggestedServiceInterval(
+    categoryKey: String,
+    fuelType: FuelType,
+    vehicleAgeYears: Int
+): SuggestedInterval {
+    val older = vehicleAgeYears >= 7
+    val midAge = vehicleAgeYears >= 5
+    return when (categoryKey) {
+        "OIL_CHANGE" -> when {
+            fuelType == FuelType.EV -> SuggestedInterval(0, 0, "Not needed for electric vehicles")
+            fuelType == FuelType.PHEV || fuelType == FuelType.HYBRID ->
+                if (older) SuggestedInterval(10000, 12, "Suggested for older hybrids")
+                else SuggestedInterval(12000, 12, "Suggested for hybrid engines")
+            fuelType == FuelType.DIESEL ->
+                if (older) SuggestedInterval(7500, 9, "Shorter interval for older diesel")
+                else SuggestedInterval(10000, 12, "Suggested for diesel")
+            else ->
+                if (older) SuggestedInterval(8000, 9, "Shorter interval for older vehicle")
+                else SuggestedInterval(10000, 12, "Standard interval")
+        }
+        "GENERAL_SERVICE" -> when {
+            fuelType == FuelType.EV ->
+                if (midAge) SuggestedInterval(12000, 12, "Suggested EV inspection")
+                else SuggestedInterval(15000, 12, "Suggested EV inspection")
+            older -> SuggestedInterval(8000, 12, "Suggested for vehicles 7+ years old")
+            else -> SuggestedInterval(10000, 12, "Standard interval")
+        }
+        "BRAKE" -> when {
+            fuelType.isElectric || fuelType == FuelType.HYBRID ->
+                SuggestedInterval(50000, 24, "Regenerative braking extends pad life")
+            older -> SuggestedInterval(25000, 24, "Suggested for older vehicle")
+            else -> SuggestedInterval(30000, 24, "Standard interval")
+        }
+        "AIR_FILTER" -> when {
+            fuelType == FuelType.EV -> SuggestedInterval(15000, 12, "Cabin filter only")
+            older -> SuggestedInterval(10000, 12, "Suggested for older vehicle")
+            else -> SuggestedInterval(15000, 12, "Standard interval")
+        }
+        "COOLANT" -> when {
+            fuelType == FuelType.EV -> SuggestedInterval(60000, 36, "Battery & inverter coolant")
+            older -> SuggestedInterval(30000, 24, "Suggested for older vehicle")
+            else -> SuggestedInterval(40000, 24, "Standard interval")
+        }
+        "TYRE_ROTATION" -> SuggestedInterval(8000, 6, "Standard interval")
+        "TYRE_REPLACEMENT" -> SuggestedInterval(40000, 48, "Standard interval")
+        "BATTERY" -> SuggestedInterval(0, 36, if (fuelType == FuelType.EV) "12V auxiliary battery" else "Standard interval")
+        else -> SuggestedInterval(10000, 12, "Suggested interval")
+    }
 }

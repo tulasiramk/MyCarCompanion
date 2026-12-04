@@ -2,7 +2,9 @@ package com.carcoststats.app.ui.home
 
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ExpandLess
+import com.carcoststats.app.data.model.DisplayUnits
 import com.carcoststats.app.data.model.formatEconomy
+import com.carcoststats.app.data.model.priceUnitSuffix
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +47,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import com.carcoststats.app.domain.costs.AttentionItem
 import com.carcoststats.app.domain.costs.AttentionKind
 import com.carcoststats.app.domain.costs.AttentionSeverity
@@ -85,9 +90,9 @@ private fun severityTone(severity: AttentionSeverity): SemanticTone = when (seve
 }
 
 private fun severityLabel(severity: AttentionSeverity): String = when (severity) {
-    AttentionSeverity.OVERDUE -> "Overdue"
-    AttentionSeverity.DUE_SOON -> "Due soon"
-    AttentionSeverity.UPCOMING -> "Coming up"
+    AttentionSeverity.OVERDUE -> stringResource(R.string.home_overdue)
+    AttentionSeverity.DUE_SOON -> stringResource(R.string.home_due_soon)
+    AttentionSeverity.UPCOMING -> stringResource(R.string.home_coming_up)
 }
 
 /** Reminders, service due, document expiries and insurance renewal in one list. */
@@ -110,7 +115,7 @@ fun NeedsAttentionCard(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    "Needs attention",
+                    stringResource(R.string.home_needs_attention),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
@@ -157,7 +162,7 @@ fun NeedsAttentionCard(
             }
             if (items.size > shown.size) {
                 Text(
-                    "+${items.size - shown.size} more",
+                    stringResource(R.string.home_more_items, items.size - shown.size),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -186,18 +191,18 @@ fun OngoingTripCard(
                 Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("On trip: $tripName", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.home_on_trip, tripName), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${formatCurrency(totalCost, currency)} so far",
+                        stringResource(R.string.home_spent_so_far, formatCurrency(totalCost, currency)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Icon(Icons.Default.ChevronRight, contentDescription = "Open trip")
+                Icon(Icons.Default.ChevronRight, contentDescription = stringResource(R.string.home_open_trip))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Add new fuel and expense entries to this trip",
+                    stringResource(R.string.home_add_entries_to_trip),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f)
                 )
@@ -226,17 +231,17 @@ fun BudgetCard(
             if (budget <= 0.0) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("This month", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.home_this_month), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
                             buildString {
-                                append("${formatCurrency(spentThisMonth, currency)} spent")
-                                if (typicalMonth != null) append(" \u2022 typical month ${formatCurrency(typicalMonth, currency)}")
+                                append(stringResource(R.string.home_spent, formatCurrency(spentThisMonth, currency)))
+                                if (typicalMonth != null) append(" \u2022 " + stringResource(R.string.home_typical_month, formatCurrency(typicalMonth, currency)))
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    TextButton(onClick = onEdit) { Text("Set budget") }
+                    TextButton(onClick = onEdit) { Text(stringResource(R.string.home_set_budget)) }
                 }
             } else {
                 val status = BudgetStatus(budget, spentThisMonth)
@@ -246,9 +251,9 @@ fun BudgetCard(
                     BudgetLevel.OVER -> CoralRepair
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Monthly budget", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.home_monthly_budget), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${formatCurrency(spentThisMonth, currency)} of ${formatCurrency(budget, currency)}",
+                        stringResource(R.string.home_of_budget, formatCurrency(spentThisMonth, currency), formatCurrency(budget, currency)),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -269,14 +274,14 @@ fun BudgetCard(
                 }
                 val remaining = status.remaining
                 Text(
-                    if (remaining >= 0) "${formatCurrency(remaining, currency)} left this month"
-                    else "Over budget by ${formatCurrency(-remaining, currency)}",
+                    if (remaining >= 0) stringResource(R.string.home_left_this_month, formatCurrency(remaining, currency))
+                    else stringResource(R.string.home_over_budget_by, formatCurrency(-remaining, currency)),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (status.level == BudgetLevel.OVER) CoralRepair else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (projectedMonth != null) {
                     Text(
-                        "At this pace: about ${formatCurrency(projectedMonth, currency)} by month end (rough estimate)",
+                        stringResource(R.string.home_pace_estimate, formatCurrency(projectedMonth, currency)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -297,17 +302,17 @@ fun BudgetDialog(
     var text by remember { mutableStateOf(if (current > 0) current.toLong().toString() else "") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Monthly budget") },
+        title = { Text(stringResource(R.string.home_monthly_budget)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Fuel plus all expenses for this vehicle. The Stats screen shows how much is left each month.",
+                    stringResource(R.string.home_budget_desc),
                     style = MaterialTheme.typography.bodySmall
                 )
                 OutlinedTextField(
                     value = text,
                     onValueChange = { v -> text = v.filter { it.isDigit() }.take(9) },
-                    label = { Text("Amount ($currency)") },
+                    label = { Text(stringResource(R.string.home_amount_label, currency)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
@@ -318,12 +323,12 @@ fun BudgetDialog(
             Button(
                 onClick = { onSave(text.toDoubleOrNull() ?: 0.0) },
                 enabled = text.isNotEmpty()
-            ) { Text("Save") }
+            ) { Text(stringResource(R.string.common_save)) }
         },
         dismissButton = {
             Row {
-                if (current > 0) TextButton(onClick = { onSave(0.0) }) { Text("Remove") }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                if (current > 0) TextButton(onClick = { onSave(0.0) }) { Text(stringResource(R.string.common_remove)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
             }
         }
     )
@@ -344,15 +349,15 @@ fun SetupChecklistCard(
         Column(modifier = Modifier.padding(start = 14.dp, top = 8.dp, end = 4.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Complete your garage", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.home_complete_garage)), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "$doneCount of ${items.size} done",
+                        stringResource(R.string.home_done_progress, doneCount, items.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Dismiss", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.home_dismiss), modifier = Modifier.size(18.dp))
                 }
             }
             Row(modifier = Modifier.fillMaxWidth().padding(end = 10.dp)) {
@@ -399,34 +404,37 @@ fun FuelInsightsCard(
     if (insights.isEmpty()) return
     FlatCard(modifier = modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Fuel insights", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_charging_insights else R.string.home_fuel_insights), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             insights.forEach { i ->
                 val pct = String.format("%.0f", i.percent)
                 val (text, good) = when (i.kind) {
                     FuelTrendKind.MILEAGE_DOWN -> Pair(
-                        "Mileage dropped $pct% (${formatEconomy(i.latest)} vs ${formatEconomy(i.baseline)} recently). Worth checking tyre pressure and the air filter.",
+                        stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_eff_dropped else R.string.home_mileage_dropped, pct, formatEconomy(i.latest), formatEconomy(i.baseline)),
                         false
                     )
                     FuelTrendKind.MILEAGE_UP -> Pair(
-                        "Mileage improved $pct% (${formatEconomy(i.latest)} vs ${formatEconomy(i.baseline)} recently).",
+                        stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_eff_improved else R.string.home_mileage_improved, pct, formatEconomy(i.latest), formatEconomy(i.baseline)),
                         true
                     )
                     FuelTrendKind.PRICE_UP -> Pair(
-                        "Your latest fuel price (${formatCurrencyDecimal(i.latest, currency)}/L) is $pct% above your recent average.",
+                        stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_rate_up else R.string.home_price_up, "${formatCurrencyDecimal(i.latest, currency)}$priceUnitSuffix", pct),
                         false
                     )
                     FuelTrendKind.PRICE_DOWN -> Pair(
-                        "Your latest fuel price (${formatCurrencyDecimal(i.latest, currency)}/L) is $pct% below your recent average.",
+                        stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_rate_down else R.string.home_price_down, "${formatCurrencyDecimal(i.latest, currency)}$priceUnitSuffix", pct),
                         true
                     )
                 }
-                Row(verticalAlignment = Alignment.Top) {
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 6.dp)
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (good) TealSecondary else AmberAccent)
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    modifier = Modifier.semantics(mergeDescendants = true) {}
+                ) {
+                    Text(
+                        text = if (good) "▲" else "▼",
+                        color = if (good) TealSecondary else AmberAccent,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 1.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -458,10 +466,10 @@ fun HeroBudgetLine(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("This month", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.home_this_month), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                if (status.remaining >= 0) "${formatCurrency(status.remaining, currency)} left of ${formatCurrency(budget, currency)}"
-                else "Over budget by ${formatCurrency(-status.remaining, currency)}",
+                if (status.remaining >= 0) stringResource(R.string.home_left_of_budget, formatCurrency(status.remaining, currency), formatCurrency(budget, currency))
+                else stringResource(R.string.home_over_budget_by, formatCurrency(-status.remaining, currency)),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (status.level == BudgetLevel.OVER) CoralRepair else MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -492,14 +500,14 @@ fun InsightsToggle(
             .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("More insights", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.home_more_insights)), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         if (count > 0) {
             Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.width(6.dp))
         }
         Icon(
             if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-            contentDescription = if (open) "Hide insights" else "Show insights",
+            contentDescription = stringResource(if (open) R.string.home_hide_insights else R.string.home_show_insights),
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

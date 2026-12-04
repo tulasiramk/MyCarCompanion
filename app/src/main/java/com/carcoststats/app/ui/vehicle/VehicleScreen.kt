@@ -1,5 +1,8 @@
 package com.carcoststats.app.ui.vehicle
 
+import com.carcoststats.app.R
+import androidx.compose.ui.res.stringResource
+
 import com.carcoststats.app.ui.vehicle.components.*
 
 import android.content.Intent
@@ -215,7 +218,7 @@ fun VehicleScreen(
         // Folder 1: Vehicle Details (currency is an app-wide setting)
         item {
             FolderCard(
-                title = "Vehicle Details",
+                title = stringResource(R.string.onboarding_vehicle_details),
                 subtitle = "${liveProfile.name} • $cur • Odo: ${formatKm(liveProfile.initialOdometerKm)}",
                 expanded = expandVehicleFolder,
                 onToggle = { expandVehicleFolder = !expandVehicleFolder }
@@ -223,7 +226,7 @@ fun VehicleScreen(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it; savedBanner = false },
-                    label = { Text("Car Name / Model") },
+                    label = { Text(stringResource(R.string.garage_car_name_model)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -235,11 +238,11 @@ fun VehicleScreen(
                 OutlinedTextField(
                     value = regNo,
                     onValueChange = { regNo = it; savedBanner = false },
-                    label = { Text("Registration No.") },
+                    label = { Text(stringResource(R.string.onboarding_reg_no_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("Fuel type", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.garage_fuel_type), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -256,37 +259,37 @@ fun VehicleScreen(
                     DatePickerField(
                         value = purchaseDate,
                         onValueChange = { purchaseDate = it; savedBanner = false },
-                        label = "Purchase Date",
+                        label = stringResource(R.string.onboarding_purchase_date_label),
                         dateFormat = dateFormat,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = initialOdo,
                         onValueChange = { initialOdo = it; savedBanner = false },
-                        label = { Text("Initial Odo (km)") },
+                        label = { Text(stringResource(R.string.onboarding_initial_odo_label)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Text("Ownership status", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.garage_ownership_status), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = !isUsedPurchase,
                         onClick = { isUsedPurchase = false; savedBanner = false },
-                        label = { Text("Purchased new") }
+                        label = { Text(stringResource(R.string.garage_purchased_new)) }
                     )
                     FilterChip(
                         selected = isUsedPurchase,
                         onClick = { isUsedPurchase = true; savedBanner = false },
-                        label = { Text("Purchased used") }
+                        label = { Text(stringResource(R.string.garage_purchased_used)) }
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = mfgYear,
                         onValueChange = { mfgYear = it.filter(Char::isDigit).take(4); savedBanner = false },
-                        label = { Text("Mfg year") },
+                        label = { Text(stringResource(R.string.garage_mfg_year)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -294,7 +297,7 @@ fun VehicleScreen(
                     OutlinedTextField(
                         value = mfgMonth,
                         onValueChange = { mfgMonth = it.filter(Char::isDigit).take(2); savedBanner = false },
-                        label = { Text("Mfg month (1-12)") },
+                        label = { Text(stringResource(R.string.garage_mfg_month_1_12)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -303,7 +306,7 @@ fun VehicleScreen(
                 DatePickerField(
                     value = regDate,
                     onValueChange = { regDate = it; savedBanner = false },
-                    label = "Registration date (optional)",
+                    label = stringResource(R.string.garage_registration_date_optional),
                     dateFormat = dateFormat,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -312,7 +315,7 @@ fun VehicleScreen(
                         OutlinedTextField(
                             value = previousOwners,
                             onValueChange = { previousOwners = it.filter(Char::isDigit); savedBanner = false },
-                            label = { Text("Previous owners") },
+                            label = { Text(stringResource(R.string.garage_previous_owners)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -329,11 +332,11 @@ fun VehicleScreen(
                     DatePickerField(
                         value = origPurchaseDate,
                         onValueChange = { origPurchaseDate = it; savedBanner = false },
-                        label = "Original purchase date (if known)",
+                        label = stringResource(R.string.garage_original_purchase_date_if_known),
                         dateFormat = dateFormat,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text("Depreciation basis", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.garage_depreciation_basis), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -354,14 +357,14 @@ fun VehicleScreen(
                         Toast.makeText(context, "Vehicle details saved", Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Save Vehicle Details") }
+                ) { Text(stringResource(R.string.garage_save_vehicle_details)) }
             }
         }
 
         // Folder 2: Purchase Cost
         item {
             FolderCard(
-                title = "Purchase Cost",
+                title = stringResource(R.string.garage_purchase_cost),
                 subtitle = "On-Road: ${formatCurrency(liveProfile.totalPurchaseCost, cur)}",
                 expanded = expandPurchaseFolder,
                 onToggle = { expandPurchaseFolder = !expandPurchaseFolder }
@@ -370,7 +373,7 @@ fun VehicleScreen(
                     OutlinedTextField(
                         value = exShowroom,
                         onValueChange = { exShowroom = it; savedBanner = false },
-                        label = { Text("Ex-Showroom") },
+                        label = { Text(stringResource(R.string.onboarding_ex_showroom_label)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -378,7 +381,7 @@ fun VehicleScreen(
                     OutlinedTextField(
                         value = regTax,
                         onValueChange = { regTax = it; savedBanner = false },
-                        label = { Text("Reg & Tax") },
+                        label = { Text(stringResource(R.string.onboarding_reg_tax_label)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -388,7 +391,7 @@ fun VehicleScreen(
                     OutlinedTextField(
                         value = insurance,
                         onValueChange = { insurance = it; savedBanner = false },
-                        label = { Text("Initial Insurance") },
+                        label = { Text(stringResource(R.string.onboarding_initial_insurance_label)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -396,7 +399,7 @@ fun VehicleScreen(
                     OutlinedTextField(
                         value = accessories,
                         onValueChange = { accessories = it; savedBanner = false },
-                        label = { Text("Accessories") },
+                        label = { Text(stringResource(R.string.home_accessories)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -405,7 +408,7 @@ fun VehicleScreen(
                 OutlinedTextField(
                     value = resaleValue,
                     onValueChange = { resaleValue = it; savedBanner = false },
-                    label = { Text("Estimated Resale Value (for Depreciation)") },
+                    label = { Text(stringResource(R.string.garage_estimated_resale_value_for_depreciation)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -422,7 +425,7 @@ fun VehicleScreen(
                         Toast.makeText(context, "Purchase cost saved", Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Save Purchase Cost") }
+                ) { Text(stringResource(R.string.garage_save_purchase_cost)) }
             }
         }
 
@@ -432,7 +435,7 @@ fun VehicleScreen(
             val remBalance = liveProfile.calculateRemainingLoanBalance()
             val autoEmiActive = liveProfile.emiFirstDueDate != null
             FolderCard(
-                title = "Loan & EMI",
+                title = stringResource(R.string.home_loan_emi),
                 subtitle = "Remaining: ${formatCurrency(remBalance, cur)} \u2022 Interest paid: ${formatCurrency(interestPaid, cur)}",
                 expanded = expandEmiFolder,
                 onToggle = { expandEmiFolder = !expandEmiFolder }
@@ -448,7 +451,7 @@ fun VehicleScreen(
                             }
                             savedBanner = false
                         },
-                        label = { Text("Down Payment") },
+                        label = { Text(stringResource(R.string.garage_down_payment)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -456,7 +459,7 @@ fun VehicleScreen(
                     OutlinedTextField(
                         value = loanPrincipal,
                         onValueChange = { loanPrincipal = it; savedBanner = false },
-                        label = { Text("Loan Principal") },
+                        label = { Text(stringResource(R.string.garage_loan_principal)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -466,7 +469,7 @@ fun VehicleScreen(
                     OutlinedTextField(
                         value = interestRate,
                         onValueChange = { interestRate = it; savedBanner = false },
-                        label = { Text("Rate (% p.a.)") },
+                        label = { Text(stringResource(R.string.garage_rate_p_a)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -474,7 +477,7 @@ fun VehicleScreen(
                     OutlinedTextField(
                         value = emiMonthsTotal,
                         onValueChange = { emiMonthsTotal = it; savedBanner = false },
-                        label = { Text("Tenure (Mo)") },
+                        label = { Text(stringResource(R.string.garage_tenure_mo)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -495,7 +498,7 @@ fun VehicleScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Auto-count EMIs paid", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.garage_auto_count_emis_paid), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
                             "Counts an EMI as paid on each monthly due date",
                             style = MaterialTheme.typography.bodySmall,
@@ -508,7 +511,7 @@ fun VehicleScreen(
                     DatePickerField(
                         value = emiFirstDate,
                         onValueChange = { emiFirstDate = it; savedBanner = false },
-                        label = "First EMI due date",
+                        label = stringResource(R.string.garage_first_emi_due_date),
                         dateFormat = dateFormat,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -525,7 +528,7 @@ fun VehicleScreen(
                 OutlinedTextField(
                     value = monthlyEmi,
                     onValueChange = { monthlyEmi = it; savedBanner = false },
-                    label = { Text("Monthly EMI (leave blank to auto-calc)") },
+                    label = { Text(stringResource(R.string.garage_monthly_emi_leave_blank_to_auto_calc)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -561,14 +564,14 @@ fun VehicleScreen(
                         Toast.makeText(context, "Loan & EMI saved", Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Save Loan & EMI") }
+                ) { Text(stringResource(R.string.garage_save_loan_emi)) }
             }
         }
 
         // Folder 4: Insurance Renewal (Flexible Months / Years + Auto Due Date)
         item {
             FolderCard(
-                title = "Insurance Renewal",
+                title = stringResource(R.string.garage_insurance_renewal),
                 subtitle = "${liveProfile.insuranceTermLabel} • Due: ${formatDate(insNextDate, dateFormat)}",
                 expanded = expandInsuranceFolder,
                 onToggle = { expandInsuranceFolder = !expandInsuranceFolder }
@@ -581,7 +584,7 @@ fun VehicleScreen(
                             recomputeNextInsDue(insLastDate, v, insTermUnit)
                             savedBanner = false
                         },
-                        label = { Text("Term") },
+                        label = { Text(stringResource(R.string.home_term)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.width(90.dp)
@@ -602,14 +605,14 @@ fun VehicleScreen(
                     OutlinedTextField(
                         value = insProvider,
                         onValueChange = { insProvider = it; savedBanner = false },
-                        label = { Text("Insurer") },
+                        label = { Text(stringResource(R.string.garage_insurer)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = insPremium,
                         onValueChange = { insPremium = it; savedBanner = false },
-                        label = { Text("Premium") },
+                        label = { Text(stringResource(R.string.home_premium)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -623,14 +626,14 @@ fun VehicleScreen(
                             recomputeNextInsDue(v, insTermValue, insTermUnit)
                             savedBanner = false
                         },
-                        label = "Last Date",
+                        label = stringResource(R.string.garage_last_date),
                         dateFormat = dateFormat,
                         modifier = Modifier.weight(1f)
                     )
                     DatePickerField(
                         value = insNextDate,
                         onValueChange = { insNextDate = it; savedBanner = false },
-                        label = "Next Due",
+                        label = stringResource(R.string.garage_next_due),
                         dateFormat = dateFormat,
                         modifier = Modifier.weight(1f)
                     )
@@ -642,7 +645,7 @@ fun VehicleScreen(
                         Toast.makeText(context, "Insurance details saved", Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Save Insurance") }
+                ) { Text(stringResource(R.string.garage_save_insurance)) }
             }
         }
 
@@ -654,7 +657,7 @@ fun VehicleScreen(
                 var expandArchived by remember { mutableStateOf(false) }
                 FolderCard(
                     title = "Archived Vehicles (${archivedVehicles.size})",
-                    subtitle = "Hidden from switcher; all history preserved",
+                    subtitle = stringResource(R.string.garage_hidden_from_switcher_all_history_preserved),
                     expanded = expandArchived,
                     onToggle = { expandArchived = !expandArchived }
                 ) {
@@ -671,7 +674,7 @@ fun VehicleScreen(
                                 }
                             }
                             OutlinedButton(onClick = { onSetVehicleArchived(v.id, false) }) {
-                                Text("Restore")
+                                Text(stringResource(R.string.settings_restore_btn))
                             }
                         }
                     }
@@ -702,7 +705,7 @@ fun VehicleScreen(
                             onClick = { showArchiveConfirm = true },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Archive Vehicle")
+                            Text(stringResource(R.string.garage_archive_vehicle))
                         }
                     }
                 }
@@ -711,7 +714,7 @@ fun VehicleScreen(
 
         if (savedBanner) {
             item {
-                Text("Saved!", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.garage_saved), color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
             }
         }
 
@@ -721,12 +724,12 @@ fun VehicleScreen(
         var newName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAddVehicleDialog = false },
-            title = { Text("Add New Vehicle") },
+            title = { Text(stringResource(R.string.garage_add_new_vehicle)) },
             text = {
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
-                    label = { Text("Vehicle Name (e.g. Creta SX)") },
+                    label = { Text(stringResource(R.string.garage_vehicle_name_e_g_creta_sx)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -735,7 +738,7 @@ fun VehicleScreen(
                 Button(onClick = {
                     onAddVehicle(newName.trim())
                     showAddVehicleDialog = false
-                }) { Text("Add") }
+                }) { Text(stringResource(R.string.garage_add)) }
             },
             dismissButton = {
                 TextButton(onClick = { showAddVehicleDialog = false }) { Text("Cancel") }
@@ -754,7 +757,7 @@ fun VehicleScreen(
                 Button(onClick = {
                     showArchiveConfirm = false
                     onSetVehicleArchived(activeVehicleId, true)
-                }) { Text("Archive") }
+                }) { Text(stringResource(R.string.garage_archive)) }
             },
             dismissButton = {
                 TextButton(onClick = { showArchiveConfirm = false }) { Text("Cancel") }

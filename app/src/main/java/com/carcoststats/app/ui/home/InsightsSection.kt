@@ -24,7 +24,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import com.carcoststats.app.ui.theme.AmberAccent
 
 /** Compact, dismissible banner shown at the top of the Stats screen when backups need attention. */
@@ -44,11 +46,11 @@ fun LazyListScope.backupWarningItem(message: String?, onClick: (() -> Unit)? = n
                     modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.Warning, contentDescription = null, tint = AmberAccent, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Warning, contentDescription = stringResource(R.string.a11y_warning), tint = AmberAccent, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(message, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { dismissed = true }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
+                    IconButton(onClick = { dismissed = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.home_dismiss), modifier = Modifier.size(16.dp))
                     }
                 }
             }

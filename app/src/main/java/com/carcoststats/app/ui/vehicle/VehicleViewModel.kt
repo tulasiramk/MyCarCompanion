@@ -19,10 +19,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class VehicleViewModel(application: Application) : AndroidViewModel(application) {
+class VehicleViewModel(
+    application: Application,
+    private val repository: CarCostRepository
+) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val prefs = application.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
-    private val repository = CarCostRepository.getInstance(application)
 
     fun getCostOptions(vehicleId: Long = repository.state.value.activeVehicleId): VehicleCostOptions =
         repository.readCostOptions(vehicleId)
@@ -48,9 +50,12 @@ class VehicleViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun addVehicle(profile: CarProfile) {
+    fun addVehicle(profile: CarProfile, initialFuelLogs: List<com.carcoststats.app.data.model.FuelLog> = emptyList()) {
         viewModelScope.launch {
             repository.addVehicle(profile)
+            if (initialFuelLogs.isNotEmpty()) {
+                repository.importFuelLogs(initialFuelLogs)
+            }
             AppEventBus.afterDataChange(appContext)
         }
     }

@@ -13,9 +13,11 @@ import com.carcoststats.app.ui.common.AppEventBus
 import com.carcoststats.app.ui.common.UndoEvent
 import kotlinx.coroutines.launch
 
-class RemindersViewModel(application: Application) : AndroidViewModel(application) {
+class RemindersViewModel(
+    application: Application,
+    private val repository: CarCostRepository
+) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
-    private val repository = CarCostRepository.getInstance(application)
 
     fun addReminder(
         title: String,

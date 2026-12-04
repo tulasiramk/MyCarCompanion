@@ -100,9 +100,12 @@ fun buildAutoSummaryRows(state: CarCostDataState, today: LocalDate = LocalDate.n
         rows += AutoRow("Insurance (${profile.insuranceTermLabel})", "Next due: ${profile.insuranceNextDueDate}")
     }
 
-    val economy = if (stats.averageFuelEconomyKmPerL > 0) formatEconomy(stats.averageFuelEconomyKmPerL, 2, fuelType = state.carProfile.fuelType) else "--"
-    val price = if (stats.avgPricePerLiter > 0) "${formatCurrencyDecimal(stats.avgPricePerLiter, cur)}/L" else "--"
-    rows += AutoRow("Fuel economy: $economy", "Avg price: $price \u2022 Fuel/km: ${formatCurrencyDecimal(stats.fuelCostPerKm, cur)}")
+    val ft = state.carProfile.fuelType
+    val economy = if (stats.averageFuelEconomyKmPerL > 0) formatEconomy(stats.averageFuelEconomyKmPerL, 2, fuelType = ft) else "--"
+    val price = if (stats.avgPricePerLiter > 0) "${formatCurrencyDecimal(stats.avgPricePerLiter, cur)}/${ft.quantityUnit}" else "--"
+    val econTitle = if (ft.isElectric) "Efficiency: $economy" else "Fuel economy: $economy"
+    val costLabel = if (ft.isElectric) "Energy/km" else "Fuel/km"
+    rows += AutoRow(econTitle, "Avg price: $price \u2022 $costLabel: ${formatCurrencyDecimal(stats.fuelCostPerKm, cur)}")
 
     rows += AutoRow(
         "${VehicleCostStandard.TCO_SHORT}: ${formatCurrency(stats.tco, cur)} • ${VehicleCostStandard.NET_OWNERSHIP_COST}: ${formatCurrency(stats.netOwnershipCost, cur)}",

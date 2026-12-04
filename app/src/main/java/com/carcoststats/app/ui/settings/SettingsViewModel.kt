@@ -21,6 +21,7 @@ import com.carcoststats.app.data.documents.DocumentStore
 import com.carcoststats.app.data.receipts.ReceiptStore
 import com.carcoststats.app.platform.work.Scheduler
 import com.carcoststats.app.platform.security.AppLock
+import com.carcoststats.app.platform.widget.QuickAddWidgetProvider
 import com.carcoststats.app.ui.common.AppEventBus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,10 +36,12 @@ data class PendingRestore(
     internal val staged: BackupManager.StagedBackup
 )
 
-class SettingsViewModel(application: Application) : AndroidViewModel(application) {
+class SettingsViewModel(
+    application: Application,
+    private val repository: CarCostRepository
+) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val prefs = application.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
-    private val repository = CarCostRepository.getInstance(application)
 
     private val _themeMode = MutableStateFlow(loadThemeMode())
     val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
@@ -136,6 +139,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
         prefs.edit().putBoolean(AppLock.KEY_ENABLED, enabled).apply()
         _appLockEnabled.value = enabled
+        runCatching { QuickAddWidgetProvider.refresh(appContext) }
     }
 
     fun setAutoBackupEnabled(enabled: Boolean) {

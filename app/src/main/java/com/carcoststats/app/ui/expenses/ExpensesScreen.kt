@@ -38,7 +38,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import com.carcoststats.app.data.catalogue.AccountingClassification
 import com.carcoststats.app.data.catalogue.CatalogueMainCategory
 import com.carcoststats.app.data.db.CarCostDataState
@@ -145,14 +147,14 @@ fun ExpensesScreen(
             Box {
                 OutlinedButton(onClick = { filterMenuOpen = true }) {
                     Text(
-                        "Category: ${selectedMainFilter?.let { groupDisplayName(it) } ?: "All"}",
+                        stringResource(R.string.costs_category_filter, selectedMainFilter?.let { groupDisplayName(it) } ?: stringResource(R.string.common_all)),
                         maxLines = 1
                     )
                     Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                 }
                 DropdownMenu(expanded = filterMenuOpen, onDismissRequest = { filterMenuOpen = false }) {
                     DropdownMenuItem(
-                        text = { Text("All (${state.expenseLogs.size})") },
+                        text = { Text(stringResource(R.string.costs_all_count, state.expenseLogs.size)) },
                         onClick = { selectedMainFilter = null; filterMenuOpen = false }
                     )
                     val labels = CatalogueMainCategory.entries.map { it.label } +
@@ -172,7 +174,7 @@ fun ExpensesScreen(
                 onQueryChange = { query = it },
                 range = range,
                 onRangeChange = { range = it },
-                placeholder = "Search item, category, vendor, notes or date"
+                placeholder = stringResource(R.string.costs_search_hint)
             )
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -184,7 +186,7 @@ fun ExpensesScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        "${selectedMainFilter?.let { groupDisplayName(it) } ?: "All Expenses"} (${filtered.size})",
+                        "${selectedMainFilter?.let { groupDisplayName(it) } ?: stringResource(R.string.costs_all_expenses)} (${filtered.size})",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
@@ -204,11 +206,11 @@ fun ExpensesScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            if (state.expenseLogs.isEmpty()) "No expenses yet: service, spares, insurance, tolls or repairs." else "No entries match your filters.",
+                            stringResource(if (state.expenseLogs.isEmpty()) R.string.costs_empty_none else R.string.fuel_empty_filtered),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (state.expenseLogs.isEmpty()) {
-                            androidx.compose.material3.Button(onClick = { showAdd = true }) { Text("Add first cost") }
+                            androidx.compose.material3.Button(onClick = { showAdd = true }) { Text(stringResource(R.string.costs_add_first)) }
                         }
                     }
                 }
@@ -274,6 +276,8 @@ fun ExpensesScreen(
                 catalogueSelection = editCatalogue,
                 dateFormat = dateFormat,
                 lastOdometer = state.stats.currentOdometerKm,
+                allExpenses = state.expenseLogs,
+                kmPerDay = state.kmPerDay,
                 initialCategory = editCatalogue?.legacyCategory ?: expToEdit.category,
                 recentTitles = recentTitles,
                 recentVendors = recentVendors,
@@ -320,9 +324,9 @@ fun ExpensesScreen(
     pendingDeleteExpense?.let { expToDelete ->
         AlertDialog(
             onDismissRequest = { pendingDeleteExpense = null },
-            title = { Text("Delete Expense Entry?") },
+            title = { Text(stringResource(R.string.costs_delete_title)) },
             text = {
-                Text("Delete '${expToDelete.title}' (${formatCurrency(expToDelete.cost, cur)})?")
+                Text(stringResource(R.string.costs_delete_confirm, expToDelete.title, formatCurrency(expToDelete.cost, cur)))
             },
             confirmButton = {
                 Button(
@@ -331,10 +335,10 @@ fun ExpensesScreen(
                         pendingDeleteExpense = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Delete") }
+                ) { Text(stringResource(R.string.common_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteExpense = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingDeleteExpense = null }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }

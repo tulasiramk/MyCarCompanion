@@ -256,6 +256,10 @@ object BackupJsonHelper {
                 put("station", l.station)
                 put("notes", l.notes)
                 put("receiptUri", l.receiptUri)
+                if (l.isKwh) put("isKwh", true)
+                if (l.chargerType.isNotBlank()) put("chargerType", l.chargerType)
+                l.batteryStartPercent?.let { put("batteryStartPercent", it) }
+                l.batteryEndPercent?.let { put("batteryEndPercent", it) }
             })
         }
 
@@ -473,7 +477,7 @@ object BackupJsonHelper {
             insuranceNextDueDate = pObj.optString("insuranceNextDueDate", ""),
             insurancePremium = pObj.optDouble("insurancePremium", 0.0),
             isArchived = pObj.optBoolean("isArchived", false),
-            fuelType = runCatching { FuelType.valueOf(pObj.optString("fuelType", "PETROL")) }.getOrDefault(FuelType.PETROL),
+            fuelType = FuelType.fromName(pObj.optString("fuelType", "PETROL")),
             manufacturingYear = pObj.optInt("manufacturingYear", 0),
             manufacturingMonth = pObj.optInt("manufacturingMonth", 0),
             registrationDate = pObj.optString("registrationDate", ""),
@@ -497,7 +501,15 @@ object BackupJsonHelper {
                     isFullTank = f.optBoolean("isFullTank", true),
                     station = f.optString("station", ""),
                     notes = f.optString("notes", ""),
-                    receiptUri = f.optString("receiptUri", "")
+                    receiptUri = f.optString("receiptUri", ""),
+                    isKwh = f.optBoolean("isKwh", false),
+                    chargerType = f.optString("chargerType", ""),
+                    batteryStartPercent = if (f.has("batteryStartPercent") && !f.isNull("batteryStartPercent")) {
+                        f.optInt("batteryStartPercent", -1).takeIf { it in 0..100 }
+                    } else null,
+                    batteryEndPercent = if (f.has("batteryEndPercent") && !f.isNull("batteryEndPercent")) {
+                        f.optInt("batteryEndPercent", -1).takeIf { it in 0..100 }
+                    } else null
                 )
             )
         }

@@ -11,7 +11,9 @@ import com.carcoststats.app.data.backup.DocumentBackup
 import com.carcoststats.app.data.model.ExpenseCategory
 import com.carcoststats.app.data.model.ExpenseLog
 import com.carcoststats.app.data.backup.ExtractedReceipt
+import com.carcoststats.app.data.model.ChargerType
 import com.carcoststats.app.data.model.FuelLog
+import com.carcoststats.app.data.model.FuelType
 import com.carcoststats.app.data.backup.IntervalBackup
 import com.carcoststats.app.data.backup.MaintenanceBackup
 import com.carcoststats.app.data.maintenance.MaintenanceCategory
@@ -382,5 +384,56 @@ class BackupFormatTest {
         val json = BackupJsonHelper.vehiclesToJsonString(listOf(vehicle().copy(depreciation = DepreciationAssumptions())))
             .replace("\"firstYearDropPercent\": 15", "\"firstYearDropPercent\": 5000")
         assertEquals(90.0, BackupJsonHelper.parseBackup(json).payload.vehicles[0].depreciation!!.firstYearDropPercent, 0.0)
+    }
+
+    @Test
+    fun evChargingFieldsRoundTripAndOldBackupsDefaultCleanly() {
+        val evVehicle = VehicleBackup(
+            carProfile = CarProfile(name = "Nexon EV", fuelType = FuelType.EV),
+            fuelLogs = listOf(
+                FuelLog(
+                    date = "2026-05-10",
+                    odometerKm = 1200,
+                    liters = 35.0,
+                    totalCost = 560.0,
+                    isFullTank = true,
+                    station = "Tata Power",
+                    notes = "Fast charge",
+                    isKwh = true,
+                    chargerType = ChargerType.DC_FAST.name,
+                    batteryStartPercent = 20,
+                    batteryEndPercent = 80
+                )
+            ),
+            expenseLogs = emptyList(),
+            reminders = emptyList()
+        )
+        val phevVehicle = VehicleBackup(
+            carProfile = CarProfile(name = "Outlander PHEV", fuelType = FuelType.PHEV),
+            fuelLogs = emptyList(),
+            expenseLogs = emptyList(),
+            reminders = emptyList()
+        )
+        val json = BackupJsonHelper.vehiclesToJsonString(listOf(evVehicle, phevVehicle))
+        val parsed = BackupJsonHelper.parseBackup(json)
+        assertEquals(FuelType.EV, parsed.payload.vehicles[0].carProfile.fuelType)
+        assertEquals(FuelType.PHEV, parsed.payload.vehicles[1].carProfile.fuelType)
+        val restoredLog = parsed.payload.vehicles[0].fuelLogs.single()
+        assertTrue(restoredLog.isKwh)
+        assertEquals(ChargerType.DC_FAST.name, restoredLog.chargerType)
+        assertEquals(20, restoredLog.batteryStartPercent)
+        assertEquals(80, restoredLog.batteryEndPercent)
+
+        // Old backup without EV fields or with legacy "ELECTRIC" name still restores cleanly
+        val oldJson = """{"version":2,"vehicles":[{"carProfile":{"name":"Legacy EV","fuelType":"ELECTRIC"},
+            "fuelLogs":[{"date":"2025-01-01","odometerKm":100,"liters":20.0,"totalCost":300.0}],
+            "expenseLogs":[],"reminders":[]}]}"""
+        val oldParsed = BackupJsonHelper.parseBackup(oldJson)
+        assertEquals(FuelType.EV, oldParsed.payload.vehicles[0].carProfile.fuelType)
+        val oldLog = oldParsed.payload.vehicles[0].fuelLogs.single()
+        assertFalse(oldLog.isKwh)
+        assertEquals("", oldLog.chargerType)
+        assertNull(oldLog.batteryStartPercent)
+        assertNull(oldLog.batteryEndPercent)
     }
 }

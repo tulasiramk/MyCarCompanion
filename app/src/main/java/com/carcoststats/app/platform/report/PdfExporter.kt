@@ -83,12 +83,13 @@ object PdfExporter {
         if (costSummary.depreciation > 0) {
             b.kv("Depreciation", formatCurrency(costSummary.depreciation, cur))
         }
-        if (s.averageFuelEconomyKmPerL > 0) b.kv("Average fuel economy", formatEconomy(s.averageFuelEconomyKmPerL, 2))
-        if (s.avgPricePerLiter > 0) b.kv("Average fuel price", formatCurrencyDecimal(s.avgPricePerLiter, cur) + "/L")
+        val ft = state.carProfile.fuelType
+        if (s.averageFuelEconomyKmPerL > 0) b.kv(if (ft.isElectric) "Average efficiency" else "Average fuel economy", formatEconomy(s.averageFuelEconomyKmPerL, 2, fuelType = ft))
+        if (s.avgPricePerLiter > 0) b.kv(if (ft.isElectric) "Average energy price" else "Average fuel price", "${formatCurrencyDecimal(s.avgPricePerLiter, cur)}/${ft.quantityUnit}")
         b.gap(10f)
 
         val catRows = buildList {
-            if (fuelTotal > 0) add("Fuel" to fuelTotal)
+            if (fuelTotal > 0) add(ft.tabLabel to fuelTotal)
             ExpenseCategory.entries.forEach { cat ->
                 val sum = periodExpenses.filter { it.category == cat }.sumOf { it.cost }
                 if (sum > 0) add(cat.label to sum)
@@ -168,9 +169,9 @@ object PdfExporter {
         }
 
         if (periodFuel.isNotEmpty()) {
-            b.line("Fuel log (${periodFuel.size})", b.heading, 18f)
+            b.line("${ft.logSectionTitle} (${periodFuel.size})", b.heading, 18f)
             val xs = listOf(36f, 100f, 170f, 235f, 310f, 380f)
-            b.row(listOf("Date", "Odometer", DisplayUnits.fuelType.quantityName.substringBefore(" "), "Cost", economyUnitLabel, "Station"), xs, b.bold)
+            b.row(listOf("Date", "Odometer", if (ft.isElectric) "kWh" else ft.quantityName.substringBefore(" "), "Cost", ft.fixedEconomyUnit ?: economyUnitLabel, "Station"), xs, b.bold)
             periodFuel.forEach { item ->
                 val l = item.log
                 b.row(
@@ -179,7 +180,7 @@ object PdfExporter {
                         l.odometerKm.toString(),
                         String.format("%.2f", l.liters),
                         formatCurrency(l.totalCost, cur),
-                        item.economyKmPerLiter?.let { formatEconomyValue(it) } ?: "-",
+                        item.economyKmPerLiter?.let { formatEconomyValue(it, fuelType = ft) } ?: "-",
                         l.station
                     ),
                     xs, b.text

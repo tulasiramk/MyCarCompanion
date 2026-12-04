@@ -4,7 +4,9 @@ import com.carcoststats.app.data.maintenance.MaintenanceCategory
 import com.carcoststats.app.data.maintenance.MaintenanceInterval
 import com.carcoststats.app.data.maintenance.MaintenanceRecord
 import com.carcoststats.app.data.reminders.ReminderStage
+import com.carcoststats.app.data.model.CarProfile
 import com.carcoststats.app.data.model.ExpenseCategory
+import com.carcoststats.app.data.model.FuelType
 import com.carcoststats.app.domain.maintenance.averageKmPerDay
 import com.carcoststats.app.domain.maintenance.buildMaintenanceStatuses
 import com.carcoststats.app.domain.maintenance.maintenanceExpenseCategory
@@ -133,5 +135,24 @@ class MaintenanceLogicTest {
         assertEquals(ExpenseCategory.SPARES, maintenanceExpenseCategory("BATTERY"))
         assertEquals(ExpenseCategory.MAINTENANCE, maintenanceExpenseCategory(""))
         assertTrue(maintenanceExpenseCategory("BRAKE") == ExpenseCategory.MAINTENANCE)
+    }
+
+    @Test
+    fun suggestedIntervalsDependOnFuelTypeAndVehicleAge() {
+        val evOil = suggestedServiceInterval("OIL_CHANGE", FuelType.EV, vehicleAgeYears = 2)
+        assertEquals(0, evOil.intervalKm)
+        assertEquals(0, evOil.intervalMonths)
+
+        val evBrakes = suggestedServiceInterval("BRAKE", FuelType.EV, vehicleAgeYears = 2)
+        assertEquals(50000, evBrakes.intervalKm)
+
+        val oldPetrolService = suggestedServiceInterval("GENERAL_SERVICE", FuelType.PETROL, vehicleAgeYears = 8)
+        assertEquals(8000, oldPetrolService.intervalKm)
+
+        val newPetrolService = suggestedServiceInterval("GENERAL_SERVICE", FuelType.PETROL, vehicleAgeYears = 2)
+        assertEquals(10000, newPetrolService.intervalKm)
+
+        val profile = CarProfile(manufacturingYear = 2018, manufacturingMonth = 1)
+        assertEquals(8, vehicleAgeYears(profile, LocalDate.parse("2026-05-01")))
     }
 }

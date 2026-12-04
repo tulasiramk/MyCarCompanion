@@ -1,5 +1,8 @@
 package com.carcoststats.app.ui.trips.components
 
+import com.carcoststats.app.R
+import androidx.compose.ui.res.stringResource
+
 import com.carcoststats.app.ui.trips.dialogs.*
 
 import com.carcoststats.app.data.model.formatQuantity
@@ -91,7 +94,7 @@ internal fun OverviewCard(summaries: List<TripSummary>, cur: String) {
     val o = remember(summaries) { tripOverview(summaries) }
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Trip history", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.trips_trip_history), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text("${o.tripCount} trip(s) \u2022 ${formatCurrency(o.totalCost, cur)} in total", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             Text("Average per trip: ${formatCurrency(o.avgCostPerTrip, cur)}", style = MaterialTheme.typography.bodySmall)
             o.avgCostPerKm?.let {
@@ -114,7 +117,7 @@ internal fun OverviewCard(summaries: List<TripSummary>, cur: String) {
 internal fun RoutesCard(routes: List<RouteStat>, cur: String) {
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Your routes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.trips_your_routes), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             routes.take(5).forEach { r ->
                 Column {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -138,7 +141,7 @@ internal fun ComparisonCard(summaries: List<TripSummary>, cur: String) {
     val o = remember(summaries) { tripOverview(summaries) }
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Compare trips", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.trips_compare_trips), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             recent.forEach { s ->
                 Column {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -193,7 +196,7 @@ internal fun TripDetail(
         val fuelById = rawFuel.associateBy { it.id }
         val expById = state.expenseLogs.associateBy { it.id }
         (mine.filter { it.type == TripItemType.FUEL }.mapNotNull { l ->
-            fuelById[l.itemId]?.let { TripItemRow(TripItemType.FUEL, it.id, it.date, "Fuel" + if (it.station.isNotBlank()) " - ${it.station}" else "", it.totalCost) }
+            fuelById[l.itemId]?.let { TripItemRow(TripItemType.FUEL, it.id, it.date, (if (it.isKwh) "Charge" else "Fuel") + if (it.station.isNotBlank()) " - ${it.station}" else "", it.totalCost) }
         } + mine.filter { it.type == TripItemType.EXPENSE }.mapNotNull { l ->
             expById[l.itemId]?.let { TripItemRow(TripItemType.EXPENSE, it.id, it.date, "${it.category.label}: ${it.title}".trimEnd(' ', ':'), it.cost) }
         }).sortedBy { it.date }
@@ -223,14 +226,14 @@ internal fun TripDetail(
                         summary.carpoolRecoveredPercent?.let { Text("Carpooling covered ${it.toInt()}% of the trip's cost", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     summary.costPerDay?.let { Text("Cost per day: ${formatCurrency(it, cur)} over ${summary.durationDays} day(s)", style = MaterialTheme.typography.bodySmall) }
-                    if (summary.fuelLiters > 0) Text("Fuel: ${formatQuantity(summary.fuelLiters)}", style = MaterialTheme.typography.bodySmall)
+                    if (summary.fuelLiters > 0) Text("${com.carcoststats.app.data.model.DisplayUnits.fuelType.tabLabel}: ${formatQuantity(summary.fuelLiters)}", style = MaterialTheme.typography.bodySmall)
                     if (trip.notes.isNotBlank()) Text(trip.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         item {
             val parts = listOf(
-                Triple("Fuel", summary.fuelCost, CategoryColors.Maintenance),
+                Triple(com.carcoststats.app.data.model.DisplayUnits.fuelType.tabLabel, summary.fuelCost, CategoryColors.Maintenance),
                 Triple("Toll", summary.tollCost, CategoryColors.Toll),
                 Triple("Parking", summary.parkingCost, CategoryColors.Parking),
                 Triple("Food", summary.foodCost, CategoryColors.Food),
@@ -240,7 +243,7 @@ internal fun TripDetail(
             if (parts.isNotEmpty()) {
                 FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Where it went", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.trips_where_it_went), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         parts.forEach { (label, amount, color) ->
                             Column {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -260,7 +263,7 @@ internal fun TripDetail(
                 OutlinedButton(onClick = { linking = true }, modifier = Modifier.weight(1f)) { Text("Link entries") }
             }
         }
-        item { Text("Entries on this trip", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
+        item { Text(stringResource(R.string.trips_entries_on_this_trip), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
         if (rows.isEmpty()) {
             item {
                 Text(
@@ -290,7 +293,7 @@ internal fun TripDetail(
 
     if (editing) {
         TripFormDialog(
-            title = "Edit trip", initial = trip, defaultOdo = state.odometerKm, dateFormat = dateFormat,
+            title = stringResource(R.string.trips_edit_trip), initial = trip, defaultOdo = state.odometerKm, dateFormat = dateFormat,
             places = remember(state.trips) { recentPlaces(state.trips) },
             onDismiss = { editing = false },
             onSave = { onUpdateTrip(it.copy(id = trip.id, vehicleId = trip.vehicleId)); editing = false }

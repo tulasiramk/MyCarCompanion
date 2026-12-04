@@ -23,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.carcoststats.app.data.model.DateFormatOption
 import java.time.Instant
+import androidx.compose.ui.res.stringResource
+import com.carcoststats.app.R
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -55,7 +57,7 @@ fun DatePickerField(
         label = { Text(label) },
         trailingIcon = {
             IconButton(onClick = { showPicker = true }) {
-                Icon(Icons.Default.CalendarMonth, contentDescription = "Pick date")
+                Icon(Icons.Default.CalendarMonth, contentDescription = stringResource(R.string.common_pick_date))
             }
         },
         interactionSource = interactionSource,
@@ -82,10 +84,10 @@ fun DatePickerField(
                         onValueChange(picked.toString())
                     }
                     showPicker = false
-                }) { Text("OK") }
+                }) { Text(stringResource(R.string.common_ok)) }
             },
             dismissButton = {
-                TextButton(onClick = { showPicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showPicker = false }) { Text(stringResource(R.string.common_cancel)) }
             }
         ) {
             DatePicker(state = pickerState)

@@ -21,7 +21,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import com.carcoststats.app.data.model.VehicleBrands
 
 /**
@@ -39,8 +41,8 @@ fun MakePicker(
     val detected = VehicleBrands.resolve(make, vehicleName)
     val shown = when {
         make.isNotBlank() -> detected?.display ?: make
-        detected != null -> "Auto: ${detected.display}"
-        else -> "Auto-detect from name"
+        detected != null -> stringResource(R.string.common_make_auto, detected.display)
+        else -> stringResource(R.string.common_make_auto_detect)
     }
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BrandLogo(vehicleName = vehicleName, make = make, size = 40.dp)
@@ -50,15 +52,15 @@ fun MakePicker(
                 onValueChange = {},
                 readOnly = true,
                 singleLine = true,
-                label = { Text("Make (shows its logo)") },
-                trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = "Choose make", modifier = Modifier.size(24.dp)) },
+                label = { Text(stringResource(R.string.common_make_label)) },
+                trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = stringResource(R.string.common_choose_make), modifier = Modifier.size(24.dp)) },
                 modifier = Modifier.fillMaxWidth()
             )
             // Transparent layer so a tap anywhere on the read-only field opens the menu
             Box(modifier = Modifier.matchParentSize().clickable { open = true })
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 DropdownMenuItem(
-                    text = { Text("Auto-detect from name") },
+                    text = { Text(stringResource(R.string.common_make_auto_detect)) },
                     onClick = { open = false; onMakeChange("") }
                 )
                 HorizontalDivider()

@@ -1,5 +1,8 @@
 package com.carcoststats.app.ui.maintenance
 
+import com.carcoststats.app.R
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,7 +52,10 @@ import com.carcoststats.app.data.maintenance.MaintenanceRecord
 import com.carcoststats.app.domain.maintenance.MaintenanceStatus
 import com.carcoststats.app.data.reminders.ReminderStage
 import com.carcoststats.app.domain.maintenance.buildMaintenanceStatuses
+import com.carcoststats.app.domain.maintenance.SuggestedInterval
 import com.carcoststats.app.domain.maintenance.effectiveInterval
+import com.carcoststats.app.domain.maintenance.suggestedServiceInterval
+import com.carcoststats.app.domain.maintenance.vehicleAgeYears
 import com.carcoststats.app.domain.fuel.isValidIsoDate
 import com.carcoststats.app.data.reminders.reminderStageLabel
 import com.carcoststats.app.ui.theme.AmberAccent
@@ -109,7 +115,7 @@ fun MaintenanceScreen(
             item {
                 FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Maintenance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.nav_maintenance), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (attention == 0) "Nothing due soon" else "$attention item(s) need attention",
                             style = MaterialTheme.typography.titleSmall,
@@ -206,7 +212,7 @@ fun MaintenanceScreen(
 
     logFor?.let { preselect ->
         RecordDialog(
-            title = "Log service",
+            title = stringResource(R.string.garage_log_service),
             categories = categories,
             initial = null,
             initialCategoryId = preselect.takeIf { it > 0 } ?: categories.firstOrNull()?.id ?: 0L,
@@ -222,7 +228,7 @@ fun MaintenanceScreen(
     }
     editing?.let { rec ->
         RecordDialog(
-            title = "Edit service",
+            title = stringResource(R.string.garage_edit_service),
             categories = categories,
             initial = rec,
             initialCategoryId = rec.categoryId,
@@ -240,7 +246,7 @@ fun MaintenanceScreen(
         val linked = expenseById[rec.expenseId]
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Delete this service record?") },
+            title = { Text(stringResource(R.string.garage_delete_this_service_record)) },
             text = {
                 Text(
                     if (linked != null) "Its expense of ${formatCurrency(linked.cost, cur)} will also be removed from your expenses."
@@ -367,22 +373,22 @@ private fun RecordDialog(
                         FilterChip(selected = categoryId == c.id, onClick = { categoryId = c.id }, label = { Text(c.name) })
                     }
                 }
-                DatePickerField(value = date, onValueChange = { date = it }, label = "Date", dateFormat = dateFormat, modifier = Modifier.fillMaxWidth())
+                DatePickerField(value = date, onValueChange = { date = it }, label = stringResource(R.string.common_date), dateFormat = dateFormat, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
-                    value = odo, onValueChange = { odo = it.filter(Char::isDigit) }, label = { Text("Odometer (km)") },
+                    value = odo, onValueChange = { odo = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.fuel_odometer_km_label)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = cost, onValueChange = { cost = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = { Text("Amount you paid (optional, added to expenses)") },
+                    label = { Text(stringResource(R.string.garage_amount_you_paid_optional_added_to_expenses)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(stringResource(R.string.common_notes)) }, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
             Button(enabled = valid, onClick = { onSave(categoryId, date, odo.toIntOrNull() ?: 0, cost.toDoubleOrNull() ?: 0.0, notes.trim()) }) {
-                Text("Save")
+                Text(stringResource(R.string.common_save))
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
@@ -401,10 +407,11 @@ private fun CategoryManagerDialog(
 ) {
     var editTarget by remember { mutableStateOf<MaintenanceCategory?>(null) }
     var adding by remember { mutableStateOf(false) }
+    val ageYears = remember(state.carProfile) { vehicleAgeYears(state.carProfile) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Categories & intervals") },
+        title = { Text(stringResource(R.string.garage_categories_intervals)) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
@@ -413,16 +420,24 @@ private fun CategoryManagerDialog(
                 )
                 state.maintenanceCategories.forEach { c ->
                     val (km, months) = effectiveInterval(c, state.maintenanceIntervals.firstOrNull { it.categoryId == c.id })
+                    val suggested = if (c.isBuiltIn) suggestedServiceInterval(c.key, state.carProfile.fuelType, ageYears) else null
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(c.name, style = MaterialTheme.typography.bodyMedium)
                             Text(intervalText(km, months), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (suggested != null) {
+                                Text(
+                                    "Suggested (${state.carProfile.fuelType.label}, ${ageYears}y): ${intervalText(suggested.intervalKm, suggested.intervalMonths)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                         IconButton(onClick = { editTarget = c }) { Icon(Icons.Default.Edit, contentDescription = "Edit ${c.name}") }
                     }
                 }
                 OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    Text("Add custom category")
+                    Text(stringResource(R.string.garage_add_custom_category))
                 }
             }
         },
@@ -431,7 +446,7 @@ private fun CategoryManagerDialog(
 
     if (adding) {
         IntervalEditDialog(
-            title = "New category", showName = true, initialName = "", initialKm = 0, initialMonths = 0,
+            title = stringResource(R.string.garage_new_category), showName = true, initialName = "", initialKm = 0, initialMonths = 0,
             canDelete = false, canReset = false,
             onDismiss = { adding = false },
             onSave = { name, km, months -> onAddCategory(name, km, months); adding = false },
@@ -442,9 +457,10 @@ private fun CategoryManagerDialog(
         val override = state.maintenanceIntervals.firstOrNull { it.categoryId == c.id }
         val (km, months) = effectiveInterval(c, override)
         val hasRecords = state.maintenanceRecords.any { it.categoryId == c.id }
+        val suggested = if (c.isBuiltIn) suggestedServiceInterval(c.key, state.carProfile.fuelType, ageYears) else null
         IntervalEditDialog(
             title = c.name, showName = !c.isBuiltIn, initialName = c.name, initialKm = km, initialMonths = months,
-            canDelete = !c.isBuiltIn && !hasRecords, canReset = override != null,
+            canDelete = !c.isBuiltIn && !hasRecords, canReset = override != null, suggested = suggested,
             onDismiss = { editTarget = null },
             onSave = { name, newKm, newMonths ->
                 if (c.isBuiltIn) {
@@ -470,6 +486,7 @@ private fun IntervalEditDialog(
     initialMonths: Int,
     canDelete: Boolean,
     canReset: Boolean,
+    suggested: SuggestedInterval? = null,
     onDismiss: () -> Unit,
     onSave: (name: String, km: Int, months: Int) -> Unit,
     onDelete: () -> Unit,
@@ -484,16 +501,26 @@ private fun IntervalEditDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (showName) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.costs_name_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 OutlinedTextField(
-                    value = km, onValueChange = { km = it.filter(Char::isDigit) }, label = { Text("Every (km)") },
+                    value = km, onValueChange = { km = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.reminders_every_km_label)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
-                    value = months, onValueChange = { months = it.filter(Char::isDigit) }, label = { Text("Every (months)") },
+                    value = months, onValueChange = { months = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.reminders_every_months_label)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
+                suggested?.let { s ->
+                    Text(
+                        "Suggested: ${intervalText(s.intervalKm, s.intervalMonths)}" + if (s.note.isNotBlank()) " • ${s.note}" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    TextButton(onClick = { km = s.intervalKm.toString(); months = s.intervalMonths.toString() }) {
+                        Text(stringResource(R.string.garage_use_suggested))
+                    }
+                }
                 if (canReset) TextButton(onClick = onReset) { Text("Reset to default") }
                 if (canDelete) TextButton(onClick = onDelete) { Text("Delete category") }
             }
@@ -502,7 +529,7 @@ private fun IntervalEditDialog(
             Button(
                 enabled = !showName || name.isNotBlank(),
                 onClick = { onSave(name.trim(), km.toIntOrNull() ?: 0, months.toIntOrNull() ?: 0) }
-            ) { Text("Save") }
+            ) { Text(stringResource(R.string.common_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

@@ -24,7 +24,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import com.carcoststats.app.data.receipts.ReceiptStore
 
 /**
@@ -60,10 +62,10 @@ fun ReceiptField(
     val managed = ReceiptStore.isManaged(value)
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Receipt (optional)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.costs_receipt_optional), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (value.isNotBlank()) {
             Text(
-                if (managed) "Receipt attached" else "Note: $value",
+                if (managed) stringResource(R.string.fuel_receipt_attached) else stringResource(R.string.costs_receipt_note_val, value),
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -71,7 +73,7 @@ fun ReceiptField(
             OutlinedButton(onClick = { pickLauncher.launch(arrayOf("image/*", "application/pdf")) }) {
                 Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(if (value.isBlank()) "Attach" else "Replace")
+                Text(stringResource(if (value.isBlank()) R.string.costs_attach else R.string.costs_replace))
             }
             OutlinedButton(onClick = {
                 val path = ReceiptStore.newCameraPath(context)
@@ -80,20 +82,20 @@ fun ReceiptField(
                     cameraPath = path
                     cameraLauncher.launch(uri)
                 } else {
-                    Toast.makeText(context, "Camera is not available", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.costs_camera_unavailable), Toast.LENGTH_SHORT).show()
                 }
             }) {
                 Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Photo")
+                Text(stringResource(R.string.costs_photo))
             }
         }
         if (value.isNotBlank()) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (managed) {
-                    TextButton(onClick = { ReceiptStore.openReceipt(context, value) }) { Text("View") }
+                    TextButton(onClick = { ReceiptStore.openReceipt(context, value) }) { Text(stringResource(R.string.common_view)) }
                 }
-                TextButton(onClick = { onValueChange("") }) { Text("Remove") }
+                TextButton(onClick = { onValueChange("") }) { Text(stringResource(R.string.common_remove)) }
             }
         }
     }

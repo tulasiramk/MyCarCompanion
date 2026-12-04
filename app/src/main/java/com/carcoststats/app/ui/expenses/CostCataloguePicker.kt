@@ -1,5 +1,8 @@
 package com.carcoststats.app.ui.expenses
 
+import com.carcoststats.app.R
+import androidx.compose.ui.res.stringResource
+
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -129,7 +132,7 @@ fun CostCataloguePickerSheet(
                         IconButton(onClick = {
                             if (selectedSub != null) selectedSub = null else selectedMain = null
                         }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.costs_back))
                         }
                     }
                     Text(
@@ -148,19 +151,19 @@ fun CostCataloguePickerSheet(
                 OutlinedButton(onClick = { showCustomDialog = true }) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Custom")
+                    Text(stringResource(R.string.costs_custom))
                 }
             }
 
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search item or alias (e.g. brake, ppf, fastag, toll)...") },
+                placeholder = { Text(stringResource(R.string.costs_search_item_or_alias_e_g_brake_ppf_fastag)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear")
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.costs_clear))
                         }
                     }
                 },
@@ -305,14 +308,14 @@ fun CostCataloguePickerSheet(
                     pendingPurposeItem = null
                     CataloguePrefs.recordUse(prefs, item.id)
                     onSelect(CostCatalogue.resolvePurpose(item, TransactionPurpose.REPLACEMENT_REPAIR))
-                }) { Text("Replacement / Repair") }
+                }) { Text(stringResource(R.string.costs_replacement_repair_2)) }
             },
             dismissButton = {
                 OutlinedButton(onClick = {
                     pendingPurposeItem = null
                     CataloguePrefs.recordUse(prefs, item.id)
                     onSelect(CostCatalogue.resolvePurpose(item, TransactionPurpose.UPGRADE_ADDITION))
-                }) { Text("Additional Upgrade") }
+                }) { Text(stringResource(R.string.costs_additional_upgrade)) }
             }
         )
     }
@@ -452,17 +455,17 @@ private fun CustomCatalogueItemDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create Custom Cost Item") },
+        title = { Text(stringResource(R.string.costs_create_custom_cost_item)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Item name") },
+                    label = { Text(stringResource(R.string.costs_item_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("Main category (required)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.costs_main_category_required), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -477,7 +480,7 @@ private fun CustomCatalogueItemDialog(
                 }
                 selectedMain?.let { main ->
                     val subs = CostCatalogue.subcategoriesFor(main)
-                    Text("Subcategory", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.costs_subcategory), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -491,7 +494,7 @@ private fun CustomCatalogueItemDialog(
                         }
                     }
                 }
-                Text("Accounting classification (required)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.costs_accounting_classification_required), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     listOf(
                         AccountingClassification.RUNNING_COST,
@@ -526,7 +529,7 @@ private fun CustomCatalogueItemDialog(
                 } else {
                     onSave(cleanName, main, selectedSub?.label.orEmpty(), acc)
                 }
-            }) { Text("Use Item") }
+            }) { Text(stringResource(R.string.costs_use_item)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }

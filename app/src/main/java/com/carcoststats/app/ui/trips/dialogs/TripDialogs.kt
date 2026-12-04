@@ -1,5 +1,8 @@
 package com.carcoststats.app.ui.trips.dialogs
 
+import com.carcoststats.app.R
+import androidx.compose.ui.res.stringResource
+
 import com.carcoststats.app.data.model.formatQuantity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -108,14 +111,14 @@ internal fun TripFormDialog(
         title = { Text(title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Trip name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.trips_trip_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
-                        value = fromPlace, onValueChange = { fromPlace = it }, label = { Text("From") },
+                        value = fromPlace, onValueChange = { fromPlace = it }, label = { Text(stringResource(R.string.trips_from)) },
                         singleLine = true, modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
-                        value = toPlace, onValueChange = { toPlace = it }, label = { Text("To") },
+                        value = toPlace, onValueChange = { toPlace = it }, label = { Text(stringResource(R.string.trips_to)) },
                         singleLine = true, modifier = Modifier.weight(1f)
                     )
                 }
@@ -132,28 +135,28 @@ internal fun TripFormDialog(
                         }
                     }
                 }
-                DatePickerField(value = start, onValueChange = { start = it }, label = "Start date", dateFormat = dateFormat)
-                DatePickerField(value = end, onValueChange = { end = it }, label = "End date (leave empty if ongoing)", dateFormat = dateFormat)
+                DatePickerField(value = start, onValueChange = { start = it }, label = stringResource(R.string.trips_start_date), dateFormat = dateFormat)
+                DatePickerField(value = end, onValueChange = { end = it }, label = stringResource(R.string.trips_end_date_leave_empty_if_ongoing), dateFormat = dateFormat)
                 if (end.isNotBlank()) TextButton(onClick = { end = "" }) { Text("Clear end date") }
-                if (!endOk) Text("End date must not be before the start date.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (!endOk) Text(stringResource(R.string.trips_end_date_must_not_be_before_the_start_date), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
-                    value = startOdo, onValueChange = { startOdo = it.filter(Char::isDigit) }, label = { Text("Start odometer (km)") },
+                    value = startOdo, onValueChange = { startOdo = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.trips_start_odometer_km)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
-                    value = endOdo, onValueChange = { endOdo = it.filter(Char::isDigit) }, label = { Text("End odometer (km, optional)") },
+                    value = endOdo, onValueChange = { endOdo = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.trips_end_odometer_km_optional)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
-                if (!odoOk) Text("End odometer must be higher than the start.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
+                if (!odoOk) Text(stringResource(R.string.trips_end_odometer_must_be_higher_than_the_start), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(stringResource(R.string.common_notes)) }, modifier = Modifier.fillMaxWidth())
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text("Carpooled on this trip?", style = MaterialTheme.typography.bodyMedium)
-                        Text("Optional: record what riders paid you", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.trips_carpooled_on_this_trip), style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.trips_optional_record_what_riders_paid_you), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Switch(checked = carpool, onCheckedChange = { carpool = it })
                 }
@@ -161,12 +164,12 @@ internal fun TripFormDialog(
                     OutlinedTextField(
                         value = carpoolAmount,
                         onValueChange = { v -> carpoolAmount = v.filter { it.isDigit() || it == '.' }.let { f -> if (f.count { it == '.' } > 1) carpoolAmount else f } },
-                        label = { Text("Carpool earnings") },
+                        label = { Text(stringResource(R.string.trips_carpool_earnings)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = carpoolRiders, onValueChange = { carpoolRiders = it.filter(Char::isDigit).take(2) },
-                        label = { Text("Riders (optional)") },
+                        label = { Text(stringResource(R.string.trips_riders_optional)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -188,7 +191,7 @@ internal fun TripFormDialog(
                         carpoolRiders = if (carpool) (carpoolRiders.toIntOrNull() ?: 0) else 0
                     )
                 )
-            }) { Text("Save") }
+            }) { Text(stringResource(R.string.common_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
@@ -213,7 +216,7 @@ internal fun LinkEntriesDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Link existing entries") },
+        title = { Text(stringResource(R.string.trips_link_existing_entries)) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -221,12 +224,12 @@ internal fun LinkEntriesDialog(
                     Text("  Include entries outside the trip dates", style = MaterialTheme.typography.bodySmall)
                 }
                 if (fuel.isEmpty() && expenses.isEmpty()) {
-                    Text("No unlinked entries found.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.trips_no_unlinked_entries_found), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 fuel.forEach { f ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = f.id in pickedFuel, onCheckedChange = { pickedFuel = if (it) pickedFuel + f.id else pickedFuel - f.id })
-                        Text("Fuel ${formatDate(f.date, dateFormat)} \u2022 ${formatCurrency(f.totalCost, cur)}", style = MaterialTheme.typography.bodySmall)
+                        Text("${if (f.isKwh) "Charge" else "Fuel"} ${formatDate(f.date, dateFormat)} \u2022 ${formatCurrency(f.totalCost, cur)}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 expenses.forEach { e ->
@@ -248,7 +251,7 @@ internal fun LinkEntriesDialog(
 /** A quick "ready to go?" list before a journey. Ticks are not saved: it is a prompt, not a record. */
 @Composable
 internal fun PreTripChecklistDialog(onDismiss: () -> Unit) {
-    val electric = com.carcoststats.app.data.model.DisplayUnits.fuelType == com.carcoststats.app.data.model.FuelType.EV
+    val electric = com.carcoststats.app.data.model.DisplayUnits.fuelType.isElectric
     val items = remember(electric) {
         listOf(
             if (electric) "Battery charged for the whole trip (and chargers on the route)" else "Fuel level enough for the next stretch",
@@ -264,7 +267,7 @@ internal fun PreTripChecklistDialog(onDismiss: () -> Unit) {
     val checked = remember { androidx.compose.runtime.mutableStateListOf<Int>() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Pre-trip checklist") },
+        title = { Text(stringResource(R.string.trips_pre_trip_checklist)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items.forEachIndexed { index, label ->

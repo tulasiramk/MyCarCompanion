@@ -50,7 +50,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import com.carcoststats.app.data.db.CarCostDataState
 import com.carcoststats.app.data.model.DateFormatOption
 import com.carcoststats.app.data.model.ExpenseCategory
@@ -147,7 +150,7 @@ fun TripsScreen(
                 if (summaries.isEmpty()) {
                     item {
                         Text(
-                            "No trips yet. Tap + to create one, then attach fuel, toll, parking, food and other expenses to see what the trip really cost.",
+                            stringResource(R.string.trips_empty),
                             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -156,7 +159,7 @@ fun TripsScreen(
                     if (summaries.size >= 2) item { ComparisonCard(summaries, cur) }
                     val routes = routeStats(summaries).filter { it.tripCount >= 2 }
                     if (routes.isNotEmpty()) item { RoutesCard(routes, cur) }
-                    item { Text("Your trips", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
+                    item { Text(stringResource(R.string.trips_your_trips), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
                     items(summaries, key = { it.trip.id }) { s ->
                         FlatCard(
                             shape = RoundedCornerShape(14.dp),
@@ -171,15 +174,15 @@ fun TripsScreen(
                                     Text(s.trip.routeLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                                 }
                                 Text(
-                                    dateRange(s.trip, dateFormat) + if (s.isOngoing) " \u2022 ongoing" else "",
+                                    dateRange(s.trip, dateFormat) + if (s.isOngoing) stringResource(R.string.trips_ongoing_suffix) else "",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     buildString {
-                                        append(s.distanceKm?.let { formatKm(it) } ?: "distance unknown")
+                                        append(s.distanceKm?.let { formatKm(it) } ?: stringResource(R.string.trips_distance_unknown))
                                         s.costPerKm?.let { append(" \u2022 ${formatCurrencyDecimal(it, cur)}/km") }
-                                        append(" \u2022 ${s.itemCount} entries")
-                                        if (s.hasCarpool) append(" \u2022 +${formatCurrency(s.carpoolIncome, cur)} carpool")
+                                        append(" \u2022 " + pluralStringResource(R.plurals.trips_entries_count, s.itemCount, s.itemCount))
+                                        if (s.hasCarpool) append(stringResource(R.string.trips_carpool_suffix, formatCurrency(s.carpoolIncome, cur)))
                                     },
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -192,7 +195,7 @@ fun TripsScreen(
 
     if (creating) {
         TripFormDialog(
-            title = "New trip", initial = null, defaultOdo = state.odometerKm, dateFormat = dateFormat,
+            title = stringResource(R.string.trips_new_title), initial = null, defaultOdo = state.odometerKm, dateFormat = dateFormat,
             places = remember(state.trips) { recentPlaces(state.trips) },
             onDismiss = { creating = false },
             onSave = { onAddTrip(it); creating = false }

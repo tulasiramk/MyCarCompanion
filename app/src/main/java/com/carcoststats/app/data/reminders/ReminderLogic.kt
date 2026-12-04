@@ -80,3 +80,23 @@ fun reminderStageLabel(stage: ReminderStage): String = when (stage) {
     ReminderStage.ODO_SOON -> "Due within 500 km"
     ReminderStage.NONE -> ""
 }
+
+/**
+ * Computes the new due date when snoozing a reminder by [daysToAdd].
+ * If the existing due date is in the future relative to [today], extends from that date;
+ * if overdue or blank, snoozes from [today].
+ */
+fun snoozedDueDate(currentDueDate: String, daysToAdd: Long, today: LocalDate = LocalDate.now()): String {
+    val base = runCatching {
+        if (currentDueDate.isBlank()) today
+        else {
+            val parsed = LocalDate.parse(currentDueDate)
+            if (parsed.isAfter(today)) parsed else today
+        }
+    }.getOrDefault(today)
+    return base.plusDays(daysToAdd.coerceAtLeast(1L)).toString()
+}
+
+/** Returns a copy of [item] snoozed by [daysToAdd] days. */
+fun snoozeReminder(item: ReminderItem, daysToAdd: Long, today: LocalDate = LocalDate.now()): ReminderItem =
+    item.copy(dueDate = snoozedDueDate(item.dueDate, daysToAdd, today))

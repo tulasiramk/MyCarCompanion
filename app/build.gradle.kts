@@ -23,8 +23,9 @@ android {
         applicationId = "com.carcoststats.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "1.9.1"
+        versionCode = 17
+        versionName = "1.9.2"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -105,6 +106,12 @@ dependencies {
     testImplementation("org.json:json:20240303")
     // Real SQLite engine for JVM tests of the schema migration (test-only)
     testImplementation("org.xerial:sqlite-jdbc:3.46.1.0")
+
+    androidTestImplementation(composeBom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
 gradle.taskGraph.whenReady {

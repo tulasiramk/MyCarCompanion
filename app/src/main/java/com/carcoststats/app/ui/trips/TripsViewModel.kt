@@ -15,10 +15,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class TripsViewModel(application: Application) : AndroidViewModel(application) {
+class TripsViewModel(
+    application: Application,
+    private val repository: CarCostRepository
+) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val prefs = application.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
-    private val repository = CarCostRepository.getInstance(application)
 
     private val _autoTripId = MutableStateFlow(prefs.getLong("auto_trip_id", 0L))
     val autoTripId: StateFlow<Long> = _autoTripId.asStateFlow()

@@ -34,7 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import com.carcoststats.app.data.catalogue.AccountingClassification
 import com.carcoststats.app.data.catalogue.CatalogueMainCategory
 import com.carcoststats.app.data.db.CarCostDataState
@@ -84,7 +87,7 @@ internal fun ExpenseLogCard(
     val hasManagedReceipt = ReceiptStore.isManaged(log.receiptUri)
     val badgeColor: Color = CategoryColors.of(log.category)
     var menuOpen by remember { mutableStateOf(false) }
-    FlatCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().clickable { onEdit() }) {
+    FlatCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.clickable { onEdit() }) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -108,23 +111,23 @@ internal fun ExpenseLogCard(
                     benchmark?.let { b ->
                         val pct = kotlin.math.abs(b.percentDiff).toInt()
                         Text(
-                            if (b.percentDiff > 0) "$pct% above your usual ${formatCurrency(b.typical, cur)}" else "$pct% below your usual ${formatCurrency(b.typical, cur)}",
+                            stringResource(if (b.percentDiff > 0) R.string.costs_above_usual else R.string.costs_below_usual, pct, formatCurrency(b.typical, cur)),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (b.percentDiff > 0) CoralRepair else TealSecondary
                         )
                     }
                     Text(
                         buildString {
-                            append("${formatDate(log.date, dateFormat)} • Odo: ${formatKm(log.odometerKm)}")
+                            append(stringResource(R.string.costs_date_odo, formatDate(log.date, dateFormat), formatKm(log.odometerKm)))
                             if (log.vendor.isNotBlank()) append(" • ${log.vendor}")
-                            if (log.receiptUri.isNotBlank()) append(" • Receipt")
+                            if (log.receiptUri.isNotBlank()) append(" • " + stringResource(R.string.costs_receipt_suffix))
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (log.insuranceClaim > 0) {
                         Text(
-                            "Bill ${formatCurrency(log.billAmount, cur)} • Insurance paid ${formatCurrency(log.insuranceClaim, cur)} • You paid ${formatCurrency(log.cost, cur)}",
+                            stringResource(R.string.costs_insurance_split, formatCurrency(log.billAmount, cur), formatCurrency(log.insuranceClaim, cur), formatCurrency(log.cost, cur)),
                             style = MaterialTheme.typography.labelMedium,
                             color = TealSecondary,
                             fontWeight = FontWeight.SemiBold
@@ -141,13 +144,13 @@ internal fun ExpenseLogCard(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Box {
-                            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.Default.MoreVert, contentDescription = "More actions for ${log.title}")
+                            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.costs_more_actions_for, log.title))
                             }
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                DropdownMenuItem(text = { Text("Edit") }, onClick = { menuOpen = false; onEdit() })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.common_edit)) }, onClick = { menuOpen = false; onEdit() })
                                 DropdownMenuItem(
-                                    text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                                    text = { Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error) },
                                     onClick = { menuOpen = false; onRequestDelete() }
                                 )
                             }
@@ -161,7 +164,7 @@ internal fun ExpenseLogCard(
                         ) {
                             Icon(
                                 Icons.Default.AttachFile,
-                                contentDescription = "View receipt for ${log.title}",
+                                contentDescription = stringResource(R.string.costs_view_receipt_for, log.title),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }

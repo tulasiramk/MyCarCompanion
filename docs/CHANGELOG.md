@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.9.2 (versionCode 17)
+
+Same application ID and signing identity. Database version 16 -> 17 (adds `kwh_unit`, `charger_type`, `battery_start`, `battery_end` to `fuel_logs`).
+
+- **Electric and plug-in hybrid support**: added `Plug-in Hybrid` alongside `Electric`, switching tabs, Home tiles, chart titles, Android Auto summary, PDF export, and CSV import/export between "Fuel" and "Charge" with `kWh` units.
+- **Charging log**: EV and plug-in hybrid vehicles log `kWh` added, live price per `kWh`, charger type (`Home AC`, `Public AC`, `DC fast`), optional station, optional battery % before/after, notes, and receipt.
+- **EV efficiency & sanity checks**: added charge-to-charge efficiency (`km/kWh`, `kWh/100 km`, and cost/km using full-charge flags or matching battery %) and updated `FuelSanity` thresholds for `kWh` ranges. Backups remain backward- and forward-compatible.
+- **Home screen widget upgrade**: added a resizable larger widget layout showing the car name with maker logo, last odometer reading, this month's spend vs budget (progress bar), and next service or reminder due; refreshes on data/budget/lock changes via `AppWidgetManager` and every 6 hours via `WorkManager`, and hides amounts when App lock is enabled.
+- **UI smoke tests**: added `androidx.compose.ui:ui-test-junit4` instrumented smoke tests in `app/src/androidTest/` (onboarding vehicle creation, add fuel, add expense, restore backup, Make picker logo update) and a CI step to compile them.
+- **Architecture refactor & manual DI**: split `CarCostDatabaseHelper` into domain DAOs (`data/db/dao/`) and `CarCostRepository` into domain stores (`data/db/store/`) while keeping all public signatures intact; added `AppContainer` and `AppViewModelFactory` in `CarApp` so ViewModels receive dependencies via constructor injection.
+- **Accessibility pass**: enforced 48dp minimum touch targets on icon buttons, added `contentDescription` on meaningful icons/badges, replaced colour-only trend dots with directional arrows (`▲`/`▼`), grouped card text with `semantics(mergeDescendants = true)` for TalkBack, and added dark-surface border contrast handling for dark brand-colour initials badges.
+- **Localisation & Hindi translation**: moved user-facing strings across `ui/` and `platform/` into `res/values/strings.xml` (with `<plurals>` for count-based messages) and added `res/values-hi/strings.xml` as the first translation, keeping currency and number formatting driven by `DisplayUnits`.
+- **Smarter reminders**: added "Snooze 1 day", "Snooze 1 week", and "Mark done" notification actions (creating a service record at the current odometer for service reminders), plus age- and fuel-type-aware suggested service intervals (clearly labelled "Suggested" and overridable).
+- **Inline validation**: add/edit forms now show live, non-blocking supporting-text warnings for lower or unusually high odometer jumps (based on average km/day), future dates, unusual price per L/kWh, and duplicate entries.
+- **Fast history entry**: added a "Paste from spreadsheet" dialog (in the Fuel/Charge overflow menu and first-vehicle onboarding) that auto-detects tab/comma/semicolon delimiters and date formats, previews per-row errors, flags suspicious entries via `FuelSanity`, and imports valid rows.
+- **Better charts**: added tap/drag inspection with tooltip readout on bar and line charts, year-on-year comparison toggles (`Compare YoY` / `YoY`), pure chart-prep helpers with unit tests, and TalkBack summary descriptions on all Home and Fuel/Charge charts.
+
+
 ## 1.9.1 (versionCode 16)
 
 Same application ID and signing identity. Database version 15 -> 16 (adds the optional `make` column).
@@ -8,6 +26,7 @@ Same application ID and signing identity. Database version 15 -> 16 (adds the op
   switcher and the vehicle dropdown, and on the Android Auto screen. A **Make** picker in Garage and first-vehicle
   setup lets you choose it (or leave "Auto-detect" to read it from the name, e.g. "Swift" or "Hyundai Creta").
   Makes without a bundled logo get a coloured initials badge. Included in backups.
+- **Dark-mode logos**: logos with black or very dark artwork (Audi, Nissan, Citroen, Renault, Volkswagen, Kia, Volvo, ...) are drawn on a light round chip in dark theme and on the Android Auto screen, so they stay visible. Coloured logos are unchanged; the initials badge picks white or dark lettering for contrast.
 - **Odometer beside the car name** in all vehicle switchers and in the Android Auto title.
 - **Android Auto**: errors are shown on the car screen instead of closing the app; uses the same database
   connection as the phone app; follows changes made on the phone live; "Refresh" shows the last update time.

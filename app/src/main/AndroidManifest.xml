@@ -36,6 +36,10 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+                <receiver
+            android:name=".platform.work.ReminderActionReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".platform.widget.QuickAddWidgetProvider"
             android:exported="true">

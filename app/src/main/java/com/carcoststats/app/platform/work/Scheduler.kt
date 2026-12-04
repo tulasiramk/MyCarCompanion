@@ -17,6 +17,7 @@ object Scheduler {
     private const val BACKUP_PERIODIC = "auto_backup_periodic"
     private const val REMINDER_PERIODIC = "reminder_check_periodic"
     private const val REMINDER_ONCE = "reminder_check_once"
+    private const val WIDGET_PERIODIC = "widget_update_periodic"
 
     private fun network() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
@@ -53,6 +54,8 @@ object Scheduler {
         val wm = WorkManager.getInstance(context.applicationContext)
         val reminders = PeriodicWorkRequestBuilder<ReminderWorker>(12, TimeUnit.HOURS).build()
         wm.enqueueUniquePeriodicWork(REMINDER_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, reminders)
+        val widgetWork = PeriodicWorkRequestBuilder<WidgetUpdateWorker>(6, TimeUnit.HOURS).build()
+        wm.enqueueUniquePeriodicWork(WIDGET_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, widgetWork)
         refreshBackupPeriodic(context)
     }
 

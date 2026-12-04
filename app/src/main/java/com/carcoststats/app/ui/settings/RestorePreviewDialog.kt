@@ -22,7 +22,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import com.carcoststats.app.data.backup.RestoreMode
 
 /** Shows what a validated backup contains and asks how to apply it before anything is changed. */
@@ -38,52 +41,52 @@ fun RestorePreviewDialog(
 
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("Restore this backup?") },
+        title = { Text(stringResource(R.string.settings_restore_title)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val date = if (p.createdAt.length >= 10) p.createdAt.take(10) else "unknown date"
+                val date = if (p.createdAt.length >= 10) p.createdAt.take(10) else stringResource(R.string.settings_restore_unknown_date)
                 val format = when {
-                    p.isLegacySingle -> "older single-vehicle format"
-                    p.formatVersion >= 3 -> "format v${p.formatVersion}, checked"
-                    else -> "format v${p.formatVersion}"
+                    p.isLegacySingle -> stringResource(R.string.settings_restore_legacy)
+                    p.formatVersion >= 3 -> stringResource(R.string.settings_restore_v3, p.formatVersion)
+                    else -> stringResource(R.string.settings_restore_vn, p.formatVersion)
                 }
                 Text(
-                    "Saved: $date  (${format})",
+                    stringResource(R.string.settings_restore_saved_meta, date, format),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 p.vehicles.forEach { v ->
                     Column {
-                        val title = v.name.ifBlank { "Vehicle" } +
+                        val title = v.name.ifBlank { stringResource(R.string.fuel_default_vehicle) } +
                             if (v.registrationNumber.isNotBlank()) " (${v.registrationNumber})" else ""
                         Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "${v.fuelCount} fuel, ${v.expenseCount} expenses, ${v.reminderCount} reminders" +
-                                (if (v.maintenanceCount > 0) ", ${v.maintenanceCount} service records" else "") +
-                                if (v.tripCount > 0) ", ${v.tripCount} trips" else "",
+                            stringResource(R.string.settings_restore_vehicle_counts, v.fuelCount, v.expenseCount, v.reminderCount) +
+                                (if (v.maintenanceCount > 0) stringResource(R.string.settings_restore_service_counts, v.maintenanceCount) else "") +
+                                if (v.tripCount > 0) stringResource(R.string.settings_restore_trip_counts, v.tripCount) else "",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
                 }
-                Text("${p.receiptCount} receipt file(s)", style = MaterialTheme.typography.bodySmall)
+                Text(pluralStringResource(R.plurals.settings_restore_receipts, p.receiptCount, p.receiptCount), style = MaterialTheme.typography.bodySmall)
                 p.warnings.forEach {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
                 }
                 if (pending.hasExistingData) {
                     ModeRow(
                         selected = replace,
-                        title = "Replace my data",
-                        detail = if (p.isLegacySingle) "Replaces this vehicle's entries with the backup. A safety copy is kept first."
-                        else "Overwrites all vehicles and entries in the app. A safety copy is kept first.",
+                        title = stringResource(R.string.settings_restore_replace_title),
+                        detail = if (p.isLegacySingle) stringResource(R.string.settings_restore_replace_single)
+                        else stringResource(R.string.settings_restore_replace_all),
                         onClick = { replace = true }
                     )
                     ModeRow(
                         selected = !replace,
-                        title = "Merge (skip duplicates)",
-                        detail = "Keeps your current data and adds only entries that are not already in the app.",
+                        title = stringResource(R.string.settings_restore_merge_title),
+                        detail = stringResource(R.string.settings_restore_merge_detail),
                         onClick = { replace = false }
                     )
                 }
@@ -98,14 +101,14 @@ fun RestorePreviewDialog(
             ) {
                 Text(
                     when {
-                        !pending.hasExistingData -> "Restore"
-                        replace -> "Replace data"
-                        else -> "Merge"
+                        !pending.hasExistingData -> stringResource(R.string.settings_restore_btn)
+                        replace -> stringResource(R.string.settings_replace_data_btn)
+                        else -> stringResource(R.string.settings_merge_btn)
                     }
                 )
             }
         },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) } }
     )
 }
 

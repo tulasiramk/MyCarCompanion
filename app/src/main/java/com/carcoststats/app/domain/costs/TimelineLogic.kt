@@ -90,7 +90,7 @@ object TimelineLogic {
                 kind = TimelineKind.FUEL,
                 id = f.id,
                 date = f.date,
-                title = "Fuel",
+                title = if (f.isKwh) "Charge" else "Fuel",
                 detail = f.station.trim(),
                 amount = f.totalCost,
                 odometerKm = f.odometerKm,

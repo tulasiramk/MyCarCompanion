@@ -1,5 +1,8 @@
 package com.carcoststats.app.ui.expenses
 
+import com.carcoststats.app.R
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -331,9 +334,9 @@ private fun GuideStatusCell(kind: CellKind, modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
             )
-            CellKind.OPTIONAL -> PillText("Optional", AmberAccent)
-            CellKind.CASH_FLOW -> PillText("Cash Flow Only", MaterialTheme.colorScheme.primary)
-            CellKind.DEDUCT -> PillText("Deduct", MaterialTheme.colorScheme.error)
+            CellKind.OPTIONAL -> PillText(stringResource(R.string.costs_optional), AmberAccent)
+            CellKind.CASH_FLOW -> PillText(stringResource(R.string.costs_cash_flow_only), MaterialTheme.colorScheme.primary)
+            CellKind.DEDUCT -> PillText(stringResource(R.string.costs_deduct), MaterialTheme.colorScheme.error)
             CellKind.IN_DEPRECIATION -> Text(
                 "In Depreciation",
                 style = MaterialTheme.typography.labelSmall,

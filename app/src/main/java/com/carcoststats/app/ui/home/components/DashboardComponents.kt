@@ -66,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -77,7 +78,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.layout.PaddingValues as BtnPaddingValues
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
+import com.carcoststats.app.domain.costs.YearOverYearComparison
+import com.carcoststats.app.domain.costs.barIndexForX
+import com.carcoststats.app.domain.costs.buildDonutArcs
+import com.carcoststats.app.domain.costs.chartIndexForX
+import com.carcoststats.app.domain.costs.describeCategoryDonut
+import com.carcoststats.app.domain.costs.describeEconomyChart
+import com.carcoststats.app.domain.costs.describeMonthlySpendChart
+import com.carcoststats.app.domain.costs.hitTestDonutArc
+import com.carcoststats.app.domain.costs.normalizedYFraction
 import com.carcoststats.app.domain.costs.AttentionKind
 import com.carcoststats.app.data.db.CarCostDataState
 import com.carcoststats.app.domain.costs.SetupStep
@@ -146,7 +161,7 @@ internal fun buildSlices(
 ): List<Slice> {
     val out = mutableListOf<Slice>()
     val fuelSum = fuelEntries.sumOf { it.amount }
-    if (fuelSum > 0) out.add(Slice("Fuel", fuelSum, TealSecondary, fuelEntries.sortedByDescending { it.date }))
+    if (fuelSum > 0) out.add(Slice(fuelLabel, fuelSum, TealSecondary, fuelEntries.sortedByDescending { it.date }))
     ExpenseCategory.entries.forEach { cat ->
         val items = expenses.filter { it.category == cat }
         val sum = items.sumOf { it.cost }
@@ -180,7 +195,7 @@ internal fun StatTile(
 ) {
     FlatCard(
         shape = RoundedCornerShape(AppRadius.Card),
-        modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        modifier = modifier.semantics(mergeDescendants = true) {}.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -218,7 +233,7 @@ internal fun ExpandCard(
                         Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (expanded) "Collapse" else "Expand")
+                Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = stringResource(if (expanded) R.string.home_collapse else R.string.home_expand))
             }
             if (expanded) {
                 Column(
@@ -252,81 +267,200 @@ internal fun CostBar(label: String, value: Double, maxValue: Double, color: Colo
 // ---------- interactive charts ----------
 
 @Composable
-internal fun MonthlyChart(months: List<MonthlyCostSummary>, cur: String) {
+internal fun MonthlyChart(
+    months: List<MonthlyCostSummary>,
+    cur: String,
+    yoyComparison: YearOverYearComparison? = null
+) {
     var selected by remember(months) { mutableIntStateOf(-1) }
-    val maxTotal = months.maxOf { it.totalCost }.coerceAtLeast(1.0)
+    var compareYoY by remember { mutableStateOf(false) }
+    val activeYoy = if (compareYoY) yoyComparison else null
+    val yoyBuckets = activeYoy?.buckets.orEmpty()
+    val maxTotal = if (activeYoy != null && yoyBuckets.isNotEmpty()) {
+        yoyBuckets.maxOf { maxOf(it.currentAmount, it.previousAmount) }.coerceAtLeast(1.0)
+    } else {
+        months.maxOf { it.totalCost }.coerceAtLeast(1.0)
+    }
     val chartHeight = 130f
+    val talkBackDesc = remember(months, maxTotal, cur) {
+        val latest = months.lastOrNull()?.let { formatCurrency(it.totalCost, cur) } ?: "--"
+        describeMonthlySpendChart(months, formatCurrency(maxTotal, cur), latest)
+    }
 
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Monthly spend", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            val sel = months.getOrNull(selected)
-            if (sel != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(stringResource(R.string.home_monthly_spend), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (yoyComparison != null && yoyComparison.buckets.isNotEmpty()) {
+                    FilterChip(
+                        selected = compareYoY,
+                        onClick = { compareYoY = !compareYoY; selected = -1 },
+                        label = { Text(stringResource(R.string.home_compare_yoy), style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+
+            if (activeYoy != null) {
+                val deltaText = activeYoy.deltaPercent?.let { d ->
+                    val sign = if (d >= 0) "+" else ""
+                    stringResource(R.string.home_yoy_delta, sign, d.roundToInt())
+                } ?: ""
                 Text(
-                    "${monthLabel(sel.monthKey)}: ${formatCurrency(sel.totalCost, cur)}",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    "Fuel ${formatCurrency(sel.fuelCost, cur)} • Service & other ${formatCurrency(sel.maintenanceCost, cur)}",
+                    stringResource(R.string.home_yoy_summary, activeYoy.currentLabel, formatCurrency(activeYoy.currentTotal, cur), activeYoy.previousLabel, formatCurrency(activeYoy.previousTotal, cur), deltaText),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            } else {
-                Text("Tap a bar for details • last ${months.size} months", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            val gridColor = MaterialTheme.colorScheme.outlineVariant
-            Box(modifier = Modifier.fillMaxWidth().height(chartHeight.dp)) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
-                        val y = size.height * frac
-                        drawLine(gridColor.copy(alpha = 0.6f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+
+            val barCount = if (activeYoy != null) yoyBuckets.size else months.size
+            val selMonth = if (activeYoy == null) months.getOrNull(selected) else null
+            val selBucket = if (activeYoy != null) yoyBuckets.getOrNull(selected) else null
+
+            if (selMonth != null) {
+                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(8.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text(
+                            "${monthLabel(selMonth.monthKey)}: ${formatCurrency(selMonth.totalCost, cur)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "${DisplayUnits.fuelType.tabLabel} ${formatCurrency(selMonth.fuelCost, cur)} • Service & other ${formatCurrency(selMonth.maintenanceCost, cur)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.Bottom
-                ) {
+            } else if (selBucket != null) {
+                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(8.dp)) {
+                    Text(
+                        stringResource(R.string.home_yoy_bucket, selBucket.label, formatCurrency(selBucket.currentAmount, cur), formatCurrency(selBucket.previousAmount, cur)),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            } else {
+                Text(
+                    "Tap or drag to inspect • ${if (activeYoy != null) "${barCount} periods" else "last ${months.size} months"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            val gridColor = MaterialTheme.colorScheme.outlineVariant
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(chartHeight.dp)
+                    .semantics { contentDescription = talkBackDesc }
+                    .pointerInput(barCount, compareYoY) {
+                        detectTapGestures { o ->
+                            val idx = barIndexForX(o.x, size.width.toFloat(), barCount)
+                            selected = if (selected == idx) -1 else idx
+                        }
+                    }
+                    .pointerInput(barCount, compareYoY) {
+                        detectHorizontalDragGestures { change, _ ->
+                            selected = barIndexForX(change.position.x, size.width.toFloat(), barCount)
+                        }
+                    }
+            ) {
+                listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
+                    val y = size.height * frac
+                    drawLine(gridColor.copy(alpha = 0.6f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                }
+                if (barCount <= 0) return@Canvas
+                val slotW = size.width / barCount.toFloat()
+                val gap = 4.dp.toPx().coerceAtMost(slotW * 0.25f)
+                if (activeYoy != null) {
+                    yoyBuckets.forEachIndexed { i, b ->
+                        val alpha = if (selected == -1 || selected == i) 1f else 0.35f
+                        val x0 = slotW * i + gap / 2f
+                        val colW = (slotW - gap).coerceAtLeast(4f)
+                        val halfW = ((colW - 2.dp.toPx()) / 2f).coerceAtLeast(2f)
+                        val hPrev = (size.height * (b.previousAmount / maxTotal).toFloat()).coerceAtLeast(if (b.previousAmount > 0) 3f else 0f)
+                        val hCur = (size.height * (b.currentAmount / maxTotal).toFloat()).coerceAtLeast(if (b.currentAmount > 0) 3f else 0f)
+                        if (hPrev > 0f) {
+                            drawRoundRect(
+                                color = AmberAccent.copy(alpha = alpha * 0.85f),
+                                topLeft = Offset(x0, size.height - hPrev),
+                                size = Size(halfW, hPrev),
+                                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                            )
+                        }
+                        if (hCur > 0f) {
+                            drawRoundRect(
+                                color = TealSecondary.copy(alpha = alpha),
+                                topLeft = Offset(x0 + halfW + 2.dp.toPx(), size.height - hCur),
+                                size = Size(halfW, hCur),
+                                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                            )
+                        }
+                    }
+                } else {
                     months.forEachIndexed { i, m ->
-                        val a = if (selected == -1 || selected == i) 1f else 0.35f
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable { selected = if (selected == i) -1 else i },
-                            verticalArrangement = Arrangement.Bottom
-                        ) {
-                            if (m.maintenanceCost > 0) {
-                                val h = maxOf(chartHeight * (m.maintenanceCost / maxTotal).toFloat(), 2f)
-                                Box(modifier = Modifier.fillMaxWidth().height(h.dp).alpha(a).background(AmberAccent))
-                            }
-                            if (m.fuelCost > 0) {
-                                val h = maxOf(chartHeight * (m.fuelCost / maxTotal).toFloat(), 2f)
-                                Box(modifier = Modifier.fillMaxWidth().height(h.dp).alpha(a).background(TealSecondary))
-                            }
+                        val alpha = if (selected == -1 || selected == i) 1f else 0.35f
+                        val x0 = slotW * i + gap / 2f
+                        val colW = (slotW - gap).coerceAtLeast(2f)
+                        val fuelH = if (m.fuelCost > 0) (size.height * (m.fuelCost / maxTotal).toFloat()).coerceAtLeast(2f) else 0f
+                        val maintH = if (m.maintenanceCost > 0) (size.height * (m.maintenanceCost / maxTotal).toFloat()).coerceAtLeast(2f) else 0f
+                        if (fuelH > 0f) {
+                            drawRect(
+                                color = TealSecondary.copy(alpha = alpha),
+                                topLeft = Offset(x0, size.height - fuelH),
+                                size = Size(colW, fuelH)
+                            )
+                        }
+                        if (maintH > 0f) {
+                            drawRect(
+                                color = AmberAccent.copy(alpha = alpha),
+                                topLeft = Offset(x0, (size.height - fuelH - maintH).coerceAtLeast(0f)),
+                                size = Size(colW, maintH)
+                            )
                         }
                     }
                 }
             }
-            val crossesYears = months.map { it.monthKey.take(4) }.distinct().size > 1
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                months.forEachIndexed { idx, m ->
-                    val lbl = runCatching {
-                        val ym = YearMonth.parse(m.monthKey)
-                        val shortMon = ym.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-                        if (crossesYears && (idx == 0 || ym.monthValue == 1)) "$shortMon '${ym.year % 100}" else shortMon
-                    }.getOrDefault(m.monthKey.takeLast(2))
-                    Text(lbl, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Clip)
+
+            if (activeYoy != null) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    yoyBuckets.forEach { b ->
+                        Text(b.label, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Clip)
+                    }
+                }
+            } else {
+                val crossesYears = months.map { it.monthKey.take(4) }.distinct().size > 1
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    months.forEachIndexed { idx, m ->
+                        val lbl = runCatching {
+                            val ym = YearMonth.parse(m.monthKey)
+                            val shortMon = ym.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                            if (crossesYears && (idx == 0 || ym.monthValue == 1)) "$shortMon '${ym.year % 100}" else shortMon
+                        }.getOrDefault(m.monthKey.takeLast(2))
+                        Text(lbl, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Clip)
+                    }
                 }
             }
+
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Mid ${formatCurrency(maxTotal / 2, cur)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Max ${formatCurrency(maxTotal, cur)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.home_mid_val, formatCurrency(maxTotal / 2, cur)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.home_max_val, formatCurrency(maxTotal, cur)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                LegendDot(TealSecondary, "Fuel")
-                LegendDot(AmberAccent, "Service & other")
+                if (activeYoy != null) {
+                    LegendDot(TealSecondary, activeYoy.currentLabel)
+                    LegendDot(AmberAccent, activeYoy.previousLabel)
+                } else {
+                    LegendDot(TealSecondary, DisplayUnits.fuelType.tabLabel)
+                    LegendDot(AmberAccent, stringResource(R.string.home_service_and_other))
+                }
             }
         }
     }
@@ -348,40 +482,47 @@ internal fun EconomyChart(points: List<EconPoint>, dateFormat: DateFormatOption)
     val n = points.size
     val minV = points.minOf { it.value }
     val maxV = points.maxOf { it.value }
-    val range = (maxV - minV).let { if (it < 0.0001) 1.0 else it }
+    val isEv = DisplayUnits.fuelType.isElectric
+    val si = selected.coerceIn(0, (n - 1).coerceAtLeast(0))
+    val p = points[si]
+    val talkBackDesc = remember(points, isEv, minV, maxV) {
+        describeEconomyChart(n, isEv, formatEconomy(minV), formatEconomy(maxV), formatEconomy(points.last().value))
+    }
 
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Mileage trend ($economyUnitLabel)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            val p = points[selected.coerceIn(0, n - 1)]
-            Text(
-                "${formatDate(p.date, dateFormat)} • ${formatEconomy(p.value)}" +
-                    if (p.fills > 1) " (avg of ${p.fills} fills)" else "",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
+            Text(stringResource(if (isEv) R.string.home_efficiency_trend else R.string.home_mileage_trend, economyUnitLabel), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(8.dp)) {
+                Text(
+                    "${formatDate(p.date, dateFormat)} • ${formatEconomy(p.value)}" +
+                        if (p.fills > 1) pluralStringResource(if (isEv) R.plurals.home_avg_of_charges else R.plurals.home_avg_of_fills, p.fills, p.fills) else "",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
             val gridColor = MaterialTheme.colorScheme.outlineVariant
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Min ${formatEconomy(minV)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Max ${formatEconomy(maxV)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.home_min_val, formatEconomy(minV)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.home_max_val, formatEconomy(maxV)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(130.dp)
+                    .semantics { contentDescription = talkBackDesc }
                     .pointerInput(n) {
-                        detectTapGestures { o ->
-                            selected = ((o.x / (size.width.toFloat() / (n - 1))).roundToInt()).coerceIn(0, n - 1)
-                        }
+                        detectTapGestures { o -> selected = chartIndexForX(o.x, size.width.toFloat(), n) }
                     }
                     .pointerInput(n) {
                         detectHorizontalDragGestures { change, _ ->
-                            selected = ((change.position.x / (size.width.toFloat() / (n - 1))).roundToInt()).coerceIn(0, n - 1)
+                            selected = chartIndexForX(change.position.x, size.width.toFloat(), n)
                         }
                     }
             ) {
-                val stepX = size.width / (n - 1)
-                fun yFor(v: Double): Float = size.height * (0.9f - 0.8f * ((v - minV) / range).toFloat())
+                val stepX = if (n > 1) size.width / (n - 1) else 0f
+                fun yFor(v: Double): Float = size.height * normalizedYFraction(v, minV, maxV)
                 listOf(0.1f, 0.5f, 0.9f).forEach { frac ->
                     val y = size.height * frac
                     drawLine(gridColor.copy(alpha = 0.55f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
@@ -410,7 +551,7 @@ internal fun EconomyChart(points: List<EconPoint>, dateFormat: DateFormatOption)
                 Text(formatDate(points.first().date, dateFormat), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(formatDate(points.last().date, dateFormat), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("Tap or drag along the line to inspect each tank", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.home_tap_drag_tank), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -430,51 +571,49 @@ internal fun CategoryCard(
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Where the money went • ${range.label}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (slices.isEmpty() || sliceTotal <= 0.0) {
-                Text("No spending logged in this period.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.home_no_spending_period), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
             }
             val sel = slices.firstOrNull { it.label == selected }
+            val arcs = remember(slices) { buildDonutArcs(slices.map { it.label to it.amount }) }
+            val colorByLabel = remember(slices) { slices.associate { it.label to it.color } }
+            val donutDesc = remember(range, arcs, total, cur) {
+                describeCategoryDonut(range.label, arcs, formatCurrency(total, cur))
+            }
 
             Box(modifier = Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) {
                 Canvas(
                     modifier = Modifier
                         .size(150.dp)
-                        .pointerInput(slices) {
+                        .semantics { contentDescription = donutDesc }
+                        .pointerInput(arcs) {
                             detectTapGestures { o ->
                                 val dx = o.x - size.width / 2f
                                 val dy = o.y - size.height / 2f
-                                var deg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())) + 90.0
-                                if (deg < 0) deg += 360.0
-                                var acc = 0.0
-                                val hit = slices.firstOrNull { sl ->
-                                    acc += sl.amount / sliceTotal * 360.0
-                                    deg <= acc
-                                }
-                                selected = if (hit == null || hit.label == selected) null else hit.label
+                                val hit = hitTestDonutArc(dx, dy, arcs)
+                                selected = if (hit == null || hit == selected) null else hit
                             }
                         }
                 ) {
                     val stroke = 26.dp.toPx()
                     val pad = (stroke + 6.dp.toPx()) / 2f
-                    var start = -90f
-                    slices.forEach { sl ->
-                        val sweep = (sl.amount / sliceTotal * 360.0).toFloat()
-                        val isSel = sl.label == selected
+                    arcs.forEach { arc ->
+                        val isSel = arc.label == selected
                         val dim = selected != null && !isSel
+                        val col = colorByLabel[arc.label] ?: TealSecondary
                         drawArc(
-                            color = sl.color.copy(alpha = if (dim) 0.35f else 1f),
-                            startAngle = start,
-                            sweepAngle = (sweep - 1f).coerceAtLeast(0.5f),
+                            color = col.copy(alpha = if (dim) 0.35f else 1f),
+                            startAngle = arc.startAngle,
+                            sweepAngle = (arc.sweepAngle - 1f).coerceAtLeast(0.5f),
                             useCenter = false,
                             topLeft = Offset(pad, pad),
                             size = Size(size.width - 2 * pad, size.height - 2 * pad),
                             style = Stroke(width = if (isSel) stroke + 6.dp.toPx() else stroke)
                         )
-                        start += sweep
                     }
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(sel?.label ?: "Total", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(sel?.label ?: stringResource(R.string.home_total_label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         formatCurrency(sel?.amount ?: total, cur),
                         style = MaterialTheme.typography.titleMedium,
@@ -511,15 +650,15 @@ internal fun CategoryCard(
             if (sel != null) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                 if (sel.entries.isEmpty()) {
-                    Text(sel.note ?: "No individual entries.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(sel.note ?: stringResource(R.string.home_no_individual_entries), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    Text("Latest ${sel.label.lowercase()} entries", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.home_latest_category_entries, sel.label.lowercase()), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                     sel.entries.take(6).forEach { e ->
                         KeyValue("${formatDate(e.date, dateFormat)} • ${e.title}", formatCurrency(e.amount, cur))
                     }
                     if (sel.entries.size > 6) {
                         Text(
-                            "+${sel.entries.size - 6} more in the ${if (sel.label == "Fuel") "Fuel" else "Service"} tab",
+                            stringResource(R.string.home_more_in_tab, sel.entries.size - 6, if (sel.label == "Fuel" || sel.label == "Charge") DisplayUnits.fuelType.tabLabel else stringResource(R.string.home_service_tab)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

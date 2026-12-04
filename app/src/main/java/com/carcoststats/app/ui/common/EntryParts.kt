@@ -11,6 +11,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.carcoststats.app.R
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.data.trips.Trip
 import com.carcoststats.app.domain.trips.tripChoices
@@ -36,17 +38,17 @@ fun TripChipRow(
         } else base
     }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Part of a trip?", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.common_part_of_trip), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip(selected = selectedTripId == 0L, onClick = { onSelect(0L) }, label = { Text("No trip") })
+            FilterChip(selected = selectedTripId == 0L, onClick = { onSelect(0L) }, label = { Text(stringResource(R.string.common_no_trip)) })
             choices.forEach { t ->
                 FilterChip(
                     selected = selectedTripId == t.id,
                     onClick = { onSelect(t.id) },
-                    label = { Text(if (t.endDate.isBlank()) "${t.name} (ongoing)" else t.name, maxLines = 1) }
+                    label = { Text(if (t.endDate.isBlank()) stringResource(R.string.common_trip_ongoing, t.name) else t.name, maxLines = 1) }
                 )
             }
         }

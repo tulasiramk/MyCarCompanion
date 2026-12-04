@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.EvStation
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Settings
@@ -46,13 +47,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import com.carcoststats.app.data.catalogue.NewExpense
 import com.carcoststats.app.data.db.CarCostDataState
 import com.carcoststats.app.data.model.AppColorScheme
 import com.carcoststats.app.data.model.AppTextSize
 import com.carcoststats.app.data.model.AppThemeMode
 import com.carcoststats.app.data.model.DateFormatOption
+import com.carcoststats.app.data.model.DisplayUnits
 import com.carcoststats.app.data.model.DateRange
 import com.carcoststats.app.domain.costs.TimelineKind
 import com.carcoststats.app.domain.depreciation.GlobalDepreciationSettings
@@ -153,15 +158,8 @@ fun AppNavGraph(
                             when (e.kind) {
                                 TimelineKind.FUEL -> {
                                     state.fuelLogs.firstOrNull { it.log.id == e.id }?.log?.let { f ->
-                                        fuelVm.addFuelLog(
-                                            date = todayStr,
-                                            odometerKm = f.odometerKm,
-                                            liters = f.liters,
-                                            totalCost = f.totalCost,
-                                            isFullTank = f.isFullTank,
-                                            station = f.station,
-                                            notes = f.notes,
-                                            receiptUri = "",
+                                        fuelVm.addFuelEntry(
+                                            f.copy(id = 0L, date = todayStr, receiptUri = ""),
                                             tripId = activeTripId(state.trips, autoTripId)
                                         )
                                     }
@@ -218,10 +216,11 @@ fun AppNavGraph(
                     AppTab.FUEL -> FuelScreen(
                         state = state,
                         dateFormat = dateFormat,
-                        onAddFuel = fuelVm::addFuelLog,
+                        onAddFuel = fuelVm::addFuelEntry,
                         defaultTripId = activeTripId(state.trips, autoTripId),
                         onUpdateFuel = fuelVm::updateFuelLog,
                         onDeleteFuel = fuelVm::deleteFuelLog,
+                        onImportFuelLogs = fuelVm::importPastedFuelLogs,
                         autoOpenAdd = navState.autoOpenFuel,
                         onAutoOpenHandled = { navState.autoOpenFuel = false },
                         editRequestId = navState.fuelEditRequest,
@@ -246,12 +245,12 @@ fun AppNavGraph(
                             reminderCount = state.reminders.size,
                             tripCount = state.trips.size,
                             documentCount = state.documents.size,
-                            vehicleName = state.carProfile.name.ifBlank { "My Car" },
+                            vehicleName = state.carProfile.name.ifBlank { stringResource(R.string.auto_default_car_name) },
                             onSelect = { navState.moreDestination = it }
                         )
                         MoreDestination.MAINTENANCE -> Column(modifier = Modifier.fillMaxSize()) {
                             SegmentedTabs(
-                                titles = listOf("Reminders", "Maintenance"),
+                                titles = listOf(stringResource(R.string.nav_reminders), stringResource(R.string.nav_maintenance)),
                                 selectedIndex = navState.remindersSection,
                                 onSelect = { navState.remindersSection = it },
                                 modifier = Modifier.padding(horizontal = AppSpacing.ScreenHorizontal, vertical = 8.dp)
@@ -382,12 +381,12 @@ internal fun MoreHubScreen(
 ) {
     val items = remember(reminderCount, tripCount, documentCount, vehicleName) {
         listOf(
-            MoreMenuItem(MoreDestination.MAINTENANCE, "Maintenance & Reminders", "$reminderCount active reminders", Icons.Default.Build),
-            MoreMenuItem(MoreDestination.TRIPS, "Trips", "$tripCount recorded trips", Icons.Default.Place),
-            MoreMenuItem(MoreDestination.DOCUMENTS, "Documents", "$documentCount saved documents", Icons.Default.Description),
-            MoreMenuItem(MoreDestination.VEHICLE, "Garage", vehicleName, Icons.Default.DirectionsCar),
-            MoreMenuItem(MoreDestination.VALUE, "Value & Depreciation", "Resale & total ownership cost", Icons.AutoMirrored.Filled.TrendingDown),
-            MoreMenuItem(MoreDestination.SETTINGS, "Settings", "Currency, units, theme, backup & lock", Icons.Default.Settings)
+            MoreMenuItem(MoreDestination.MAINTENANCE, stringResource(R.string.nav_maintenance_reminders), pluralStringResource(R.plurals.nav_active_reminders, reminderCount, reminderCount), Icons.Default.Build),
+            MoreMenuItem(MoreDestination.TRIPS, stringResource(R.string.nav_trips), pluralStringResource(R.plurals.nav_recorded_trips, tripCount, tripCount), Icons.Default.Place),
+            MoreMenuItem(MoreDestination.DOCUMENTS, stringResource(R.string.nav_documents), pluralStringResource(R.plurals.nav_saved_documents, documentCount, documentCount), Icons.Default.Description),
+            MoreMenuItem(MoreDestination.VEHICLE, stringResource(R.string.nav_garage), vehicleName, Icons.Default.DirectionsCar),
+            MoreMenuItem(MoreDestination.VALUE, stringResource(R.string.nav_value_depreciation), stringResource(R.string.nav_value_subtitle), Icons.AutoMirrored.Filled.TrendingDown),
+            MoreMenuItem(MoreDestination.SETTINGS, stringResource(R.string.nav_settings), stringResource(R.string.nav_settings_subtitle), Icons.Default.Settings)
         )
     }
     LazyColumn(
@@ -442,15 +441,15 @@ internal fun SpeedDialFab(
     onTrip: () -> Unit
 ) {
     FloatingActionButton(onClick = onToggle) {
-        Icon(Icons.Default.Add, contentDescription = "Quick add")
+        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.nav_quick_add))
     }
     if (open) {
         ModalBottomSheet(onDismissRequest = onToggle) {
             Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
                 listOf(
-                    Triple("Fuel fill-up", Icons.Default.LocalGasStation, onFuel),
-                    Triple("Expense", Icons.Default.Build, onExpense),
-                    Triple("Trip", Icons.Default.DirectionsCar, onTrip)
+                    Triple(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_tab_charge else R.string.nav_fuel_fillup), if (DisplayUnits.fuelType.isElectric) Icons.Default.EvStation else Icons.Default.LocalGasStation, onFuel),
+                    Triple(stringResource(R.string.nav_expense), Icons.Default.Build, onExpense),
+                    Triple(stringResource(R.string.nav_trip), Icons.Default.DirectionsCar, onTrip)
                 ).forEach { (label, icon, action) ->
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable(onClick = action).padding(horizontal = 24.dp, vertical = 16.dp),

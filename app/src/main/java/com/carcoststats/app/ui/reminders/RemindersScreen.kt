@@ -27,7 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.carcoststats.app.R
 import com.carcoststats.app.data.db.CarCostDataState
 import com.carcoststats.app.data.model.DateFormatOption
 import com.carcoststats.app.data.model.ReminderItem
@@ -83,30 +88,30 @@ fun RemindersScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Insurance Policy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.reminders_insurance_policy), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             }
                             StatusPill(dueDate = profile.insuranceNextDueDate, dueOdo = 0, currentOdo = currentOdo)
                         }
                         Text(
-                            "Term: ${profile.insuranceTermLabel}" +
+                            stringResource(R.string.reminders_term, profile.insuranceTermLabel) +
                                 if (profile.insuranceProvider.isNotBlank()) " • ${profile.insuranceProvider}" else "",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
-                                "Last: ${formatDate(profile.insuranceLastDate, dateFormat)}",
+                                stringResource(R.string.reminders_last_date, formatDate(profile.insuranceLastDate, dateFormat)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                "Next Due: ${formatDate(profile.insuranceNextDueDate, dateFormat)}",
+                                stringResource(R.string.reminders_next_due_date, formatDate(profile.insuranceNextDueDate, dateFormat)),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                         if (profile.insurancePremium > 0) {
                             Text(
-                                "Renewal Premium: ${formatCurrency(profile.insurancePremium, cur)}",
+                                stringResource(R.string.reminders_renewal_premium, formatCurrency(profile.insurancePremium, cur)),
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -118,7 +123,7 @@ fun RemindersScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = AmberAccent)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Service & Renewal Reminders", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.reminders_section_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -126,7 +131,7 @@ fun RemindersScreen(
                 item {
                     SummaryCard(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            "No reminders yet. Tap + to schedule service, PUC, tyre rotation, or custom renewals.",
+                            stringResource(R.string.reminders_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(16.dp)
                         )
@@ -215,7 +220,7 @@ private fun ReminderCard(
         com.carcoststats.app.data.reminders.ReminderStage.ODO_SOON -> androidx.compose.ui.graphics.Color(0xFFF59E0B)
         else -> androidx.compose.ui.graphics.Color.Unspecified
     }
-    FlatCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(), accent = accent) {
+    FlatCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, accent = accent) {
         Column(modifier = Modifier.padding(start = 18.dp, top = 14.dp, end = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -227,24 +232,24 @@ private fun ReminderCard(
             }
             Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             val details = buildString {
-                if (item.dueDate.isNotBlank()) append("Due Date: ${formatDate(item.dueDate, dateFormat)}")
+                if (item.dueDate.isNotBlank()) append(stringResource(R.string.reminders_due_date_prefix, formatDate(item.dueDate, dateFormat)))
                 if (item.dueOdometerKm > 0) {
                     if (isNotEmpty()) append(" • ")
-                    append("Due Odo: ${formatKm(item.dueOdometerKm)}")
+                    append(stringResource(R.string.reminders_due_odo_prefix, formatKm(item.dueOdometerKm)))
                 }
             }
             if (details.isNotBlank()) {
                 Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val repeat = buildString {
-                if (item.repeatEveryMonths > 0) append("every ${item.repeatEveryMonths} months")
+                if (item.repeatEveryMonths > 0) append(pluralStringResource(R.plurals.reminders_every_months, item.repeatEveryMonths, item.repeatEveryMonths))
                 if (item.repeatEveryKm > 0) {
                     if (isNotEmpty()) append(" / ")
-                    append("every ${formatKm(item.repeatEveryKm)}")
+                    append(stringResource(R.string.reminders_every_km, formatKm(item.repeatEveryKm)))
                 }
             }
             if (repeat.isNotBlank()) {
-                Text("Repeats $repeat", style = MaterialTheme.typography.labelSmall, color = TealSecondary)
+                Text(stringResource(R.string.reminders_repeats, repeat), style = MaterialTheme.typography.labelSmall, color = TealSecondary)
             }
             if (item.notes.isNotBlank()) {
                 Text(item.notes, style = MaterialTheme.typography.bodySmall)
@@ -259,16 +264,16 @@ private fun ReminderCard(
                     TextButton(onClick = onDone) {
                         Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Mark done")
+                        Text(stringResource(R.string.notifications_mark_done))
                     }
                     TextButton(onClick = onEdit) {
                         Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Edit")
+                        Text(stringResource(R.string.common_edit))
                     }
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
+                IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.common_delete), tint = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -286,12 +291,12 @@ private fun StatusPill(dueDate: String, dueOdo: Int, currentOdo: Int) {
     val odoLeft = if (dueOdo > 0) dueOdo - currentOdo else null
 
     val (label, color) = when {
-        (daysLeft != null && daysLeft < 0) || (odoLeft != null && odoLeft <= 0) -> "Overdue" to CoralRepair
+        (daysLeft != null && daysLeft < 0) || (odoLeft != null && odoLeft <= 0) -> stringResource(R.string.home_overdue) to CoralRepair
         (daysLeft != null && daysLeft <= 30) || (odoLeft != null && odoLeft <= 500) ->
-            (daysLeft?.let { "Due in ${it}d" } ?: "Due soon") to AmberAccent
-        daysLeft != null -> "${daysLeft}d left" to TealSecondary
-        odoLeft != null -> "${odoLeft} km left" to TealSecondary
-        else -> "Not set" to Color.Gray
+            (daysLeft?.let { stringResource(R.string.reminders_due_in_days_short, it.toInt()) } ?: stringResource(R.string.home_due_soon)) to AmberAccent
+        daysLeft != null -> stringResource(R.string.reminders_days_left_short, daysLeft.toInt()) to TealSecondary
+        odoLeft != null -> stringResource(R.string.reminders_km_left_short, odoLeft) to TealSecondary
+        else -> stringResource(R.string.reminders_not_set) to Color.Gray
     }
 
     Surface(color = color.copy(alpha = 0.14f), shape = RoundedCornerShape(8.dp)) {
@@ -315,6 +320,7 @@ private fun ReminderDialog(
     onSave: (String, ReminderType, String, Int, String, Int, Int) -> Unit
 ) {
     var type by remember { mutableStateOf(existing?.type ?: ReminderType.SERVICE) }
+    val context = LocalContext.current
     var title by remember { mutableStateOf(existing?.title ?: "") }
     var dueDate by remember { mutableStateOf(existing?.dueDate ?: LocalDate.now().plusMonths(6).toString()) }
     var dueOdoText by remember { mutableStateOf(existing?.dueOdometerKm?.takeIf { it > 0 }?.toString() ?: "") }
@@ -338,22 +344,22 @@ private fun ReminderDialog(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                if (existing == null) "Add Reminder" else "Edit Reminder",
+                stringResource(if (existing == null) R.string.reminders_add_title else R.string.reminders_edit_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold
             )
             if (existing == null) {
                 // Quick starts for the things people most often forget: tyres, battery and fines
-                Text("Quick start", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.reminders_quick_start), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(
-                        Triple("Tyre rotation", ReminderType.TYRES, Pair(10000, 0)),
-                        Triple("Tyre pressure check", ReminderType.TYRES, Pair(0, 1)),
-                        Triple("Battery check", ReminderType.BATTERY, Pair(0, 6)),
-                        Triple("Pay fine / challan", ReminderType.CHALLAN, Pair(0, 0))
+                        Triple(stringResource(R.string.reminders_preset_tyre_rotation), ReminderType.TYRES, Pair(10000, 0)),
+                        Triple(stringResource(R.string.reminders_preset_tyre_pressure), ReminderType.TYRES, Pair(0, 1)),
+                        Triple(stringResource(R.string.reminders_preset_battery), ReminderType.BATTERY, Pair(0, 6)),
+                        Triple(stringResource(R.string.reminders_preset_challan), ReminderType.CHALLAN, Pair(0, 0))
                     ).forEach { (name, preset, repeat) ->
                         androidx.compose.material3.SuggestionChip(
                             onClick = {
@@ -384,7 +390,7 @@ private fun ReminderDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Title (e.g. 20,000 km Service, PUC)") },
+                    label = { Text(stringResource(R.string.reminders_title_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -392,22 +398,22 @@ private fun ReminderDialog(
                     DatePickerField(
                         value = dueDate,
                         onValueChange = { dueDate = it },
-                        label = "Due Date",
+                        label = stringResource(R.string.reminders_due_date_label),
                         dateFormat = dateFormat,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = dueOdoText,
                         onValueChange = { dueOdoText = it },
-                        label = { Text("Due Odo (km)") },
-                        placeholder = { if (currentOdo > 0) Text("Now: $currentOdo") },
+                        label = { Text(stringResource(R.string.reminders_due_odo_label)) },
+                        placeholder = { if (currentOdo > 0) Text(stringResource(R.string.reminders_now_odo_hint, currentOdo)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                 }
                 Text(
-                    "Repeat (optional): when you mark it done, the next due date / odometer is set automatically.",
+                    stringResource(R.string.reminders_repeat_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -415,7 +421,7 @@ private fun ReminderDialog(
                     OutlinedTextField(
                         value = repeatMonthsText,
                         onValueChange = { repeatMonthsText = it },
-                        label = { Text("Every (months)") },
+                        label = { Text(stringResource(R.string.reminders_every_months_label)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -423,7 +429,7 @@ private fun ReminderDialog(
                     OutlinedTextField(
                         value = repeatKmText,
                         onValueChange = { repeatKmText = it },
-                        label = { Text("Every (km)") },
+                        label = { Text(stringResource(R.string.reminders_every_km_label)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -432,7 +438,7 @@ private fun ReminderDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Notes (optional)") },
+                    label = { Text(stringResource(R.string.common_notes_opt)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -441,13 +447,13 @@ private fun ReminderDialog(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.common_cancel)) }
                 Button(
                     onClick = {
                         if (title.isBlank()) {
-                            errorMsg = "Enter a reminder title."
+                            errorMsg = context.getString(R.string.reminders_err_title)
                         } else if (dueDate.isNotBlank() && !isValidIsoDate(dueDate.trim())) {
-                            errorMsg = "Date must be in YYYY-MM-DD format (or leave it empty)."
+                            errorMsg = context.getString(R.string.reminders_err_date)
                         } else {
                             onSave(
                                 title.trim(),
@@ -461,7 +467,7 @@ private fun ReminderDialog(
                         }
                     },
                     modifier = Modifier.weight(1f)
-                ) { Text(if (existing == null) "Save" else "Update") }
+                ) { Text(stringResource(if (existing == null) R.string.common_save else R.string.common_update)) }
             }
         }
     }
@@ -477,6 +483,7 @@ private fun CompleteReminderDialog(
     onConfirm: (String, Int, Double) -> Unit
 ) {
     var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    val context = LocalContext.current
     var odoText by remember { mutableStateOf(if (currentOdo > 0) currentOdo.toString() else "") }
     var costText by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -487,7 +494,7 @@ private fun CompleteReminderDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Mark done: ${item.title}") },
+        title = { Text(stringResource(R.string.reminders_complete_title, item.title)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -497,14 +504,14 @@ private fun CompleteReminderDialog(
                     OutlinedTextField(
                         value = date,
                         onValueChange = { date = it },
-                        label = { Text("Done on (YYYY-MM-DD)") },
+                        label = { Text(stringResource(R.string.reminders_done_on_label)) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = odoText,
                         onValueChange = { odoText = it },
-                        label = { Text("Odo (km)") },
+                        label = { Text(stringResource(R.string.reminders_odo_km_label)) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -513,18 +520,18 @@ private fun CompleteReminderDialog(
                 OutlinedTextField(
                     value = costText,
                     onValueChange = { costText = it },
-                    label = { Text("Cost ($cur) - optional, logs an expense") },
+                    label = { Text(stringResource(R.string.reminders_cost_optional_label, cur)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 val summary = when {
-                    next == null -> "This reminder does not repeat, so it will be removed."
+                    next == null -> stringResource(R.string.reminders_non_repeating_note)
                     else -> buildString {
-                        append("Next reminder: ")
+                        append(stringResource(R.string.reminders_next_prefix))
                         if (next.first.isNotBlank()) append(formatDate(next.first, dateFormat))
                         if (next.second > 0) {
-                            if (next.first.isNotBlank()) append(" or ")
+                            if (next.first.isNotBlank()) append(stringResource(R.string.reminders_or))
                             append(formatKm(next.second))
                         }
                     }
@@ -537,14 +544,14 @@ private fun CompleteReminderDialog(
             Button(onClick = {
                 val cost = if (costText.isBlank()) 0.0 else costText.trim().toDoubleOrNull()
                 if (!isValidIsoDate(date.trim())) {
-                    errorMsg = "Date must be in YYYY-MM-DD format."
+                    errorMsg = context.getString(R.string.fuel_err_date_iso)
                 } else if (cost == null || cost < 0) {
-                    errorMsg = "Enter a valid cost or leave it empty."
+                    errorMsg = context.getString(R.string.reminders_err_cost)
                 } else {
                     onConfirm(date.trim(), odoText.trim().toIntOrNull() ?: 0, cost)
                 }
-            }) { Text("Done") }
+            }) { Text(stringResource(R.string.common_done)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
     )
 }
