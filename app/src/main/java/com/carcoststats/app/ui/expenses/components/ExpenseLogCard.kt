@@ -71,6 +71,7 @@ import com.carcoststats.app.ui.expenses.receipts.ReceiptField
 import com.carcoststats.app.ui.expenses.receipts.ReceiptScanPanel
 
 
+@Composable
 internal fun ExpenseLogCard(
     log: ExpenseLog,
     benchmark: CostBenchmark?,

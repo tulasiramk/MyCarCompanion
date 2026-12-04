@@ -44,6 +44,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             }
         }
+        viewModelScope.launch {
+            AppEventBus.restoreCompleted.collect { _monthlyBudgets.value = loadMonthlyBudgets() }
+        }
         runCatching { Scheduler.ensureScheduled(appContext) }
     }
 

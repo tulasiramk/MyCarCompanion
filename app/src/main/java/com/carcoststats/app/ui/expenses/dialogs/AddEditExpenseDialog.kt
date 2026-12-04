@@ -67,6 +67,9 @@ import com.carcoststats.app.ui.common.TripChipRow
 import com.carcoststats.app.ui.common.formatCurrency
 import com.carcoststats.app.ui.common.formatDate
 import com.carcoststats.app.ui.common.formatKm
+import com.carcoststats.app.ui.expenses.CostCataloguePickerSheet
+import com.carcoststats.app.ui.expenses.classificationColor
+import com.carcoststats.app.ui.expenses.components.QUICK_TITLES
 import com.carcoststats.app.ui.expenses.receipts.ReceiptField
 import com.carcoststats.app.ui.expenses.receipts.ReceiptScanPanel
 

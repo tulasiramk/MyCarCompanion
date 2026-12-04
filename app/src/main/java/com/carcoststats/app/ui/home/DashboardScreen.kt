@@ -130,6 +130,7 @@ import com.carcoststats.app.ui.fuel.VehicleFuelComparison
 // Fuel first, then everything else spent, then the ownership picture
 private val TAB_TITLES = listOf("Fuel", "Spending", "Ownership")
 
+@Composable
 fun DashboardScreen(
     state: CarCostDataState,
     dateFormat: DateFormatOption,

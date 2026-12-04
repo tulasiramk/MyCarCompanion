@@ -18,6 +18,9 @@ object AppEventBus {
     private val _undoEvents = MutableSharedFlow<UndoEvent>(extraBufferCapacity = 1)
     val undoEvents: SharedFlow<UndoEvent> = _undoEvents.asSharedFlow()
 
+    private val _restoreCompleted = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val restoreCompleted: SharedFlow<Unit> = _restoreCompleted.asSharedFlow()
+
     private val _startupError = MutableStateFlow<String?>(null)
     val startupError: StateFlow<String?> = _startupError.asStateFlow()
 
@@ -25,12 +28,16 @@ object AppEventBus {
         _undoEvents.tryEmit(event)
     }
 
+    fun notifyRestoreCompleted() {
+        _restoreCompleted.tryEmit(Unit)
+    }
+
     fun setStartupError(message: String?) {
         _startupError.value = message
     }
 
     fun afterDataChange(appContext: Context) {
-        runCatching { QuickAddWidgetProvider.updateAll(appContext) }
+        runCatching { QuickAddWidgetProvider.refresh(appContext) }
         runCatching { Scheduler.ensureScheduled(appContext) }
     }
 }

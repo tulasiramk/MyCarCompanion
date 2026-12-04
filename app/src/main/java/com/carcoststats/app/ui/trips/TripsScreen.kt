@@ -79,6 +79,7 @@ import com.carcoststats.app.ui.common.formatDate
 import com.carcoststats.app.ui.common.formatKm
 import com.carcoststats.app.ui.expenses.ExpenseEntryHost
 
+@Composable
 fun TripsScreen(
     state: CarCostDataState,
     dateFormat: DateFormatOption,

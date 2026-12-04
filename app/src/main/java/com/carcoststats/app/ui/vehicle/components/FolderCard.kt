@@ -42,6 +42,7 @@ import com.carcoststats.app.ui.common.formatDate
 import com.carcoststats.app.ui.common.formatKm
 
 
+@Composable
 internal fun FolderCard(
     title: String,
     subtitle: String,

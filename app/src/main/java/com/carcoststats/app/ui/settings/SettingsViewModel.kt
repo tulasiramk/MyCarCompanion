@@ -17,6 +17,9 @@ import com.carcoststats.app.data.model.AppTextSize
 import com.carcoststats.app.data.model.AppThemeMode
 import com.carcoststats.app.data.model.DateRange
 import com.carcoststats.app.platform.report.PdfExporter
+import com.carcoststats.app.data.documents.DocumentStore
+import com.carcoststats.app.data.receipts.ReceiptStore
+import com.carcoststats.app.platform.work.Scheduler
 import com.carcoststats.app.platform.security.AppLock
 import com.carcoststats.app.ui.common.AppEventBus
 import kotlinx.coroutines.Dispatchers
@@ -247,7 +250,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         _backupStatus.value = null
                         _pendingRestore.value = PendingRestore(
                             preview = staged.preview,
-                            hasExistingData = uiState.value.hasVehicles,
+                            hasExistingData = repository.state.value.hasVehicles,
                             staged = staged
                         )
                     }
@@ -284,7 +287,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     withContext(Dispatchers.IO) { BackupManager.createSafetyBackup(appContext) }
                 }
                 val restored = repository.restoreBackup(pending.staged.parsed.payload, mode)
-                _monthlyBudgets.value = loadMonthlyBudgets()
+                AppEventBus.notifyRestoreCompleted()
                 restored
             }
             outcome.onSuccess { res ->
@@ -343,7 +346,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun exportPdfReport(range: DateRange = DateRange.ALL, onDone: (Uri?) -> Unit) {
         viewModelScope.launch {
             val uri = withContext(Dispatchers.IO) {
-                runCatching { PdfExporter.export(appContext, uiState.value, range, repository.readCostOptions(uiState.value.activeVehicleId)) }.getOrNull()
+                runCatching { PdfExporter.export(appContext, repository.state.value, range, repository.readCostOptions(repository.state.value.activeVehicleId)) }.getOrNull()
             }
             onDone(uri)
         }
@@ -351,5 +354,4 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
 
     fun getCsvExportText(): String = repository.buildCsvSummary()
-}
 }

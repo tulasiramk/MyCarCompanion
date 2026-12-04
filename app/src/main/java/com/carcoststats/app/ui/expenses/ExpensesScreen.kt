@@ -340,4 +340,3 @@ fun ExpensesScreen(
     }
 }
 
-@Composable

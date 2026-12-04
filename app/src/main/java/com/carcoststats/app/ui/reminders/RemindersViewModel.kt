@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.carcoststats.app.data.db.CarCostRepository
+import com.carcoststats.app.data.model.ExpenseLog
 import com.carcoststats.app.data.model.ReminderItem
 import com.carcoststats.app.data.model.ReminderType
 import com.carcoststats.app.data.reminders.expenseCategoryFor
@@ -79,7 +80,7 @@ class RemindersViewModel(application: Application) : AndroidViewModel(applicatio
 
 
     fun deleteReminder(id: Long) {
-        val removed = uiState.value.reminders.firstOrNull { it.id == id }
+        val removed = repository.state.value.reminders.firstOrNull { it.id == id }
         viewModelScope.launch {
             repository.deleteReminder(id)
             AppEventBus.afterDataChange(appContext)

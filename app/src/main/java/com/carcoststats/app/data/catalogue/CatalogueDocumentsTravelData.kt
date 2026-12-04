@@ -82,4 +82,3 @@ internal val documentsAndTravelItems: List<CostCatalogueItem> = listOf(
         CostCatalogueItem("carpooling_related_vehicle_expense", "Carpooling-related vehicle expense", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.5", "Trip-Related Vehicle Expenses", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, ""),
         CostCatalogueItem("other_trip_related_vehicle_expense", "Other trip-related vehicle expense", CatalogueMainCategory.TOLL_PARKING_CHARGES, "10.5", "Trip-Related Vehicle Expenses", AccountingClassification.RUNNING_COST, ExpenseCategory.OTHER, TransactionType.EXPENSE, emptyList(), false, "")
     )
-)

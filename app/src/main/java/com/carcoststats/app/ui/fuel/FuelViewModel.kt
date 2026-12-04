@@ -65,7 +65,7 @@ class FuelViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteFuelLog(id: Long) {
-        val removed = uiState.value.fuelLogs.firstOrNull { it.log.id == id }?.log
+        val removed = repository.state.value.fuelLogs.firstOrNull { it.log.id == id }?.log
         viewModelScope.launch {
             repository.deleteFuelLog(id)
             AppEventBus.afterDataChange(appContext)

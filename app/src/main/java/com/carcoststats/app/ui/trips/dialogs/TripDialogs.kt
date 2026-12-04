@@ -76,6 +76,7 @@ import com.carcoststats.app.ui.common.formatKm
 import com.carcoststats.app.ui.expenses.ExpenseEntryHost
 
 
+@Composable
 internal fun TripFormDialog(
     title: String,
     initial: Trip?,

@@ -18,7 +18,7 @@ class MaintenanceViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             repository.addMaintenanceRecord(
                 MaintenanceRecord(
-                    vehicleId = uiState.value.activeVehicleId, categoryId = categoryId,
+                    vehicleId = repository.state.value.activeVehicleId, categoryId = categoryId,
                     date = date, odometerKm = odometerKm, notes = notes
                 ),
                 cost

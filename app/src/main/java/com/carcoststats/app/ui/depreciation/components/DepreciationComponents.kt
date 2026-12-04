@@ -77,6 +77,7 @@ import com.carcoststats.app.ui.common.parseScenarioAdjustments
 import com.carcoststats.app.ui.expenses.CostClassificationGuideCard
 
 
+@Composable
 internal fun ScenarioTile(label: String, sub: String, value: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.padding(vertical = 4.dp),

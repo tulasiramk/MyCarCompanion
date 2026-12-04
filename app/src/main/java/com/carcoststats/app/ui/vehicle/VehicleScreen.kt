@@ -756,4 +756,3 @@ fun VehicleScreen(
     }
 }
 
-@Composable

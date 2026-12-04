@@ -322,4 +322,3 @@ internal fun TripDetail(
     }
 }
 
-@Composable

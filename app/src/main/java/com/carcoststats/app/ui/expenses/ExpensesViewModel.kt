@@ -105,8 +105,8 @@ class ExpensesViewModel(application: Application) : AndroidViewModel(application
     /** Updates an existing multi-item bill in place: updates matched IDs, inserts new lines, and deletes removed lines. */
     fun saveBillChanges(existingIds: List<Long>, updated: List<NewExpense>) {
         viewModelScope.launch {
-            val existingById = uiState.value.expenseLogs.associateBy { it.id }
-            val vehicleId = uiState.value.activeVehicleId
+            val existingById = repository.state.value.expenseLogs.associateBy { it.id }
+            val vehicleId = repository.state.value.activeVehicleId
             updated.forEachIndexed { idx, e ->
                 val targetId = existingIds.getOrNull(idx)
                 val prev = targetId?.let { existingById[it] }
@@ -173,7 +173,7 @@ class ExpensesViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun deleteExpenseLog(id: Long) {
-        val removed = uiState.value.expenseLogs.firstOrNull { it.id == id }
+        val removed = repository.state.value.expenseLogs.firstOrNull { it.id == id }
         viewModelScope.launch {
             repository.deleteExpenseLog(id)
             AppEventBus.afterDataChange(appContext)
