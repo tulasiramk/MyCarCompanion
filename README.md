@@ -7,11 +7,11 @@ An offline-first Android app (Kotlin + Jetpack Compose) that tracks what your ca
 - **Fuel**: fill-ups with live price per litre, tank-to-tank mileage (km/L, L/100 km or mpg), best/worst mileage, a next fill-up forecast, recent-station chips, sanity checks, receipts and OCR, grouped by month.
 - **Costs**: expenses (service, spares, insurance, tolls, fines, food, accommodation...) and **Trips** with cost per km and per day, plus optional carpool earnings and net cost.
 - **Care**: reminders (date and/or odometer, repeating) and maintenance history with next-service prediction.
-- **Garage**: vehicle details, purchase cost, loan and EMI, insurance renewal, the document locker and depreciation / sell-now value. Several vehicles are supported; archive one without losing its history.
-- **Settings** (gear icon): theme, backup and restore (optionally AES-256 encrypted), auto-backup, CSV import/export, PDF report, app lock, archived vehicles, danger zone.
+- **Garage**: vehicle details, purchase cost, loan and EMI (with optional auto-count of EMIs paid from the due date), insurance renewal, and archive / restore of vehicles. Several vehicles are supported; archive one without losing its history.
+- **Settings** (gear icon): currency and units, theme, depreciation defaults (resale scenarios -5% / 0% / +5%), backup and restore (optionally AES-256 encrypted), auto-backup, CSV import/export, PDF report, app lock.
 - **Android Auto**: a glanceable summary (odometer, what needs attention, next service, documents, fuel economy, total cost). Information only, and document numbers are never shown.
 
-See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+See [docs/CHANGELOG.md](docs/CHANGELOG.md) for what changed in each version.
 
 ## Build via GitHub Actions
 1. Push the contents of this folder (the one that contains `app/` and `build.gradle.kts`) to your GitHub repository on `main` or `master`.

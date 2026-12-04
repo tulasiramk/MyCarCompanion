@@ -1,0 +1,155 @@
+# Changelog
+
+## 1.9.0 (versionCode 15)
+
+Same application ID and signing identity: installs over 1.8.x and keeps your data. Database version 14 -> 15
+(adds the new scenario and EMI columns; existing values are converted once).
+
+- **Resale scenarios are now -5% / 0% / +5%**: Conservative, Average and Optimistic are signed adjustments to the
+  estimated value (range -50% to +50%, ascending order enforced). Average (0%) is the single figure behind
+  "sell today", net ownership cost and the vehicle's resale estimate. The defaults can be changed for every vehicle in
+  Settings > Depreciation defaults, and per vehicle in Value & Depreciation. Old settings still on the previous
+  15 / 10 / 5 haircuts become -5 / 0 / +5; customised ones are converted (a 12% haircut becomes -12%), in the
+  database and in old backups.
+- **One currency for the whole app**, chosen in Settings > General. The currency pickers in Garage > Vehicle details
+  and in first-vehicle setup are gone. Existing installs take the currency of their first active vehicle.
+- **Settings and Garage split by use**: Garage holds what differs per car (details, purchase cost, loan and EMI,
+  insurance, archive and restore vehicles); Settings holds the app-wide options (General, Appearance, Depreciation
+  defaults, Backup and data, App lock). Menu entries are now "Garage" and "Settings".
+- **Auto-count EMIs**: in Loan & EMI switch on "Auto-count EMIs paid" and set the first EMI due date. EMIs paid are
+  counted from the calendar (an EMI counts on its due date, a 31st falls on the last day of shorter months, capped at
+  the tenure). Remaining balance, interest paid and the dashboard follow the automatic count; the next due date is
+  shown. With the switch off the manual figure works as before.
+
+## 1.8.0 (versionCode 14)
+
+Same application ID and signing identity: installs over 1.7.0 and keeps your data. No database change.
+
+- **Timeline replaces the Care tab**: every log in one list, newest first and grouped by month: fuel fill-ups,
+  costs, service records and trips, with a rail and a coloured dot per kind. Filter by kind, search, and pick a date
+  range. A service that has its own cost shows once (as the service, carrying the cost), so nothing is counted twice.
+  Tapping a row opens it where it can be edited. The + button on Home and Timeline now adds fuel or a cost
+  in place instead of switching tabs.
+- **Care moved to the bell** beside Settings, with a badge for how many things need attention. It opens with a back
+  arrow to wherever you came from.
+- **Vehicle name at the top right** with a drop-down: switch vehicles, or choose "Manage vehicles". It is shown even
+  with a single vehicle. The screen title now sits on the left.
+- **Quick add for costs**: order is now What for, Amount, Odometer. Several items can share one bill ("Add another
+  item to this bill"): each is saved as its own cost with its own category, sharing the date, odometer, vendor,
+  photo and trip. A bill photo can be attached (camera or gallery, with the optional scan to fill vendor, date and
+  amount). Insurance shows a due date, one year from the start unless you change it.
+- **Cost cards**: the receipt now shows as an attachment symbol under the three-dot menu and is no longer in the menu.
+- **Home stats order** is now Fuel, Spending, Ownership.
+
+## 1.7.0 (versionCode 13)
+
+Same application ID and signing identity: installs over 1.6.0 and keeps your data. Database version 13 -> 14
+(additive: two optional text columns on trips).
+
+- **Smart Add for costs**: one short sheet (amount, what for, date, trip) replaces the old "browse three levels
+  of catalogue first" route. Type a few letters to search the catalogue, or tap a chip: your favourites and recent
+  items, plus Toll, Parking, Service, Oil change, Puncture, Insurance, Challan, PUC, Food, Stay. The category and
+  classification are filled in for you. "More details" opens the full form with everything carried over;
+  "Browse all categories" still opens the full catalogue. Home's + button now opens it in place instead of
+  switching tabs.
+- **Trip chip on every add form**: costs and fuel fill-ups can be filed under a trip as they are added (the
+  automatic trip is pre-selected). Costs added from inside a trip now get full catalogue classification, which the
+  old trip dialog skipped.
+- **Trip routes (optional)**: From / To on a trip, with one-tap suggestions from earlier trips; the route shows on
+  trip cards and details, and "Your routes" shows the average cost and cost per km for routes you have driven twice
+  or more. Included in backups (older backups restore fine).
+- **Costs list**: the ten numbered category chips became one "Category" menu that lists only groups that have
+  entries; entries are tap-to-edit with a small overflow menu (swipe-to-delete is unchanged). Meals and stays no
+  longer show up under "Needs review"; they have their own "Food & stay" group.
+- **Fixes**: the "Fastag recharge" quick title is gone (a recharge is a wallet top-up, not a cost, and counting it
+  double-counts tolls); editing an older insurance entry no longer shows the vehicle's current due date.
+
+## 1.6.0 (versionCode 12)
+
+Same application ID and signing identity: installs over 1.5.2 and keeps your data. Database version 8 -> 9
+(additive: two optional columns on trips).
+
+- **Carpool earnings (optional)**: a trip can record what riders paid you and how many there were. The trip
+  shows your net cost, net cost per km and how much of the trip carpooling covered; trip history and the PDF
+  report include the totals. Trips without carpooling look and behave exactly as before. Backups carry the
+  new fields (older backups restore fine).
+- **Minimalist Home**: one calm hero card (spend, change vs previous period, a thin budget line, odometer,
+  cost per day). Budget details, fuel insights and the setup checklist sit behind one "More insights" row.
+  The period change is red when spending went up and green when it went down.
+- **Cleaner look**: cards no longer have outlines; titles use a lighter weight; stat tiles are borderless.
+- **Quick add**: the "+" button now opens a short sheet (Fuel, Expense, Trip) instead of fanning out.
+- **Units**: choose how mileage is shown (km/L, L/100 km, mpg US or UK) and the digit grouping (Indian or
+  international) in Settings > App Appearance. Stored data is unchanged; distances are still in km and fuel in litres.
+- **Fuel**: best / worst mileage line, a next fill-up forecast (date and rough cost, from your recent
+  fill-ups), and one-tap recent-station chips that also fill in the last price paid there.
+- **Fuel type and electric cars**: each vehicle can be Petrol, Diesel, Hybrid, CNG or Electric (Garage > vehicle). Wording and units follow it: "Charge", kWh and km/kWh for electric; kg and km/kg for CNG. Existing vehicles stay Petrol. Backups carry the fuel type.
+- **Widget with real data**: the home-screen widget now shows the top lines of your car summary (spend, next service, what needs attention) above Add fuel / Add expense, and refreshes when you leave the app and every 30 minutes. If the summary can't be read, the buttons still work. Remove and re-add the widget once if it keeps the old small size.
+- **Tyres, battery and fines**: new reminder types Battery and Fine / Challan, plus one-tap quick starts (tyre rotation every 10,000 km, tyre pressure monthly, battery check every 6 months, pay a fine within 30 days). They repeat automatically once marked done.
+- **Service cost benchmark**: an expense that is 15% or more above or below your usual for the same kind of job shows "30% above your usual Rs 2,000" (needs 3 earlier entries; only your own history is used).
+- **Pre-trip checklist**: a quick tick-list when creating a trip (electric cars get battery and cable items instead of fuel and oil).
+- **Swipe to delete**: swipe a fuel or expense row left; it asks for the usual confirmation, so a stray swipe never deletes anything.
+- **Backups**: each vehicle's monthly budget is now saved in backups and restored onto the right vehicle.
+- **Tests**: new tests for carpool maths, the fuel forecast, station helpers and unit conversion;
+  the schema-version assertion is now 9.
+
+## 1.5.2
+
+Same application ID and signing identity: installs over 1.5.1 and keeps your data. No database changes.
+
+- **Navigation**: tabs are now Home / Fuel / Costs / Care / Garage. The top bar shows the active vehicle (name and plate) with a gear icon for Settings; the vehicle switcher appears when you have more than one vehicle.
+- **Home**: the car header, period picker and hero card are merged into one card with a "vs previous period" change. The three quick-add buttons are replaced by one speed-dial "+" button (Fuel, Expense, Trip). The third tile shows **True cost / km** (running cost plus depreciation) when a resale value is set.
+- **Needs attention**: one list that combines reminders, service due, document expiries and the insurance renewal. Tapping a row opens the right screen. The Android Auto car screen's first row now shows the same count.
+- **Settings screen**: appearance, backup and data, app lock, PDF/CSV export, archived vehicles and the danger zone moved out of Garage. Garage now starts with an at-a-glance summary of the vehicle.
+- **Monthly budget**: optional per-vehicle budget with a progress bar, amount left and a rough month-end estimate (stored on the phone, not in backups).
+- **Fuel insights**: notes when mileage or fuel price moves noticeably against your recent average.
+- **Complete your garage**: a dismissible checklist for purchase cost, insurance date, first fill-up, documents, reminders/service and backup.
+- **Trip mode**: the ongoing trip is shown on Home, with a switch to file new fuel and expense entries under it automatically.
+- **Lists**: Fuel and Expenses are grouped by month with each month's total; empty screens have an "Add first..." button.
+- **PDF report**: now also includes service history, document list (no document numbers) and the depreciation estimate.
+- **Tests**: repaired `V151FeaturesTest` (it did not compile: missing constructor arguments, mangled string quotes, renamed date-range values, raw control characters), so `testDebugUnitTest` can run again.
+
+## 1.5.1
+
+- **Navigation & Layout**: Unified Scaffold FAB handling in `MainActivity`, preserved sub-tab selection (`rememberSaveable`), removed the duplicate vehicle switcher in `Garage`, and updated stale `"Car & Backup"` / `"All Maintenance"` labels.
+- **Receipts & OCR**: Added magic-byte format detection and a 25 MB size cap for receipt imports, `2200px` OCR scaling with OOM fallback, and direct **Receipt** viewing buttons on Fuel and Expense cards.
+- **Dashboard & Charts**: Added `+ Fuel`, `+ Expense`, and `+ Trip` quick actions, clickable `Coming up` reminders and backup warnings, short month/year labels with gridlines on charts, and `StatTile` overflow protection.
+- **Forms & Garage**: Upgraded Fuel, Expense, and Reminder forms to keyboard-aware `ModalBottomSheet`s, added immediate save toasts, separated `Clear All Logs` into a **Danger Zone**, and added non-destructive **Vehicle Archiving** (DB v8).
+- **Backup & Reports**: Added optional AES-256-GCM passphrase encryption for backups (backwards-compatible with v1–v3) and date-range filtered PDF reports with category/monthly charts and trip summaries.
+
+## 1.5.0 (versionCode 9)
+
+Application ID `com.carcoststats.app` and the signing identity are unchanged, so this installs over 1.4.1
+and keeps your data.
+
+### Added
+- **Maintenance**: service history, per-vehicle intervals (by km and/or months), custom categories,
+  next-service prediction, overdue/upcoming notifications. A service cost is filed as a normal expense.
+- **Trips**: group fuel and expense entries (toll, parking, food, accommodation, other) into trips; cost per
+  km and per day, breakdown, comparison between trips and yearly history. New expense categories: Food,
+  Accommodation.
+- **Fuel analytics**: cost per km, average monthly spend, monthly spend chart, price-per-litre trend,
+  vehicle-vs-vehicle comparison; fill-ups without an odometer reading are left out of mileage instead of
+  producing nonsense.
+- **Document locker**: RC, insurance, PUC, driving licence, invoices and other documents (PDF/image) in
+  private app storage, with expiry tracking and renewal notifications.
+- **Receipt scanning**: on-device text recognition suggests name, date, total (and litres for fuel). Nothing
+  is saved until you confirm.
+- **Depreciation calculator**: estimated value, resale estimate, net ownership cost, value chart, editable
+  assumptions. Estimates only, not a market valuation.
+- **Backup format v3**: checksums, record counts, preview before restore, validation, replace-or-merge,
+  safety copy before replacing, atomic (transactional) restore. v1/v2 backups still restore.
+- **UI**: vehicle switcher in the top bar, width-capped layouts for tablets, "Coming up" dashboard card.
+- **Android Auto**: summary screen limited to the car's row limit; real host allowlist.
+
+### Changed
+- "Clear All Logs" now asks for confirmation.
+- Signing credentials are read only from environment variables; release builds fail if they are missing.
+- Database schema version 5 -> 6 (additive: new tables only, no existing table or row is modified).
+
+### Known limitations
+- Android Auto: this app does not fit any category Google supports for Android Auto, so it cannot be
+  distributed to Android Auto through Google Play. Sideloaded, it works with "Unknown sources" enabled in
+  Android Auto's developer settings.
+- Receipt text recognition reads Latin script only (English). PDFs are not read.
+- Document files are kept out of Google cloud backup (included in phone-to-phone transfer and in the app's
+  own backup).

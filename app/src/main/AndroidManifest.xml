@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application
-        android:name=".CarApp"
+        android:name=".platform.app.CarApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -37,7 +37,7 @@
         </activity>
 
         <receiver
-            android:name=".widget.QuickAddWidgetProvider"
+            android:name=".platform.widget.QuickAddWidgetProvider"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -58,7 +58,7 @@
         </provider>
 
         <service
-            android:name=".auto.CarCompanionCarAppService"
+            android:name=".platform.auto.CarCompanionCarAppService"
             android:exported="true">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />

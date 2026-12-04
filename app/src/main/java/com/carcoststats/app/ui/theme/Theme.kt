@@ -21,9 +21,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.carcoststats.app.data.AppColorScheme
-import com.carcoststats.app.data.AppTextSize
-import com.carcoststats.app.data.ExpenseCategory
+import com.carcoststats.app.data.model.AppColorScheme
+import com.carcoststats.app.data.model.AppTextSize
+import com.carcoststats.app.data.model.ExpenseCategory
 
 // ---- Brand colours (names kept so existing screens keep compiling) ----
 val SlatePrimary = Color(0xFF1D4ED8)

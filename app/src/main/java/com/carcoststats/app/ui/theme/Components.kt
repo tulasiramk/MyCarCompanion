@@ -284,7 +284,7 @@ val MaxContentWidth = 720.dp
  */
 @Composable
 fun VehicleSwitcher(
-    vehicles: List<com.carcoststats.app.data.CarProfile>,
+    vehicles: List<com.carcoststats.app.data.model.CarProfile>,
     activeVehicleId: Long,
     onSwitch: (Long) -> Unit,
     modifier: Modifier = Modifier,
