@@ -139,9 +139,9 @@ internal data class Slice(
 internal data class EconPoint(val date: String, val value: Double, val fills: Int)
 
 @Composable
-
 internal fun categoryColor(cat: ExpenseCategory): Color = CategoryColors.of(cat)
 
+@Composable
 internal fun buildSlices(
     fuelEntries: List<EntryLine>,
     expenses: List<com.carcoststats.app.data.model.ExpenseLog>

@@ -1,9 +1,11 @@
 package com.carcoststats.app.ui.vehicle
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.carcoststats.app.data.backup.BackupManager
 import com.carcoststats.app.data.db.CarCostRepository
 import com.carcoststats.app.data.documents.DocumentStore
 import com.carcoststats.app.data.documents.VehicleDocument
@@ -19,9 +21,10 @@ import kotlinx.coroutines.withContext
 
 class VehicleViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
+    private val prefs = application.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
     private val repository = CarCostRepository.getInstance(application)
 
-    fun getCostOptions(vehicleId: Long = uiState.value.activeVehicleId): VehicleCostOptions =
+    fun getCostOptions(vehicleId: Long = repository.state.value.activeVehicleId): VehicleCostOptions =
         repository.readCostOptions(vehicleId)
 
     fun updateCostOptions(vehicleId: Long, options: VehicleCostOptions) {
