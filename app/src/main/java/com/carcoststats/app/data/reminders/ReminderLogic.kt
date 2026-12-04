@@ -1,0 +1,82 @@
+package com.carcoststats.app.data.reminders
+
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import com.carcoststats.app.data.model.ExpenseCategory
+import com.carcoststats.app.data.model.ReminderItem
+import com.carcoststats.app.data.model.ReminderType
+
+enum class ReminderStage { NONE, ODO_SOON, WEEK, TOMORROW, TODAY, OVERDUE }
+
+/** Most urgent stage across the date and odometer targets of a reminder. */
+fun reminderStage(dueDate: String, dueOdometerKm: Int, currentOdoKm: Int, today: LocalDate = LocalDate.now()): ReminderStage {
+    val daysLeft = runCatching {
+        if (dueDate.isBlank()) null else ChronoUnit.DAYS.between(today, LocalDate.parse(dueDate))
+    }.getOrNull()
+    val odoLeft = if (dueOdometerKm > 0) dueOdometerKm - currentOdoKm else null
+
+    val dateStage = when {
+        daysLeft == null -> ReminderStage.NONE
+        daysLeft < 0 -> ReminderStage.OVERDUE
+        daysLeft == 0L -> ReminderStage.TODAY
+        daysLeft == 1L -> ReminderStage.TOMORROW
+        daysLeft <= 7L -> ReminderStage.WEEK
+        else -> ReminderStage.NONE
+    }
+    val odoStage = when {
+        odoLeft == null -> ReminderStage.NONE
+        odoLeft <= 0 -> ReminderStage.OVERDUE
+        odoLeft <= 500 -> ReminderStage.ODO_SOON
+        else -> ReminderStage.NONE
+    }
+    return if (dateStage.ordinal >= odoStage.ordinal) dateStage else odoStage
+}
+
+fun expenseCategoryFor(type: ReminderType): ExpenseCategory = when (type) {
+    ReminderType.SERVICE -> ExpenseCategory.SERVICE
+    ReminderType.INSURANCE -> ExpenseCategory.INSURANCE
+    ReminderType.TYRES, ReminderType.BATTERY -> ExpenseCategory.MAINTENANCE
+    ReminderType.PUC, ReminderType.OTHER -> ExpenseCategory.OTHER
+    ReminderType.CHALLAN -> ExpenseCategory.OTHER
+}
+
+/** Next due date / odometer after a repeating reminder is marked done. Returns null when it does not repeat. */
+fun nextDueAfterDone(item: ReminderItem, doneDate: String, doneOdoKm: Int): Pair<String, Int>? {
+    if (item.repeatEveryKm <= 0 && item.repeatEveryMonths <= 0) return null
+    val newDate = if (item.repeatEveryMonths > 0) {
+        runCatching { LocalDate.parse(doneDate).plusMonths(item.repeatEveryMonths.toLong()).toString() }.getOrDefault("")
+    } else ""
+    val newOdo = if (item.repeatEveryKm > 0 && doneOdoKm > 0) doneOdoKm + item.repeatEveryKm else 0
+    return newDate to newOdo
+}
+
+/** A reminder that needs attention soon, paired with how urgent it is. */
+data class UpcomingReminder(val item: ReminderItem, val stage: ReminderStage)
+
+/**
+ * Reminders that are overdue or due soon (date within a week, or odometer within 500 km),
+ * most urgent first, then earliest due date. Used by the dashboard "Coming up" card.
+ */
+fun upcomingReminders(
+    reminders: List<ReminderItem>,
+    currentOdoKm: Int,
+    today: LocalDate = LocalDate.now(),
+    limit: Int = 3
+): List<UpcomingReminder> =
+    reminders
+        .map { UpcomingReminder(it, reminderStage(it.dueDate, it.dueOdometerKm, currentOdoKm, today)) }
+        .filter { it.stage != ReminderStage.NONE }
+        .sortedWith(
+            compareByDescending<UpcomingReminder> { it.stage.ordinal }
+                .thenBy { it.item.dueDate.ifBlank { "9999-12-31" } }
+        )
+        .take(limit)
+
+fun reminderStageLabel(stage: ReminderStage): String = when (stage) {
+    ReminderStage.OVERDUE -> "Overdue"
+    ReminderStage.TODAY -> "Due today"
+    ReminderStage.TOMORROW -> "Due tomorrow"
+    ReminderStage.WEEK -> "Due this week"
+    ReminderStage.ODO_SOON -> "Due within 500 km"
+    ReminderStage.NONE -> ""
+}
