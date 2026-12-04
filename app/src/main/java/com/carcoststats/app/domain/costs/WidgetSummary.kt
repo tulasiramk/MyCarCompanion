@@ -108,8 +108,7 @@ object WidgetSummaryBuilder {
         } else {
             formatCurrency(monthSpend, cur)
         }
-        val compactSummary = "$carName • $odoText
-Month: $compactAmount"
+        val compactSummary = "$carName • $odoText\nMonth: $compactAmount"
 
         return WidgetSummaryData(
             carName = carName,

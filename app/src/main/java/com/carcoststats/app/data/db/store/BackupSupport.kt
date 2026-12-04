@@ -8,7 +8,8 @@ import com.carcoststats.app.data.backup.RestoreResult
 import com.carcoststats.app.data.backup.SpreadsheetPasteParser
 import com.carcoststats.app.data.backup.TripBackup
 import com.carcoststats.app.data.backup.VehicleBackup
-import com.carcoststats.app.data.backup.documentKey
+import com.carcoststats.app.data.backup.toDocument
+import com.carcoststats.app.data.documents.documentKey
 import com.carcoststats.app.data.db.CarCostDataState
 import com.carcoststats.app.data.db.CarCostDatabaseHelper
 import com.carcoststats.app.data.db.ExpenseMigration
@@ -391,7 +392,7 @@ internal class BackupSupport(
 
     fun buildCsvSummary(s: CarCostDataState): String {
         val sb = StringBuilder()
-        fun esc(v: String) = v.replace(""", """")
+        fun esc(v: String) = v.replace("\"", "\"\"")
         val isEv = s.carProfile.fuelType.isElectric
         val qtyHeader = if (isEv) "kWh" else "Liters"
         sb.appendLine("Type,Date,OdometerKm,CategoryOrStation,TitleOrNotes,$qtyHeader,Cost(${s.carProfile.currencySymbol}),BillId,ChargerType,BatteryStart,BatteryEnd")
@@ -420,7 +421,7 @@ internal class BackupSupport(
             val bStartCol = fuelRow?.batteryStartPercent?.toString().orEmpty()
             val bEndCol = fuelRow?.batteryEndPercent?.toString().orEmpty()
             sb.appendLine(
-                "$typeCol,${row.date},${row.odometerKm},"${esc(row.detail)}","${esc(row.title)}",$litersCol,$costCol,"${esc(row.billId)}","${esc(chargerCol)}",$bStartCol,$bEndCol"
+                "$typeCol,${row.date},${row.odometerKm},\"${esc(row.detail)}\",\"${esc(row.title)}\",$litersCol,$costCol,\"${esc(row.billId)}\",\"${esc(chargerCol)}\",$bStartCol,$bEndCol"
             )
         }
         return sb.toString()

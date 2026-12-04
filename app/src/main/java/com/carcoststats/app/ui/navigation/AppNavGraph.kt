@@ -379,16 +379,14 @@ internal fun MoreHubScreen(
     vehicleName: String,
     onSelect: (MoreDestination) -> Unit
 ) {
-    val items = remember(reminderCount, tripCount, documentCount, vehicleName) {
-        listOf(
-            MoreMenuItem(MoreDestination.MAINTENANCE, stringResource(R.string.nav_maintenance_reminders), pluralStringResource(R.plurals.nav_active_reminders, reminderCount, reminderCount), Icons.Default.Build),
-            MoreMenuItem(MoreDestination.TRIPS, stringResource(R.string.nav_trips), pluralStringResource(R.plurals.nav_recorded_trips, tripCount, tripCount), Icons.Default.Place),
-            MoreMenuItem(MoreDestination.DOCUMENTS, stringResource(R.string.nav_documents), pluralStringResource(R.plurals.nav_saved_documents, documentCount, documentCount), Icons.Default.Description),
-            MoreMenuItem(MoreDestination.VEHICLE, stringResource(R.string.nav_garage), vehicleName, Icons.Default.DirectionsCar),
-            MoreMenuItem(MoreDestination.VALUE, stringResource(R.string.nav_value_depreciation), stringResource(R.string.nav_value_subtitle), Icons.AutoMirrored.Filled.TrendingDown),
-            MoreMenuItem(MoreDestination.SETTINGS, stringResource(R.string.nav_settings), stringResource(R.string.nav_settings_subtitle), Icons.Default.Settings)
-        )
-    }
+    val items = listOf(
+        MoreMenuItem(MoreDestination.MAINTENANCE, stringResource(R.string.nav_maintenance_reminders), pluralStringResource(R.plurals.nav_active_reminders, reminderCount, reminderCount), Icons.Default.Build),
+        MoreMenuItem(MoreDestination.TRIPS, stringResource(R.string.nav_trips), pluralStringResource(R.plurals.nav_recorded_trips, tripCount, tripCount), Icons.Default.Place),
+        MoreMenuItem(MoreDestination.DOCUMENTS, stringResource(R.string.nav_documents), pluralStringResource(R.plurals.nav_saved_documents, documentCount, documentCount), Icons.Default.Description),
+        MoreMenuItem(MoreDestination.VEHICLE, stringResource(R.string.nav_garage), vehicleName, Icons.Default.DirectionsCar),
+        MoreMenuItem(MoreDestination.VALUE, stringResource(R.string.nav_value_depreciation), stringResource(R.string.nav_value_subtitle), Icons.AutoMirrored.Filled.TrendingDown),
+        MoreMenuItem(MoreDestination.SETTINGS, stringResource(R.string.nav_settings), stringResource(R.string.nav_settings_subtitle), Icons.Default.Settings)
+    )
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = AppSpacing.ScreenHorizontal),
         contentPadding = PaddingValues(top = 12.dp, bottom = 84.dp),

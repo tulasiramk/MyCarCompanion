@@ -423,10 +423,12 @@ fun DashboardScreen(
         when (statsBlock) {
             0 -> {
                 val months = stats.monthlyBreakdown.take(12).reversed()
-                val yoy = remember(state.fuelLogs, state.expenseLogs, range) {
-                    prepareYearOverYearComparison(state.fuelLogs.map { it.log }, state.expenseLogs, range)
+                if (months.isNotEmpty()) item {
+                    val yoy = remember(state.fuelLogs, state.expenseLogs, range) {
+                        prepareYearOverYearComparison(state.fuelLogs.map { it.log }, state.expenseLogs, range)
+                    }
+                    MonthlyChart(months, cur, yoy)
                 }
-                if (months.isNotEmpty()) item { MonthlyChart(months, cur, yoy) }
                 item { CategoryCard(slices, periodTotal, range, cur, dateFormat) }
                 if (stats.yearlyBreakdown.isNotEmpty()) {
                     item {

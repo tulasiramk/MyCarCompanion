@@ -16,6 +16,9 @@ import com.carcoststats.app.data.db.dao.FuelDao
 import com.carcoststats.app.data.db.dao.MaintenanceDao
 import com.carcoststats.app.data.db.dao.TripDao
 import com.carcoststats.app.data.db.dao.VehicleDao
+import com.carcoststats.app.data.db.dao.dbl
+import com.carcoststats.app.data.db.dao.int
+import com.carcoststats.app.data.db.dao.lng
 import com.carcoststats.app.data.db.dao.str
 import com.carcoststats.app.data.model.CarProfile
 import com.carcoststats.app.data.model.ExpenseCategory

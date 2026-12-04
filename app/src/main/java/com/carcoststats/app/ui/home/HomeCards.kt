@@ -89,6 +89,7 @@ private fun severityTone(severity: AttentionSeverity): SemanticTone = when (seve
     AttentionSeverity.UPCOMING -> SemanticTone.NEUTRAL
 }
 
+@Composable
 private fun severityLabel(severity: AttentionSeverity): String = when (severity) {
     AttentionSeverity.OVERDUE -> stringResource(R.string.home_overdue)
     AttentionSeverity.DUE_SOON -> stringResource(R.string.home_due_soon)
@@ -349,7 +350,7 @@ fun SetupChecklistCard(
         Column(modifier = Modifier.padding(start = 14.dp, top = 8.dp, end = 4.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.home_complete_garage)), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.home_complete_garage), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(
                         stringResource(R.string.home_done_progress, doneCount, items.size),
                         style = MaterialTheme.typography.bodySmall,
@@ -500,7 +501,7 @@ fun InsightsToggle(
             .padding(horizontal = 4.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(stringResource(R.string.home_more_insights)), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(stringResource(R.string.home_more_insights), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         if (count > 0) {
             Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.width(6.dp))

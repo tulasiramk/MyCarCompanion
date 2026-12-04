@@ -103,22 +103,22 @@ fun prepareYearOverYearComparison(
     today: LocalDate = LocalDate.now()
 ): YearOverYearComparison {
     val (curStart, curEnd, curLbl, prevLbl) = when (range) {
-        DateRange.THIS_MONTH -> {
-            val s = today.withDayOfMonth(1)
-            Quad(s, today, "This month", "Same month last year")
-        }
-        DateRange.LAST_30_DAYS -> {
+        DateRange.DAYS_30 -> {
             val s = today.minusDays(29)
             Quad(s, today, "Last 30 days", "Same 30 days last year")
         }
-        DateRange.THIS_QUARTER -> {
-            val qStartMonth = ((today.monthValue - 1) / 3) * 3 + 1
-            val s = LocalDate.of(today.year, qStartMonth, 1)
-            Quad(s, today, "This quarter", "Same quarter last year")
+        DateRange.MONTHS_3 -> {
+            val s = today.minusMonths(3).withDayOfMonth(1)
+            Quad(s, today, "Last 3 months", "Same 3 months last year")
         }
         DateRange.THIS_YEAR -> {
             val s = LocalDate.of(today.year, 1, 1)
             Quad(s, today, "${today.year}", "${today.year - 1}")
+        }
+        DateRange.LAST_YEAR -> {
+            val s = LocalDate.of(today.year - 1, 1, 1)
+            val e = LocalDate.of(today.year - 1, 12, 31)
+            Quad(s, e, "${today.year - 1}", "${today.year - 2}")
         }
         DateRange.ALL -> {
             val s = LocalDate.of(today.year, 1, 1)
@@ -140,7 +140,7 @@ fun prepareYearOverYearComparison(
     val curEvents = events.filter { (d, _) -> !d.isBefore(curStart) && !d.isAfter(curEnd) }
     val prevEvents = events.filter { (d, _) -> !d.isBefore(prevStart) && !d.isAfter(prevEnd) }
 
-    val buckets: List<YearOverYearBucket> = if (range == DateRange.THIS_MONTH || range == DateRange.LAST_30_DAYS) {
+    val buckets: List<YearOverYearBucket> = if (range == DateRange.DAYS_30) {
         // 4 week-like buckets (Days 1-7, 8-14, 15-21, 22+)
         val curByW = DoubleArray(4)
         val prevByW = DoubleArray(4)

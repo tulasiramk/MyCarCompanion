@@ -51,7 +51,6 @@ import com.carcoststats.app.data.model.DateFormatOption
 import com.carcoststats.app.data.model.ExpenseCategory
 import com.carcoststats.app.data.model.ExpenseLog
 import com.carcoststats.app.domain.fuel.validateExpenseEntryInline
-import com.carcoststats.app.ui.theme.AmberAccent
 import com.carcoststats.app.data.receipts.ReceiptStore
 import com.carcoststats.app.data.catalogue.ResolvedCatalogueSelection
 import com.carcoststats.app.domain.costs.VehicleCostCalculator

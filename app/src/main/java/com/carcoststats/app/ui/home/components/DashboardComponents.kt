@@ -157,7 +157,8 @@ internal fun categoryColor(cat: ExpenseCategory): Color = CategoryColors.of(cat)
 
 internal fun buildSlices(
     fuelEntries: List<EntryLine>,
-    expenses: List<com.carcoststats.app.data.model.ExpenseLog>
+    expenses: List<com.carcoststats.app.data.model.ExpenseLog>,
+    fuelLabel: String = "Fuel"
 ): List<Slice> {
     val out = mutableListOf<Slice>()
     val fuelSum = fuelEntries.sumOf { it.amount }
