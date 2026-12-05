@@ -1,6 +1,7 @@
 package com.carcoststats.app.domain.costs
 
 import com.carcoststats.app.data.db.CarCostDataState
+import com.carcoststats.app.data.model.DashboardStats
 import com.carcoststats.app.data.maintenance.MaintenanceCategory
 import com.carcoststats.app.data.maintenance.MaintenanceRecord
 import com.carcoststats.app.data.model.CarProfile
@@ -24,7 +25,7 @@ class WidgetSummaryTest {
         return CarCostDataState(
             hasVehicles = true,
             carProfile = CarProfile(id = 1, name = "Creta", make = "Hyundai", fuelType = fuelType, currencySymbol = "₹"),
-            odometerKm = 15200,
+            stats = DashboardStats(currentOdometerKm = 15200),
             fuelLogs = listOf(
                 FuelLogWithEconomy(
                     log = FuelLog(id = 1, date = "2026-05-05", odometerKm = 15200, liters = 30.0, totalCost = 3000.0),

@@ -30,7 +30,7 @@ class LogoContrastTest {
     }
 
     @Test fun allBrandBadgesMeetWcagAaTextContrastAndDarkSurfaceCheck() {
-        VehicleBrands.ALL.forEach { brand ->
+        VehicleBrands.all.forEach { brand ->
             val bg = brand.colorHex.toInt()
             val fg = LogoContrast.letterColor(bg).toInt()
             val ratio = LogoContrast.contrastRatio(
