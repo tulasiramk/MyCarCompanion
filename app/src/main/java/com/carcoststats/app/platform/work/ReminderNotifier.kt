@@ -31,6 +31,39 @@ object ReminderNotifier {
         }
     }
 
+    /**
+     * After a service reminder is marked done from its notification, offers to log what was paid.
+     * Tapping opens the app straight on the add-expense form (the cost is the part people forget).
+     */
+    fun postCostPrompt(context: Context, title: String) {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        ensureChannel(context)
+        val open = android.content.Intent(context, com.carcoststats.app.MainActivity::class.java).apply {
+            action = android.content.Intent.ACTION_MAIN
+            putExtra(com.carcoststats.app.MainActivity.EXTRA_QUICK_ACTION, com.carcoststats.app.MainActivity.ACTION_ADD_EXPENSE)
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val pi = android.app.PendingIntent.getActivity(
+            context, COST_PROMPT_REQUEST, open,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        val appLocked = com.carcoststats.app.platform.security.AppLock.isEnabled(context)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setContentTitle(context.getString(R.string.notifications_cost_prompt_title))
+            .setContentText(if (appLocked) context.getString(R.string.notifications_cost_prompt_body_private) else context.getString(R.string.notifications_cost_prompt_body, title))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setTimeoutAfter(6 * 60 * 60 * 1000L)
+        try {
+            NotificationManagerCompat.from(context).notify(COST_PROMPT_ID, builder.build())
+        } catch (_: SecurityException) {
+        }
+    }
+
+    private const val COST_PROMPT_ID = 0x0C057
+    private const val COST_PROMPT_REQUEST = 0x0C058
+
     fun run(context: Context) {
         ensureChannel(context)
         val notified = context.getSharedPreferences(NOTIFIED_PREFS, Context.MODE_PRIVATE)

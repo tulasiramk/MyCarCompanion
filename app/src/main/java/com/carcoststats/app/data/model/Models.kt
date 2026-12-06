@@ -268,7 +268,9 @@ data class FuelLog(
     val isKwh: Boolean = false,
     val chargerType: String = "",
     val batteryStartPercent: Int? = null,
-    val batteryEndPercent: Int? = null
+    val batteryEndPercent: Int? = null,
+    /** The person did not log one or more fill-ups before this one, so mileage cannot be measured back to the previous full tank. */
+    val missedBefore: Boolean = false
 ) {
     val pricePerLiter: Double
         get() = if (liters > 0) totalCost / liters else 0.0

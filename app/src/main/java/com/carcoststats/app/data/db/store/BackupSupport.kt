@@ -381,13 +381,14 @@ internal class BackupSupport(
             val bStartCol = fuelRow?.batteryStartPercent?.toString().orEmpty()
             val bEndCol = fuelRow?.batteryEndPercent?.toString().orEmpty()
             val fullCol = fuelRow?.let { if (it.isFullTank) "1" else "0" }.orEmpty()
+            val missedCol = fuelRow?.let { if (it.missedBefore) "1" else "0" }.orEmpty()
             sb.appendLine(
                 listOf(
                     typeCol, row.date, row.odometerKm.toString(),
                     CsvImport.csvField(row.detail), CsvImport.csvField(row.title),
                     litersCol, costCol,
                     CsvImport.csvField(row.billId), CsvImport.csvField(fuelRow?.chargerType.orEmpty()),
-                    bStartCol, bEndCol, fullCol
+                    bStartCol, bEndCol, fullCol, missedCol
                 ).joinToString(",")
             )
         }

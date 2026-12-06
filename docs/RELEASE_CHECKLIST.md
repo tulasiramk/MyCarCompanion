@@ -33,3 +33,7 @@
 - [ ] Attach a camera photo as a receipt: it saves quickly and shows upright; the file is well under 1 MB-2 MB.
 - [ ] With App lock on: a reminder notification shows only "Reminder" on the lock screen; the re-lock delay chips work.
 - [ ] Mark a km-only repeating reminder done from the notification: it gets the next odometer target.
+- [ ] Launch with existing data: no "add your first vehicle" screen flashes.
+- [ ] Add two fill-ups with a big gap, tick "Fill-ups skipped" on the second: no absurd mileage for that stretch.
+- [ ] Mark a service reminder done from its notification: the "Service marked done" prompt appears and opens the expense form.
+- [ ] Add a duplicate fill-up: the "Data check" card appears on Home and lists it.

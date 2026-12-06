@@ -63,6 +63,8 @@ data class VehicleSummaryMeta(
 )
 
 data class CarCostDataState(
+    /** False only until the first read of the database finishes; stops the "add your first vehicle" screen flashing at launch. */
+    val isLoaded: Boolean = false,
     val hasVehicles: Boolean = false,
     val vehicles: List<CarProfile> = emptyList(),
     val activeVehicleId: Long = 0L,
@@ -114,7 +116,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
         val vehicles = vehicleEntryStore.applyGlobalCurrency(dbHelper.getAllVehicles())
         if (vehicles.isEmpty()) {
             currentVehicleId = 0L
-            _state.value = CarCostDataState(hasVehicles = false)
+            _state.value = CarCostDataState(isLoaded = true, hasVehicles = false)
             return@withContext
         }
 
@@ -148,6 +150,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
         )
 
         _state.value = CarCostDataState(
+            isLoaded = true,
             hasVehicles = true,
             vehicles = vehicles,
             activeVehicleId = active.id,

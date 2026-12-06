@@ -41,6 +41,13 @@ fun computeFuelEconomy(logsDesc: List<FuelLog>): List<FuelLogWithEconomy> {
     for (i in asc.indices) {
         val current = asc[i]
         val full = isFullCharge(current)
+        if (current.missedBefore) {
+            // Earlier fill-ups were not logged, so nothing can be measured back from here; start fresh.
+            lastFullTankIdx = if (full) i else null
+            accumulatedLiters = 0.0
+            fillsSinceFull = 0
+            continue
+        }
         val startIdx = lastFullTankIdx
         if (startIdx == null) {
             if (full) {
@@ -131,6 +138,13 @@ fun computeChargeEfficiency(logs: List<FuelLog>): List<EvChargeEfficiency> {
         val startIdx = anchorIdx
         val currentFull = isFullCharge(current)
         val currentEndPct = current.batteryEndPercent
+        if (current.missedBefore) {
+            anchorIdx = if (currentFull || currentEndPct != null) i else null
+            accumulatedKwh = 0.0
+            accumulatedCost = 0.0
+            chargesInSpan = 0
+            continue
+        }
 
         if (startIdx == null) {
             if (currentFull || currentEndPct != null) {

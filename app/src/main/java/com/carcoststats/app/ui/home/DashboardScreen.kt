@@ -520,6 +520,39 @@ fun DashboardScreen(
                         stats.latestPricePerLiter?.let { KeyValue(stringResource(R.string.home_latest_price_unit, priceUnitSuffix), formatCurrencyDecimal(it, cur)) }
                     }
                 }
+                val healthIssues = com.carcoststats.app.domain.health.analyzeDataHealth(
+                    state.fuelLogs.map { it.log }, state.expenseLogs, java.time.LocalDate.now()
+                )
+                if (healthIssues.isNotEmpty()) {
+                    item {
+                        ExpandCard(
+                            stringResource(R.string.health_title),
+                            stringResource(R.string.health_summary, healthIssues.sumOf { it.count })
+                        ) {
+                            healthIssues.forEach { issue ->
+                                val text = stringResource(
+                                    when (issue.kind) {
+                                        com.carcoststats.app.domain.health.HealthIssueKind.BAD_DATE -> R.string.health_BAD_DATE
+                                        com.carcoststats.app.domain.health.HealthIssueKind.FUTURE_DATE -> R.string.health_FUTURE_DATE
+                                        com.carcoststats.app.domain.health.HealthIssueKind.FUEL_NO_ODOMETER -> R.string.health_FUEL_NO_ODOMETER
+                                        com.carcoststats.app.domain.health.HealthIssueKind.ODOMETER_WENT_BACKWARDS -> R.string.health_ODOMETER_WENT_BACKWARDS
+                                        com.carcoststats.app.domain.health.HealthIssueKind.ODOMETER_BIG_JUMP -> R.string.health_ODOMETER_BIG_JUMP
+                                        com.carcoststats.app.domain.health.HealthIssueKind.FUEL_ZERO_AMOUNT -> R.string.health_FUEL_ZERO_AMOUNT
+                                        com.carcoststats.app.domain.health.HealthIssueKind.DUPLICATE_FUEL -> R.string.health_DUPLICATE_FUEL
+                                        com.carcoststats.app.domain.health.HealthIssueKind.DUPLICATE_EXPENSE -> R.string.health_DUPLICATE_EXPENSE
+                                    },
+                                    issue.count
+                                )
+                                Text(text, style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    stringResource(R.string.health_examples, issue.examples.joinToString("; ")),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
                 if (state.fuelLogs.isNotEmpty()) {
                     item {
                         ExpandCard(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_recent_charges else R.string.home_recent_fills), stringResource(R.string.home_last_n, minOf(5, state.fuelLogs.size))) {

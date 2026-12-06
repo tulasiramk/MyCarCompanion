@@ -338,6 +338,9 @@ fun AppNavigation(
                     Button(onClick = onPromptUnlock) { Text(stringResource(R.string.nav_unlock)) }
                 }
             }
+        } else if (!state.isLoaded && startupError == null) {
+            // First database read still running: show an empty background instead of the onboarding screen.
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {}
         } else if (!state.hasVehicles) {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,

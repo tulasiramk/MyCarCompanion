@@ -24,6 +24,21 @@ class FuelAnalyticsTest {
         assertEquals(10.5, fuelCostPerKm(logs)!!, 0.001)
     }
 
+    @Test fun skippedFillUpsAreNotMeasuredAcrossTheGap() {
+        val logs = listOf(
+            f("2026-01-01", 1000, 30.0, 3000.0),
+            f("2026-01-10", 1400, 40.0, 4000.0),
+            f("2026-02-20", 3000, 50.0, 5000.0).copy(missedBefore = true),
+            f("2026-03-01", 3500, 50.0, 5000.0)
+        )
+        // spans: 1000-1400 and 3000-3500 only; the unlogged 1400-3000 stretch is ignored
+        assertEquals(listOf(1000 to 1400, 3000 to 3500), fuelSpans(logs).map { it.startOdo to it.endOdo })
+        assertEquals(10.0, fuelCostPerKm(logs)!!, 0.001)
+        val econ = computeFuelEconomy(logs.sortedByDescending { it.odometerKm })
+        assertNull(econ.first { it.log.odometerKm == 1400 }.economyKmPerLiter)
+        assertEquals(10.0, econ.first { it.log.odometerKm == 3000 }.economyKmPerLiter!!, 0.001)
+    }
+
     @Test fun partialFillsAreFoldedIntoTheirSpan() {
         val logs = listOf(
             f("2026-01-01", 1000, 30.0, 3000.0),

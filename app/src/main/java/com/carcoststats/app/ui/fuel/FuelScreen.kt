@@ -439,7 +439,7 @@ private fun FuelLogCard(
                 log.batteryEndPercent != null -> "→ ${log.batteryEndPercent}%"
                 else -> null
             }
-            if (log.station.isNotBlank() || !log.isFullTank || log.receiptUri.isNotBlank() || chargerLabel != null || batteryRange != null) {
+            if (log.station.isNotBlank() || !log.isFullTank || log.missedBefore || log.receiptUri.isNotBlank() || chargerLabel != null || batteryRange != null) {
                 Text(
                     buildString {
                         if (chargerLabel != null) append(chargerLabel)
@@ -454,6 +454,10 @@ private fun FuelLogCard(
                         if (!log.isFullTank) {
                             if (isNotEmpty()) append(" • ")
                             append(stringResource(if (log.isKwh || DisplayUnits.fuelType.isElectric) R.string.fuel_partial_charge else R.string.fuel_partial_fill))
+                        }
+                        if (log.missedBefore) {
+                            if (isNotEmpty()) append(" • ")
+                            append(stringResource(R.string.fuel_missed_before_tag))
                         }
                         if (log.receiptUri.isNotBlank()) {
                             if (isNotEmpty()) append(" • ")
@@ -531,6 +535,7 @@ internal fun AddEditFuelDialog(
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
     var receiptUri by remember { mutableStateOf(existing?.receiptUri ?: "") }
     var isFullTank by remember { mutableStateOf(existing?.isFullTank ?: true) }
+    var missedBefore by remember { mutableStateOf(existing?.missedBefore ?: false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var shownWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
     val liveWarnings = remember(date, odoText, litersText, costText, allLogs, avgPrice, kmPerDay, existing) {
@@ -769,6 +774,10 @@ internal fun AddEditFuelDialog(
                     Checkbox(checked = isFullTank, onCheckedChange = { isFullTank = it })
                     Text(stringResource(if (isElectric) R.string.fuel_full_charge_check else R.string.fuel_full_tank_check))
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = missedBefore, onCheckedChange = { missedBefore = it })
+                    Text(stringResource(R.string.fuel_missed_before_check))
+                }
                 if (existing == null && onTripChange != null) {
                     TripChipRow(trips = trips, selectedTripId = tripId, onSelect = onTripChange)
                 }
@@ -822,6 +831,7 @@ internal fun AddEditFuelDialog(
                                         liters = liters,
                                         totalCost = cost,
                                         isFullTank = isFullTank,
+                                        missedBefore = missedBefore,
                                         station = station.trim(),
                                         notes = notes.trim(),
                                         receiptUri = receiptUri.trim(),

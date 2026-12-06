@@ -33,6 +33,11 @@ fun fuelSpans(logs: List<FuelLog>): List<FuelSpan> {
     var cost = 0.0
     var fills = 0
     for (log in asc) {
+        if (log.missedBefore) {
+            startOdo = if (isFullCharge(log)) log.odometerKm else null
+            liters = 0.0; cost = 0.0; fills = 0
+            continue
+        }
         if (startOdo == null) {
             if (isFullCharge(log)) { startOdo = log.odometerKm; liters = 0.0; cost = 0.0; fills = 0 }
             continue

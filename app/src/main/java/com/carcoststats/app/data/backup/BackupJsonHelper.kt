@@ -260,6 +260,7 @@ object BackupJsonHelper {
                 if (l.chargerType.isNotBlank()) put("chargerType", l.chargerType)
                 l.batteryStartPercent?.let { put("batteryStartPercent", it) }
                 l.batteryEndPercent?.let { put("batteryEndPercent", it) }
+                if (l.missedBefore) put("missedBefore", true)
             })
         }
 
@@ -499,6 +500,7 @@ object BackupJsonHelper {
                     liters = f.optDouble("liters", 0.0),
                     totalCost = f.optDouble("totalCost", 0.0),
                     isFullTank = f.optBoolean("isFullTank", true),
+                    missedBefore = f.optBoolean("missedBefore", false),
                     station = f.optString("station", ""),
                     notes = f.optString("notes", ""),
                     receiptUri = f.optString("receiptUri", ""),

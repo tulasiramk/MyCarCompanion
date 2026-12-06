@@ -288,6 +288,7 @@ class CarCostDatabaseHelper(context: Context) :
         addColumnIfMissing(db, TABLE_FUEL, "station", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, TABLE_FUEL, "notes", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, TABLE_FUEL, "is_full_tank", "INTEGER NOT NULL DEFAULT 1")
+        addColumnIfMissing(db, TABLE_FUEL, "missed_before", "INTEGER NOT NULL DEFAULT 0")
         addColumnIfMissing(db, TABLE_EXPENSE, "vendor", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, TABLE_EXPENSE, "notes", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, TABLE_EXPENSE, "title", "TEXT NOT NULL DEFAULT ''")

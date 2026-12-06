@@ -15,6 +15,13 @@ Same application ID. No database version change (only new indexes are added, ide
 
 - **Cost/km now matches everywhere.** The Home fuel section showed two different figures (total fuel ÷ total odometer distance, and full-tank-span based). Both now use the span-based figure, with a short explanation under it. Total fuel spent still sums every fill-up.
 
+- **No more "add your first vehicle" flash at launch.** The app showed the onboarding screen until the first database read finished. A new `isLoaded` state keeps an empty background on screen until the data is read, so existing users go straight to their dashboard.
+
+**New features**
+- **"Fill-ups skipped" option on fuel entries.** Tick it when you forgot to log earlier fill-ups; mileage and cost/km are no longer measured across the gap (which used to give absurd figures such as 32 km/L). Stored in a new `missed_before` column (added automatically), included in backups and CSV (`MissedBefore` column).
+- **Cost prompt after Mark done.** Marking a service reminder done from its notification now shows a follow-up notification; tapping it opens the add-expense form.
+- **Data check card on Home.** Appears only when something looks wrong: unreadable or future dates, fill-ups with no odometer, odometer going backwards or jumping, zero quantities, and likely duplicates. Nothing is changed automatically.
+
 **Backups and security**
 - Backups are built into a temporary file and streamed (no more whole-archive byte arrays), checked, and only then written to your chosen file. A last-good copy stays in app storage.
 - New backups use `MCCENC2` (PBKDF2 with 600,000 iterations). Older `MCCENC1` backups still open.

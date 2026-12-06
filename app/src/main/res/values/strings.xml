@@ -748,4 +748,21 @@
     <string name="lock_grace_2m">After 2 minutes</string>
     <string name="lock_grace_5m">After 5 minutes</string>
     <string name="home_cost_per_km_hint">Cost per km counts only completed full-tank to full-tank stretches, so it can differ from total spent divided by total distance. Fuel added since your last full tank is not included yet.</string>
+    <string name="fuel_missed_before_check">I skipped logging fill-ups before this one</string>
+    <string name="fuel_missed_before_tag">Fill-ups skipped</string>
+    <string name="notifications_cost_prompt_title">Service marked done</string>
+    <string name="notifications_cost_prompt_body">%1$s done. Tap to add what you paid.</string>
+    <string name="notifications_cost_prompt_body_private">Tap to add what you paid.</string>
+    <string name="health_title">Data check</string>
+    <string name="health_all_good">No problems found.</string>
+    <string name="health_BAD_DATE">%1$d entries have a date the app cannot read</string>
+    <string name="health_FUTURE_DATE">%1$d entries are dated in the future</string>
+    <string name="health_FUEL_NO_ODOMETER">%1$d fill-ups have no odometer reading, so they are left out of mileage</string>
+    <string name="health_ODOMETER_WENT_BACKWARDS">%1$d fill-ups have a lower odometer than an earlier one</string>
+    <string name="health_ODOMETER_BIG_JUMP">%1$d fill-ups jump more than 2,000 km within a week (typo?)</string>
+    <string name="health_FUEL_ZERO_AMOUNT">%1$d fill-ups have no quantity or a negative cost</string>
+    <string name="health_DUPLICATE_FUEL">%1$d fill-ups look like duplicates</string>
+    <string name="health_DUPLICATE_EXPENSE">%1$d expenses look like duplicates</string>
+    <string name="health_examples">e.g. %1$s</string>
+    <string name="health_summary">%1$d things to check</string>
 </resources>

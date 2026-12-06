@@ -748,4 +748,21 @@
     <string name="lock_grace_2m">2 मिनट बाद</string>
     <string name="lock_grace_5m">5 मिनट बाद</string>
     <string name="home_cost_per_km_hint">प्रति किमी लागत केवल पूरे हो चुके फुल-टैंक से फुल-टैंक के हिस्सों की गिनती करती है, इसलिए यह कुल खर्च ÷ कुल दूरी से अलग हो सकती है। पिछले फुल टैंक के बाद डाला गया ईंधन अभी शामिल नहीं है।</string>
+    <string name="fuel_missed_before_check">इससे पहले के कुछ फ़िल-अप दर्ज करना छूट गया</string>
+    <string name="fuel_missed_before_tag">फ़िल-अप छूटे</string>
+    <string name="notifications_cost_prompt_title">सर्विस पूरी हुई</string>
+    <string name="notifications_cost_prompt_body">%1$s पूरी हुई। जो भुगतान किया वह जोड़ने के लिए टैप करें।</string>
+    <string name="notifications_cost_prompt_body_private">जो भुगतान किया वह जोड़ने के लिए टैप करें।</string>
+    <string name="health_title">डेटा जाँच</string>
+    <string name="health_all_good">कोई समस्या नहीं मिली।</string>
+    <string name="health_BAD_DATE">%1$d प्रविष्टियों की तारीख ऐप पढ़ नहीं पा रहा</string>
+    <string name="health_FUTURE_DATE">%1$d प्रविष्टियाँ भविष्य की तारीख की हैं</string>
+    <string name="health_FUEL_NO_ODOMETER">%1$d फ़िल-अप में ओडोमीटर नहीं है, इसलिए वे माइलेज में शामिल नहीं हैं</string>
+    <string name="health_ODOMETER_WENT_BACKWARDS">%1$d फ़िल-अप का ओडोमीटर पहले वाले से कम है</string>
+    <string name="health_ODOMETER_BIG_JUMP">%1$d फ़िल-अप एक हफ़्ते में 2,000 किमी से ज़्यादा कूदते हैं (टाइपो?)</string>
+    <string name="health_FUEL_ZERO_AMOUNT">%1$d फ़िल-अप में मात्रा नहीं है या लागत ऋणात्मक है</string>
+    <string name="health_DUPLICATE_FUEL">%1$d फ़िल-अप डुप्लिकेट लगते हैं</string>
+    <string name="health_DUPLICATE_EXPENSE">%1$d खर्च डुप्लिकेट लगते हैं</string>
+    <string name="health_examples">जैसे %1$s</string>
+    <string name="health_summary">%1$d बातें जाँचें</string>
 </resources>

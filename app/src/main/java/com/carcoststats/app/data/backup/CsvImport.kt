@@ -17,7 +17,7 @@ import kotlin.math.roundToLong
 object CsvImport {
 
     /** Column names written by the exporter (the first 7 are required, the rest optional). */
-    const val EXPORT_HEADER_SUFFIX = "BillId,ChargerType,BatteryStart,BatteryEnd,FullTank"
+    const val EXPORT_HEADER_SUFFIX = "BillId,ChargerType,BatteryStart,BatteryEnd,FullTank,MissedBefore"
 
     data class Result(
         val fuel: List<FuelLog>,
@@ -138,6 +138,7 @@ object CsvImport {
                     liters = qty,
                     totalCost = cost,
                     isFullTank = parseBool(cols.getOrNull(11)) ?: true,
+                    missedBefore = parseBool(cols.getOrNull(12)) ?: false,
                     station = vendorOrStation,
                     notes = titleOrNotes,
                     isKwh = type == "CHARGE" || isElectricDefault,

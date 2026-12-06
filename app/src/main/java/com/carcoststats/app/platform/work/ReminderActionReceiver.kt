@@ -34,6 +34,7 @@ class ReminderActionReceiver : BroadcastReceiver() {
                 val today = LocalDate.now()
                 val todayStr = today.toString()
                 val db = CarCostDatabaseHelper(appContext)
+                var promptTitle: String? = null
                 try {
                     when (action) {
                         ACTION_SNOOZE_1_DAY, ACTION_SNOOZE_1_WEEK -> {
@@ -54,6 +55,7 @@ class ReminderActionReceiver : BroadcastReceiver() {
                                 val rem = db.getRemindersForVehicle(vehicleId).firstOrNull { it.id == reminderId }
                                 if (rem != null) {
                                     if (rem.type == ReminderType.SERVICE) {
+                                        promptTitle = rem.title
                                         val catId = db.getMaintenanceCategories().firstOrNull { it.key == "GENERAL_SERVICE" }?.id
                                             ?: db.getMaintenanceCategories().firstOrNull()?.id
                                             ?: 0L
@@ -97,6 +99,7 @@ class ReminderActionReceiver : BroadcastReceiver() {
                 }
                 runCatching { CarCostRepository.getInstance(appContext).refresh() }
                 AppEventBus.afterDataChange(appContext)
+                promptTitle?.let { runCatching { ReminderNotifier.postCostPrompt(appContext, it) } }
             } finally {
                 pending.finish()
             }

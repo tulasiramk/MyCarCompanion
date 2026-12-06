@@ -31,7 +31,8 @@ internal class FuelDao(
                         isKwh = c.int("kwh_unit") == 1,
                         chargerType = c.str("charger_type"),
                         batteryStartPercent = c.optBatteryPct("battery_start"),
-                        batteryEndPercent = c.optBatteryPct("battery_end")
+                        batteryEndPercent = c.optBatteryPct("battery_end"),
+                        missedBefore = c.int("missed_before") == 1
                     )
                 )
             }
@@ -54,6 +55,7 @@ internal class FuelDao(
             put("charger_type", log.chargerType)
             put("battery_start", log.batteryStartPercent ?: -1)
             put("battery_end", log.batteryEndPercent ?: -1)
+            put("missed_before", if (log.missedBefore) 1 else 0)
         }
         return dbProvider.writableDatabase.insert(tableFuel, null, cv)
     }
@@ -72,6 +74,7 @@ internal class FuelDao(
             put("charger_type", log.chargerType)
             put("battery_start", log.batteryStartPercent ?: -1)
             put("battery_end", log.batteryEndPercent ?: -1)
+            put("missed_before", if (log.missedBefore) 1 else 0)
         }
         dbProvider.writableDatabase.update(tableFuel, cv, "id = ?", arrayOf(log.id.toString()))
     }
