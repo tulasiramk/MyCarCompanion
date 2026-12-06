@@ -765,4 +765,9 @@
     <string name="health_DUPLICATE_EXPENSE">%1$d खर्च डुप्लिकेट लगते हैं</string>
     <string name="health_examples">जैसे %1$s</string>
     <string name="health_summary">%1$d बातें जाँचें</string>
+    <string name="auto_status_found">इस फ़ोन पर Android Auto मिला (संस्करण %1$s)।</string>
+    <string name="auto_status_not_found">Android Auto नहीं मिला। Android 10 और नए फ़ोन में यह सेटिंग > कनेक्टेड डिवाइस > Android Auto में पहले से होता है; पुराने फ़ोन में Google Play से इंस्टॉल करें।</string>
+    <string name="auto_allow_any_host">कोई भी कार होस्ट अनुमति दें (समस्या निवारण)</string>
+    <string name="auto_allow_any_host_hint">केवल तब उपयोग करें जब ऐप कार स्क्रीन पर बिल्कुल न दिखे। इससे कार होस्ट बनने वाला कोई भी ऐप कार पर दिखने वाला सारांश पढ़ सकता है। बदलने के बाद फ़ोन दोबारा कनेक्ट करें।</string>
+    <string name="auto_open_android_auto">Android Auto खोलें</string>
 </resources>

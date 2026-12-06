@@ -765,4 +765,9 @@
     <string name="health_DUPLICATE_EXPENSE">%1$d expenses look like duplicates</string>
     <string name="health_examples">e.g. %1$s</string>
     <string name="health_summary">%1$d things to check</string>
+    <string name="auto_status_found">Android Auto detected on this phone (version %1$s).</string>
+    <string name="auto_status_not_found">Android Auto was not detected. On Android 10 and newer it is built in under Settings > Connected devices > Android Auto; on older phones install it from Google Play.</string>
+    <string name="auto_allow_any_host">Allow any car host (troubleshooting)</string>
+    <string name="auto_allow_any_host_hint">Use only if the app never appears on the car screen. It lets any app that presents itself as a car host read the summary shown on the car. Reconnect the phone after changing it.</string>
+    <string name="auto_open_android_auto">Open Android Auto</string>
 </resources>

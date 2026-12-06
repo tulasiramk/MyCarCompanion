@@ -37,3 +37,4 @@
 - [ ] Add two fill-ups with a big gap, tick "Fill-ups skipped" on the second: no absurd mileage for that stretch.
 - [ ] Mark a service reminder done from its notification: the "Service marked done" prompt appears and opens the expense form.
 - [ ] Add a duplicate fill-up: the "Data check" card appears on Home and lists it.
+- [ ] Android Auto (or the Desktop Head Unit): app listed in Customize launcher; opens and shows the summary. If not listed, try Settings > Android Auto help > Allow any car host, then reconnect. Check `adb logcat | grep -i -E "carapp|gearhead|HostValidator"` for the refusal reason.

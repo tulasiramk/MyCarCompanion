@@ -17,6 +17,11 @@ Same application ID. No database version change (only new indexes are added, ide
 
 - **No more "add your first vehicle" flash at launch.** The app showed the onboarding screen until the first database read finished. A new `isLoaded` state keeps an empty background on screen until the data is read, so existing users go straight to their dashboard.
 
+**Android Auto**
+- New troubleshooting switch in *Settings > Android Auto help*: **Allow any car host**. Some head units, Android Auto beta builds and test heads are signed differently from the built-in allow-list and get refused, so the app never shows. Off by default; debug builds always allow it. Reconnect the phone after changing it.
+- The same card now shows whether Android Auto is detected (and its version) and has an **Open Android Auto** button; two more troubleshooting steps were added. A `<queries>` entry makes the detection work on Android 11+.
+- The car screen's data collector is now guarded, so a database problem shows a message on the car display instead of closing the app. The car service also declares its own label and icon.
+
 **New features**
 - **"Fill-ups skipped" option on fuel entries.** Tick it when you forgot to log earlier fill-ups; mileage and cost/km are no longer measured across the gap (which used to give absurd figures such as 32 km/L). Stored in a new `missed_before` column (added automatically), included in backups and CSV (`MissedBefore` column).
 - **Cost prompt after Mark done.** Marking a service reminder done from its notification now shows a follow-up notification; tapping it opens the add-expense form.

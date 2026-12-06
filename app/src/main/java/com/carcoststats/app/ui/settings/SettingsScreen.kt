@@ -481,9 +481,48 @@ fun SettingsScreen(
                     "3. Tap the three dots > Developer settings and switch on Unknown sources. This is needed because the app is not installed from Google Play.",
                     "4. Go back to Android Auto > Customize launcher and make sure My Car Companion is ticked.",
                     "5. Unplug and reconnect the phone to the car, or force-stop Android Auto and open it again.",
+                    "6. Still missing? In Android Auto's Customize launcher untick and re-tick My Car Companion, update Android Auto from Google Play, and make sure the phone was connected after this app was installed.",
+                    "7. If it still does not appear, switch on \"Allow any car host\" below, then reconnect.",
                     "The car screen is read-only and shows your odometer, what needs attention, next service, documents, fuel economy and costs. Use Refresh there if it looks out of date."
                 )
                 steps.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+
+                val autoVersion = remember { com.carcoststats.app.platform.auto.AutoCompat.androidAutoVersion(context) }
+                Text(
+                    if (autoVersion != null) stringResource(R.string.auto_status_found, autoVersion)
+                    else stringResource(R.string.auto_status_not_found),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                var allowAllHosts by remember { mutableStateOf(com.carcoststats.app.platform.auto.AutoCompat.allowAllHosts(context)) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.auto_allow_any_host), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            stringResource(R.string.auto_allow_any_host_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = allowAllHosts,
+                        onCheckedChange = {
+                            allowAllHosts = it
+                            com.carcoststats.app.platform.auto.AutoCompat.setAllowAllHosts(context, it)
+                        }
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        val launch = context.packageManager.getLaunchIntentForPackage(com.carcoststats.app.platform.auto.AutoCompat.ANDROID_AUTO_PACKAGE)
+                        runCatching { context.startActivity((launch ?: android.content.Intent(android.provider.Settings.ACTION_SETTINGS)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(stringResource(R.string.auto_open_android_auto)) }
             }
         }
 

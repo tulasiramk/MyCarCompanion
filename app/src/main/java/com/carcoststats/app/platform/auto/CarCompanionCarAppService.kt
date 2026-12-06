@@ -2,6 +2,7 @@ package com.carcoststats.app.platform.auto
 
 import android.content.Intent
 import androidx.car.app.CarAppService
+
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
 import androidx.car.app.Session
@@ -33,9 +34,14 @@ class CarCompanionCarAppService : CarAppService() {
      * because it would let any app on the phone bind and read the screen's content.
      */
     override fun createHostValidator(): HostValidator =
-        HostValidator.Builder(applicationContext)
-            .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample)
-            .build()
+        if (AutoCompat.isDebuggable(applicationContext) || AutoCompat.allowAllHosts(applicationContext)) {
+            // Debug builds and the troubleshooting switch in Settings accept any host.
+            HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+        } else {
+            HostValidator.Builder(applicationContext)
+                .addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample)
+                .build()
+        }
 
     override fun onCreateSession(): Session {
         return object : Session() {
@@ -64,14 +70,17 @@ class CarCompanionAutoScreen(carContext: CarContext) : Screen(carContext) {
             }
         })
         // Live updates: when the phone app saves something, the car screen follows without a manual refresh.
+        // Guarded: an exception escaping from here would close the app on the car display.
         lifecycleScope.launch {
-            repo.state.collect { fresh ->
-                if (loaded) {
-                    loadedState = fresh
-                    stamp()
-                    invalidate()
+            runCatching {
+                repo.state.collect { fresh ->
+                    if (loaded) {
+                        loadedState = fresh
+                        stamp()
+                        invalidate()
+                    }
                 }
-            }
+            }.onFailure { loadError = it.message ?: it.javaClass.simpleName }
         }
     }
 
