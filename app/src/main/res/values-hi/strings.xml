@@ -732,4 +732,19 @@
     <string name="a11y_vehicle_logo">वाहन लोगो</string>
     <string name="a11y_trend_good">सकारात्मक रुझान</string>
     <string name="a11y_trend_alert">ध्यान आवश्यक</string>
+    <string name="notifications_private_title">रिमाइंडर</string>
+    <string name="notifications_private_body">कुछ देय है। देखने के लिए ऐप अनलॉक करें।</string>
+    <string name="crash_dialog_title">पिछली बार ऐप क्रैश हो गया था</string>
+    <string name="crash_dialog_copy">त्रुटि कॉपी करें</string>
+    <string name="crash_dialog_dismiss">बंद करें</string>
+    <string name="unlock_title">My Car Companion अनलॉक करें</string>
+    <string name="unlock_subtitle">अपनी वाहन रिकॉर्ड देखने के लिए पहचान सत्यापित करें</string>
+    <string name="unlock_cancel">रद्द करें</string>
+    <string name="receipt_not_found">रसीद फ़ाइल नहीं मिली</string>
+    <string name="receipt_no_viewer">कोई ऐप इस रसीद को नहीं खोल सकता</string>
+    <string name="lock_grace_title">दोबारा लॉक होने में देरी</string>
+    <string name="lock_grace_none">तुरंत</string>
+    <string name="lock_grace_30s">30 सेकंड बाद</string>
+    <string name="lock_grace_2m">2 मिनट बाद</string>
+    <string name="lock_grace_5m">5 मिनट बाद</string>
 </resources>

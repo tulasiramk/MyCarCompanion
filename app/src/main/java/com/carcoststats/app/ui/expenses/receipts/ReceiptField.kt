@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,6 +29,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.R
 import com.carcoststats.app.data.receipts.ReceiptStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Receipt attach control: pick a photo/PDF or take a picture. The file is copied into the app's
@@ -41,20 +45,31 @@ fun ReceiptField(
 ) {
     val context = LocalContext.current
     var cameraPath by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     val pickLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            when (val res = ReceiptStore.importUriWithResult(context, uri)) {
-                is ReceiptStore.ImportResult.Success -> onValueChange(res.path)
-                is ReceiptStore.ImportResult.Failure ->
-                    Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
+            // Copying (and shrinking) a large photo can take a moment: keep it off the main thread.
+            scope.launch {
+                when (val res = withContext(Dispatchers.IO) { ReceiptStore.importUriWithResult(context, uri) }) {
+                    is ReceiptStore.ImportResult.Success -> onValueChange(res.path)
+                    is ReceiptStore.ImportResult.Failure ->
+                        Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val path = cameraPath
         if (path != null) {
-            if (ok) onValueChange(path) else ReceiptStore.delete(context, path)
+            if (ok) {
+                scope.launch {
+                    withContext(Dispatchers.IO) { ReceiptStore.downscaleImage(context, path) }
+                    onValueChange(path)
+                }
+            } else {
+                ReceiptStore.delete(context, path)
+            }
         }
         cameraPath = null
     }

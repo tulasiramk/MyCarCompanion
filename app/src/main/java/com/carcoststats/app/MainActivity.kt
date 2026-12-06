@@ -23,10 +23,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.carcoststats.app.platform.app.CarApp
+import com.carcoststats.app.R
 import com.carcoststats.app.platform.security.AppLock
 import com.carcoststats.app.ui.navigation.AppNavigation
 import com.carcoststats.app.ui.navigation.AppRoutes
@@ -64,7 +66,7 @@ class MainActivity : FragmentActivity() {
                             runCatching { File(filesDir, CarApp.CRASH_FILE).delete() }
                             crashText = null
                         },
-                        title = { Text("The app crashed last time") },
+                        title = { Text(stringResource(R.string.crash_dialog_title)) },
                         text = {
                             Text(
                                 text.take(3500),
@@ -74,14 +76,14 @@ class MainActivity : FragmentActivity() {
                         },
                         confirmButton = {
                             Button(onClick = { clipboard.setText(AnnotatedString(text)) }) {
-                                Text("Copy error")
+                                Text(stringResource(R.string.crash_dialog_copy))
                             }
                         },
                         dismissButton = {
                             TextButton(onClick = {
                                 runCatching { File(filesDir, CarApp.CRASH_FILE).delete() }
                                 crashText = null
-                            }) { Text("Dismiss") }
+                            }) { Text(stringResource(R.string.crash_dialog_dismiss)) }
                         }
                     )
                 }
@@ -120,7 +122,7 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         val elapsed = SystemClock.elapsedRealtime() - lastStopElapsed
-        if (locked && lastStopElapsed > 0L && elapsed < LOCK_GRACE_MS && AppLock.isEnabled(this)) {
+        if (locked && lastStopElapsed > 0L && elapsed < AppLock.graceMs(this) && AppLock.isEnabled(this)) {
             locked = false
         }
     }
@@ -144,12 +146,12 @@ class MainActivity : FragmentActivity() {
             }
         )
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock My Car Companion")
-            .setSubtitle("Verify your identity to view your vehicle records")
+            .setTitle(getString(R.string.unlock_title))
+            .setSubtitle(getString(R.string.unlock_subtitle))
             .setAllowedAuthenticators(AppLock.authenticators())
             .apply {
                 // Below Android 11 the device PIN cannot be offered, so the prompt needs its own cancel button
-                if (android.os.Build.VERSION.SDK_INT < 30) setNegativeButtonText("Cancel")
+                if (android.os.Build.VERSION.SDK_INT < 30) setNegativeButtonText(getString(R.string.unlock_cancel))
             }
             .build()
         prompt.authenticate(info)
@@ -160,6 +162,5 @@ class MainActivity : FragmentActivity() {
         const val ACTION_ADD_FUEL = AppRoutes.ACTION_ADD_FUEL
         const val ACTION_ADD_EXPENSE = AppRoutes.ACTION_ADD_EXPENSE
         const val ACTION_OPEN_REMINDERS = AppRoutes.ACTION_OPEN_REMINDERS
-        private const val LOCK_GRACE_MS = 30_000L
     }
 }

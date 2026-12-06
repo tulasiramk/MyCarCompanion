@@ -732,4 +732,19 @@
     <string name="a11y_vehicle_logo">Vehicle logo</string>
     <string name="a11y_trend_good">Positive trend</string>
     <string name="a11y_trend_alert">Attention needed</string>
+    <string name="notifications_private_title">Reminder</string>
+    <string name="notifications_private_body">Something is due. Unlock the app to see what.</string>
+    <string name="crash_dialog_title">The app crashed last time</string>
+    <string name="crash_dialog_copy">Copy error</string>
+    <string name="crash_dialog_dismiss">Dismiss</string>
+    <string name="unlock_title">Unlock My Car Companion</string>
+    <string name="unlock_subtitle">Verify your identity to view your vehicle records</string>
+    <string name="unlock_cancel">Cancel</string>
+    <string name="receipt_not_found">Receipt file not found</string>
+    <string name="receipt_no_viewer">No app can open this receipt</string>
+    <string name="lock_grace_title">Re-lock delay</string>
+    <string name="lock_grace_none">Immediately</string>
+    <string name="lock_grace_30s">After 30 seconds</string>
+    <string name="lock_grace_2m">After 2 minutes</string>
+    <string name="lock_grace_5m">After 5 minutes</string>
 </resources>

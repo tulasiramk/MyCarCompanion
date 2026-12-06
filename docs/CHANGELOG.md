@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.9.3 (versionCode 18)
+
+Same application ID. No database version change (only new indexes are added, idempotently).
+
+**Fixes**
+- **Auto-backup now really runs after every change.** The debounced backup job was only queued when auto-backup was switched on; edits afterwards waited for the daily run. `AppEventBus.afterDataChange` now queues it.
+- **CSV import rewritten** (`CsvImport`): one transaction (all or nothing, and much faster); invalid dates or numbers are skipped and counted instead of becoming 0; decimal commas and thousands separators are understood; quoted fields with line breaks are read correctly; export-only rows (SERVICE, DOCUMENT, TRIP) are ignored instead of becoming zero-cost expenses; rows that already exist (or repeat in the file) are skipped; the full-tank flag round-trips (new `FullTank` column, older files still import as full tanks). The result message lists what was skipped and why.
+- **CSV export** no longer writes float noise or scientific notation, flattens line breaks in notes, and defuses spreadsheet formulas (`=`, `+`, `-`, `@`).
+- **Spreadsheet paste** shares the same number parser, so "45,50" is 45.5 (it used to be read as 4550).
+- **Repeating reminders**: marking a km-only reminder done when no odometer is known no longer leaves it with no date and no odometer target.
+- **Two quick saves can no longer publish stale data**: refreshes are serialised (`Mutex`).
+- **Orphan files**: receipt and locker files that no entry refers to are cleaned up by the 12-hourly worker (files younger than 3 days are always kept, which covers undo).
+
+**Backups and security**
+- Backups are built into a temporary file and streamed (no more whole-archive byte arrays), checked, and only then written to your chosen file. A last-good copy stays in app storage.
+- New backups use `MCCENC2` (PBKDF2 with 600,000 iterations). Older `MCCENC1` backups still open.
+- Reminder notifications hide the vehicle name and title on the lock screen when App lock is on.
+- New setting: **re-lock delay** (immediately / 30 s / 2 min / 5 min).
+
+**Performance and storage**
+- The schema self-heal runs once per process instead of on every database open, and the legacy-expense scan only runs on upgrade.
+- Indexes on `fuel_logs` and `expense_logs` `(vehicle_id, date)` and on `reminders(vehicle_id)`.
+- Phone photos attached as receipts are shrunk to 2200 px (JPEG) with their rotation baked in; attaching and photographing no longer block the screen.
+
+**Other**
+- Crash dialog, unlock prompt and receipt toasts moved to `strings.xml` (English and Hindi).
+- New tests: `CsvImportTest`, streaming and legacy cases in `BackupCryptoTest`, km-only reminder repeat.
+
 ## 1.9.2 (versionCode 17)
 
 Same application ID and signing identity. Database version 16 -> 17 (adds `kwh_unit`, `charger_type`, `battery_start`, `battery_end` to `fuel_logs`).

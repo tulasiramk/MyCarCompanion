@@ -2,6 +2,7 @@ package com.carcoststats.app.data.db.store
 
 import android.content.SharedPreferences
 import com.carcoststats.app.data.backup.BackupPayload
+import com.carcoststats.app.data.backup.CsvImport
 import com.carcoststats.app.data.backup.RestoreMerge
 import com.carcoststats.app.data.backup.RestoreMode
 import com.carcoststats.app.data.backup.RestoreResult
@@ -315,65 +316,26 @@ internal class BackupSupport(
         }
     }
 
-    suspend fun importCsv(csvText: String, vehicleId: Long, isElectricDefault: Boolean): Triple<Long, Int, Int> {
+    suspend fun importCsv(csvText: String, vehicleId: Long, isElectricDefault: Boolean): Pair<Long, CsvImport.Result> {
         var activeId = vehicleId
-        var addedFuel = 0
-        var addedExpenses = 0
+        var result = CsvImport.Result(emptyList(), emptyList(), 0, 0, 0)
         withContext(Dispatchers.IO) {
-            if (activeId == 0L) {
-                activeId = dbHelper.insertNewVehicle(CarProfile(name = "Imported Car"))
-            }
-            val lines = csvText.lines().map { it.trim() }.filter { it.isNotEmpty() }
-            for (i in 1 until lines.size) {
-                val cols = SpreadsheetPasteParser.splitDelimitedLine(lines[i], ',')
-                if (cols.size < 7) continue
-                val type = cols[0].uppercase()
-                val date = cols[1]
-                val odo = cols[2].toIntOrNull() ?: 0
-                val vendorOrStation = cols[3]
-                val titleOrNotes = cols[4]
-                val liters = cols[5].toDoubleOrNull() ?: 0.0
-                val cost = cols[6].toDoubleOrNull() ?: 0.0
-
-                if (type == "FUEL" || type == "CHARGE") {
-                    val chargerCol = cols.getOrNull(8)?.trim().orEmpty()
-                    val battStartCol = cols.getOrNull(9)?.trim()?.toIntOrNull()?.takeIf { it in 0..100 }
-                    val battEndCol = cols.getOrNull(10)?.trim()?.toIntOrNull()?.takeIf { it in 0..100 }
-                    dbHelper.insertFuelLog(
-                        FuelLog(
-                            vehicleId = activeId,
-                            date = date,
-                            odometerKm = odo,
-                            liters = liters,
-                            totalCost = cost,
-                            isFullTank = true,
-                            station = vendorOrStation,
-                            notes = titleOrNotes,
-                            isKwh = type == "CHARGE" || isElectricDefault,
-                            chargerType = chargerCol,
-                            batteryStartPercent = battStartCol,
-                            batteryEndPercent = battEndCol
-                        )
-                    )
-                    addedFuel++
-                } else {
-                    val cat = runCatching { ExpenseCategory.valueOf(type) }.getOrDefault(ExpenseCategory.OTHER)
-                    dbHelper.insertExpenseLog(
-                        ExpenseLog(
-                            vehicleId = activeId,
-                            date = date,
-                            odometerKm = odo,
-                            category = cat,
-                            title = titleOrNotes.ifBlank { cat.label },
-                            cost = cost,
-                            vendor = vendorOrStation
-                        )
-                    )
-                    addedExpenses++
+            dbHelper.runInTransaction {
+                if (activeId == 0L) {
+                    activeId = dbHelper.insertNewVehicle(CarProfile(name = "Imported Car"))
                 }
+                result = CsvImport.parse(
+                    csvText = csvText,
+                    vehicleId = activeId,
+                    isElectricDefault = isElectricDefault,
+                    existingFuel = dbHelper.getFuelLogsForVehicle(activeId),
+                    existingExpenses = dbHelper.getExpenseLogsForVehicle(activeId)
+                )
+                result.fuel.forEach { dbHelper.insertFuelLog(it) }
+                result.expenses.forEach { dbHelper.insertExpenseLog(it) }
             }
         }
-        return Triple(activeId, addedFuel, addedExpenses)
+        return activeId to result
     }
 
     suspend fun importFuelLogs(logs: List<FuelLog>, vehicleId: Long): Pair<Long, Int> {
@@ -392,10 +354,9 @@ internal class BackupSupport(
 
     fun buildCsvSummary(s: CarCostDataState): String {
         val sb = StringBuilder()
-        fun esc(v: String) = v.replace("\"", "\"\"")
         val isEv = s.carProfile.fuelType.isElectric
         val qtyHeader = if (isEv) "kWh" else "Liters"
-        sb.appendLine("Type,Date,OdometerKm,CategoryOrStation,TitleOrNotes,$qtyHeader,Cost(${s.carProfile.currencySymbol}),BillId,ChargerType,BatteryStart,BatteryEnd")
+        sb.appendLine("Type,Date,OdometerKm,CategoryOrStation,TitleOrNotes,$qtyHeader,Cost(${s.carProfile.currencySymbol}),${CsvImport.EXPORT_HEADER_SUFFIX}")
         val categoryNames = s.maintenanceCategories.associate { it.id to it.name }
         val fuelById = s.fuelLogs.associate { it.log.id to it.log }
         val timeline = TimelineLogic.build(
@@ -415,13 +376,19 @@ internal class BackupSupport(
                 TimelineKind.DOCUMENT -> "DOCUMENT"
                 TimelineKind.TRIP -> "TRIP"
             }
-            val litersCol = if (row.kind == TimelineKind.FUEL) row.liters.toString() else "0"
-            val costCol = row.amount?.toString() ?: ""
-            val chargerCol = fuelRow?.chargerType.orEmpty()
+            val litersCol = if (row.kind == TimelineKind.FUEL) CsvImport.number(row.liters) else "0"
+            val costCol = row.amount?.let { CsvImport.number(it) } ?: ""
             val bStartCol = fuelRow?.batteryStartPercent?.toString().orEmpty()
             val bEndCol = fuelRow?.batteryEndPercent?.toString().orEmpty()
+            val fullCol = fuelRow?.let { if (it.isFullTank) "1" else "0" }.orEmpty()
             sb.appendLine(
-                "$typeCol,${row.date},${row.odometerKm},\"${esc(row.detail)}\",\"${esc(row.title)}\",$litersCol,$costCol,\"${esc(row.billId)}\",\"${esc(chargerCol)}\",$bStartCol,$bEndCol"
+                listOf(
+                    typeCol, row.date, row.odometerKm.toString(),
+                    CsvImport.csvField(row.detail), CsvImport.csvField(row.title),
+                    litersCol, costCol,
+                    CsvImport.csvField(row.billId), CsvImport.csvField(fuelRow?.chargerType.orEmpty()),
+                    bStartCol, bEndCol, fullCol
+                ).joinToString(",")
             )
         }
         return sb.toString()

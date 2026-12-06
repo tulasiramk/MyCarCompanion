@@ -505,6 +505,29 @@ fun SettingsScreen(
                     }
                     Switch(checked = appLockEnabled, onCheckedChange = onSetAppLockEnabled)
                 }
+                if (appLockEnabled) {
+                    var graceMs by remember { mutableStateOf(com.carcoststats.app.platform.security.AppLock.graceMs(context)) }
+                    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                        Text(stringResource(R.string.lock_grace_title), style = MaterialTheme.typography.labelMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                0L to R.string.lock_grace_none,
+                                30_000L to R.string.lock_grace_30s,
+                                120_000L to R.string.lock_grace_2m,
+                                300_000L to R.string.lock_grace_5m
+                            ).forEach { (ms, label) ->
+                                FilterChip(
+                                    selected = graceMs == ms,
+                                    onClick = {
+                                        graceMs = ms
+                                        com.carcoststats.app.platform.security.AppLock.setGraceMs(context, ms)
+                                    },
+                                    label = { Text(stringResource(label)) }
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 

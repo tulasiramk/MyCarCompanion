@@ -3,7 +3,6 @@ package com.carcoststats.app.data.backup
 import android.content.Context
 import android.net.Uri
 import com.carcoststats.app.platform.work.Scheduler
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -105,8 +104,11 @@ object BackupManager {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
             .getOrNull().orEmpty()
 
-    /** Every vehicle plus all attached receipts (format v3: data.json + receipts/, with a checksum manifest). */
-    fun buildZip(context: Context): ByteArray {
+    /**
+     * Every vehicle plus all attached receipts (format v3: data.json + receipts/, with a checksum manifest),
+     * streamed into [target] so a large receipt collection is never held in memory.
+     */
+    fun buildZipFile(context: Context, target: File) {
         val db = CarCostDatabaseHelper(context.applicationContext)
         try {
             val vehicles = collect(db, prefs(context))
@@ -131,8 +133,7 @@ object BackupManager {
                 customCategories = db.getMaintenanceCategories().filter { !it.isBuiltIn },
                 generalDocuments = generalDocs.map { it.toBackup() }
             )
-            val bos = ByteArrayOutputStream()
-            ZipOutputStream(bos).use { zip ->
+            ZipOutputStream(target.outputStream().buffered()).use { zip ->
                 zip.putNextEntry(ZipEntry("data.json"))
                 zip.write(json.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
@@ -142,19 +143,63 @@ object BackupManager {
                     zip.closeEntry()
                 }
             }
-            return bos.toByteArray()
         } finally {
             db.close()
         }
     }
 
+    /** In-memory variant kept for small payloads and tests; prefer [buildZipFile] for real backups. */
+    fun buildZip(context: Context): ByteArray {
+        val tmp = File.createTempFile("backup_", ".zip", context.cacheDir)
+        try {
+            buildZipFile(context, tmp)
+            return tmp.readBytes()
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /**
+     * Writes a backup to the user's chosen file. The archive is first built and checked in a temporary
+     * file, so a failure while building never touches the existing backup, and nothing is held in memory.
+     * A last-good copy is also kept in app storage, because a cloud file that is cut off mid-write
+     * (phone dies, network drops) cannot otherwise be recovered.
+     */
     fun writeToUri(context: Context, uri: Uri, passphrase: String? = null) {
-        val zipBytes = buildZip(context)
-        val bytes = if (!passphrase.isNullOrEmpty()) BackupCrypto.encrypt(zipBytes, passphrase) else zipBytes
-        val resolver = context.contentResolver
-        val out = resolver.openOutputStream(uri, "wt") ?: resolver.openOutputStream(uri)
-            ?: error("Could not open the backup file for writing")
-        out.use { it.write(bytes) }
+        val tmp = File.createTempFile("backup_", ".zip", context.cacheDir)
+        try {
+            buildZipFile(context, tmp)
+            // Sanity check before overwriting anything: the archive must open and contain data.json.
+            ZipFile(tmp).use { z -> z.getEntry("data.json") ?: error("The backup archive was built without data.json") }
+            keepLastGoodCopy(context, tmp)
+            val resolver = context.contentResolver
+            val out = resolver.openOutputStream(uri, "wt") ?: resolver.openOutputStream(uri)
+                ?: error("Could not open the backup file for writing")
+            out.use { stream ->
+                if (!passphrase.isNullOrEmpty()) {
+                    BackupCrypto.encryptFile(tmp, stream, passphrase)
+                } else {
+                    tmp.inputStream().use { it.copyTo(stream, 64 * 1024) }
+                }
+            }
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    private const val LAST_GOOD_FILE = "last_good_backup.zip"
+
+    /** Plain local copy of the latest good archive; app-private storage, replaced atomically. */
+    private fun keepLastGoodCopy(context: Context, built: File) {
+        runCatching {
+            val dest = File(context.filesDir, LAST_GOOD_FILE)
+            val staging = File(context.filesDir, "$LAST_GOOD_FILE.tmp")
+            built.copyTo(staging, overwrite = true)
+            if (!staging.renameTo(dest)) {
+                staging.copyTo(dest, overwrite = true)
+                staging.delete()
+            }
+        }
     }
 
     // ---------------------------------------------------------------------------------
@@ -215,8 +260,16 @@ object BackupManager {
             val headLen = raw.inputStream().use { it.read(head).coerceAtLeast(0) }
             if (BackupCrypto.isEncrypted(head, headLen)) {
                 if (passphrase.isNullOrEmpty()) throw BackupPasswordRequiredException()
-                val decrypted = BackupCrypto.decrypt(raw.readBytes(), passphrase)
-                raw.writeBytes(decrypted)
+                val decryptedFile = File(staging, "decrypted.bin")
+                try {
+                    BackupCrypto.decryptFile(raw, decryptedFile, passphrase)
+                    raw.delete()
+                    if (!decryptedFile.renameTo(raw)) {
+                        decryptedFile.copyTo(raw, overwrite = true)
+                    }
+                } finally {
+                    decryptedFile.delete()
+                }
             }
             val isZip = raw.inputStream().use { s ->
                 val zHead = ByteArray(4)
@@ -295,7 +348,7 @@ object BackupManager {
             .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + ".zip"
         val file = File(dir, name)
         try {
-            file.writeBytes(buildZip(context))
+            buildZipFile(context, file)
         } catch (e: Exception) {
             file.delete()
             throw BackupException("Could not create a safety copy of your current data first: ${e.message}", e)

@@ -146,6 +146,14 @@ class CoreCalculationsTest {
         assertNull(nextDueAfterDone(ReminderItem(title = "PUC"), "2026-11-28", 20_000))
     }
 
+    @Test
+    fun kmOnlyRepeatingReminderKeepsATargetWhenOdometerIsUnknown() {
+        val item = ReminderItem(title = "Oil", dueOdometerKm = 20_000, repeatEveryKm = 10_000)
+        val next = nextDueAfterDone(item, "2026-11-28", 0)
+        assertNotNull(next)
+        assertEquals(30_000, next!!.second)
+    }
+
     // ---- Filters ----
 
     @Test

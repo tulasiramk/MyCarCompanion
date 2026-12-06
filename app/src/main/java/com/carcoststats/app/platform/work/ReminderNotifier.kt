@@ -172,6 +172,15 @@ object ReminderNotifier {
         if (reminderId > 0L || (vehicleId > 0L && categoryId > 0L)) {
             builder.addAction(0, context.getString(R.string.notifications_mark_done), actionPending(ReminderActionReceiver.ACTION_MARK_DONE, 3))
         }
+        // With app lock on, keep vehicle names and reminder titles off the lock screen.
+        if (com.carcoststats.app.platform.security.AppLock.isEnabled(context)) {
+            val publicVersion = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setContentTitle(context.getString(R.string.notifications_private_title))
+                .setContentText(context.getString(R.string.notifications_private_body))
+                .build()
+            builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion)
+        }
         val notification = builder.build()
         try {
             NotificationManagerCompat.from(context).notify(id, notification)

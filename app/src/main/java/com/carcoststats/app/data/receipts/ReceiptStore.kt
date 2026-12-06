@@ -3,6 +3,10 @@ package com.carcoststats.app.data.receipts
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -113,6 +117,7 @@ object ReceiptStore {
                             }
                         }
                     }
+                    if (ext == "jpg") downscaleImage(context, PREFIX + name)
                     ImportResult.Success(PREFIX + name)
                 } catch (e: Exception) {
                     target.delete()
@@ -134,7 +139,7 @@ object ReceiptStore {
     fun openReceipt(context: Context, path: String) {
         val uri = contentUri(context, path)
         if (uri == null) {
-            Toast.makeText(context, "Receipt file not found", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(com.carcoststats.app.R.string.receipt_not_found), Toast.LENGTH_SHORT).show()
             return
         }
         val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -144,7 +149,7 @@ object ReceiptStore {
         try {
             context.startActivity(intent)
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, "No app can open this receipt", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(com.carcoststats.app.R.string.receipt_no_viewer), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -178,9 +183,60 @@ object ReceiptStore {
         runCatching { file(context, path)?.delete() }
     }
 
-    /** Removes receipt files no log refers to any more (e.g. after a replace-restore). */
-    fun purgeUnreferenced(context: Context, referenced: Set<String>) {
+    /**
+     * Removes receipt files no log refers to any more (after a replace-restore, or deleted entries).
+     * Files younger than [minAgeMs] are kept: a receipt is copied in before its entry is saved, so a
+     * brand-new file may legitimately not be referenced yet.
+     */
+    fun purgeUnreferenced(context: Context, referenced: Set<String>, minAgeMs: Long = 0L) {
         val keep = referenced.mapNotNull { safeName(it) }.toSet()
-        dir(context).listFiles()?.forEach { if (it.name !in keep) runCatching { it.delete() } }
+        val cutoff = System.currentTimeMillis() - minAgeMs
+        dir(context).listFiles()?.forEach {
+            if (it.name !in keep && it.lastModified() <= cutoff) runCatching { it.delete() }
+        }
+    }
+
+    /**
+     * Shrinks a large JPEG photo in place (longest side [maxEdge], quality [quality]) and bakes in the
+     * EXIF rotation. Phone photos are often 4 to 10 MB each, which bloats backups; a receipt stays perfectly
+     * readable (and OCR-able) at about 2200 px. Other formats and small files are left untouched.
+     */
+    fun downscaleImage(context: Context, path: String, maxEdge: Int = 2200, quality: Int = 85) {
+        val f = file(context, path) ?: return
+        if (!f.isFile || f.extension.lowercase() !in setOf("jpg", "jpeg")) return
+        runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(f.path, bounds)
+            val longest = maxOf(bounds.outWidth, bounds.outHeight)
+            if (longest <= 0) return
+            val orientation = ExifInterface(f.path)
+                .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            val needsRotation = orientation != ExifInterface.ORIENTATION_NORMAL && orientation != ExifInterface.ORIENTATION_UNDEFINED
+            if (longest <= maxEdge && f.length() <= 1_500_000L && !needsRotation) return
+
+            var sample = 1
+            while (longest / (sample * 2) >= maxEdge) sample *= 2
+            val decoded = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: return
+            val matrix = Matrix()
+            val scale = maxEdge.toFloat() / maxOf(decoded.width, decoded.height)
+            if (scale < 1f) matrix.postScale(scale, scale)
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            }
+            val out = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            tmp.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, quality, it) }
+            if (out !== decoded) decoded.recycle()
+            out.recycle()
+            // Only replace the original when the result is actually smaller (or needed rotating).
+            if (tmp.length() > 0 && (tmp.length() < f.length() || needsRotation)) {
+                if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true); tmp.delete() }
+            } else {
+                tmp.delete()
+            }
+        }
     }
 }

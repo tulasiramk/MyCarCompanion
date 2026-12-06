@@ -46,7 +46,10 @@ fun nextDueAfterDone(item: ReminderItem, doneDate: String, doneOdoKm: Int): Pair
     val newDate = if (item.repeatEveryMonths > 0) {
         runCatching { LocalDate.parse(doneDate).plusMonths(item.repeatEveryMonths.toLong()).toString() }.getOrDefault("")
     } else ""
-    val newOdo = if (item.repeatEveryKm > 0 && doneOdoKm > 0) doneOdoKm + item.repeatEveryKm else 0
+    // With no odometer reading, step on from the previous target so a km-only reminder never ends up with
+    // neither a date nor an odometer target (which would silently stop it from ever firing).
+    val base = if (doneOdoKm > 0) doneOdoKm else item.dueOdometerKm
+    val newOdo = if (item.repeatEveryKm > 0 && base > 0) base + item.repeatEveryKm else 0
     return newDate to newOdo
 }
 

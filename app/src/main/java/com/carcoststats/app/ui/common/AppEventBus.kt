@@ -1,6 +1,7 @@
 package com.carcoststats.app.ui.common
 
 import android.content.Context
+import com.carcoststats.app.data.backup.BackupManager
 import com.carcoststats.app.platform.widget.QuickAddWidgetProvider
 import com.carcoststats.app.platform.work.Scheduler
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -39,5 +40,7 @@ object AppEventBus {
     fun afterDataChange(appContext: Context) {
         runCatching { QuickAddWidgetProvider.refresh(appContext) }
         runCatching { Scheduler.ensureScheduled(appContext) }
+        // Auto-backup: queue a debounced background backup after every data change.
+        runCatching { BackupManager.onDataChanged(appContext) }
     }
 }

@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.carcoststats.app.data.backup.BackupPayload
 import com.carcoststats.app.data.backup.RestoreMerge
@@ -96,7 +98,11 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
     private val _state = MutableStateFlow(CarCostDataState())
     val state: StateFlow<CarCostDataState> = _state.asStateFlow()
 
+    @Volatile
     private var currentVehicleId: Long = 0L
+
+    /** Serialises refreshes so two quick saves can never publish an older snapshot over a newer one. */
+    private val refreshMutex = Mutex()
 
 
     private val statsCalculator = StatsCalculator(dbHelper, prefs)
@@ -104,7 +110,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
     private val maintenanceTripStore = MaintenanceTripStore(dbHelper)
     private val backupSupport = BackupSupport(dbHelper, prefs)
 
-    suspend fun refresh(vehicleId: Long = currentVehicleId) = withContext(Dispatchers.IO) {
+    suspend fun refresh(vehicleId: Long = currentVehicleId) = refreshMutex.withLock { withContext(Dispatchers.IO) {
         val vehicles = vehicleEntryStore.applyGlobalCurrency(dbHelper.getAllVehicles())
         if (vehicles.isEmpty()) {
             currentVehicleId = 0L
@@ -162,7 +168,7 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
             vehicleFuelSummaries = fuelSummaries,
             vehicleMeta = vehicleMeta
         )
-    }
+    } }
 
     private fun <T> safe(default: T, block: () -> T): T = runCatching(block).getOrDefault(default)
 
@@ -343,13 +349,13 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
         return result
     }
 
-    suspend fun importCsv(csvText: String): Pair<Int, Int> {
-        val (activeId, addedFuel, addedExpenses) = backupSupport.importCsv(
+    suspend fun importCsv(csvText: String): com.carcoststats.app.data.backup.CsvImport.Result {
+        val (activeId, result) = backupSupport.importCsv(
             csvText, currentVehicleId, _state.value.carProfile.fuelType.isElectric
         )
         currentVehicleId = activeId
         refresh(currentVehicleId)
-        return addedFuel to addedExpenses
+        return result
     }
 
     suspend fun importFuelLogs(logs: List<FuelLog>): Int {

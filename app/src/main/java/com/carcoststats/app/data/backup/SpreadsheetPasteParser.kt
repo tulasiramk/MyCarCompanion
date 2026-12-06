@@ -155,13 +155,7 @@ object SpreadsheetPasteParser {
         return null to ""
     }
 
-    private fun parseNumber(raw: String): Double? {
-        val cleaned = raw.trim()
-            .replace(Regex("""[₹$€£¥,\s]"""), "")
-            .replace(Regex("""[a-zA-Z]+$"""), "")
-        if (cleaned.isEmpty()) return null
-        return cleaned.toDoubleOrNull()
-    }
+    private fun parseNumber(raw: String): Double? = CsvImport.parseAmount(raw)
 
     fun parse(
         rawText: String,

@@ -202,18 +202,23 @@ class CarCostDatabaseHelper(context: Context) :
         statements.forEach { sql -> runCatching { db.execSQL(sql) } }
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = migrate(db)
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = migrate(db, scanLegacyExpenses = true)
 
     /** A database written by a newer/other build of the app must never stop this one from opening. */
-    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = migrate(db)
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = migrate(db, scanLegacyExpenses = true)
 
     /** Self-heals databases left in an older or half-migrated shape (migrate() is idempotent). */
     override fun onOpen(db: SQLiteDatabase) {
         super.onOpen(db)
-        if (!db.isReadOnly) runCatching { migrate(db) }
+        // Self-heal once per process: every worker/receiver opens its own helper, and re-running the whole
+        // column check (and the legacy expense scan) on each open is wasted work.
+        if (!db.isReadOnly && !healedThisProcess.get()) {
+            runCatching { migrate(db, scanLegacyExpenses = false) }
+            healedThisProcess.set(true)
+        }
     }
 
-    private fun migrate(db: SQLiteDatabase) {
+    private fun migrate(db: SQLiteDatabase, scanLegacyExpenses: Boolean) {
         addColumnIfMissing(db, TABLE_CAR, "down_payment", "REAL NOT NULL DEFAULT 0")
         addColumnIfMissing(db, TABLE_CAR, "loan_principal", "REAL NOT NULL DEFAULT 0")
         addColumnIfMissing(db, TABLE_CAR, "annual_interest_rate", "REAL NOT NULL DEFAULT 0")
@@ -349,7 +354,13 @@ class CarCostDatabaseHelper(context: Context) :
         addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "file_path", "TEXT NOT NULL DEFAULT ''")
         addColumnIfMissing(db, Schema.TABLE_DOCUMENT, "file_name", "TEXT NOT NULL DEFAULT ''")
         runSafely(db, Schema.v6Statements())
-        runCatching { migrateLegacyExpenses(db) }
+        // Indexes for the hot per-vehicle queries (the v6 statements only index the newer tables).
+        runSafely(db, listOf(
+            "CREATE INDEX IF NOT EXISTS idx_fuel_vehicle_date ON $TABLE_FUEL(vehicle_id, date)",
+            "CREATE INDEX IF NOT EXISTS idx_expense_vehicle_date ON $TABLE_EXPENSE(vehicle_id, date)",
+            "CREATE INDEX IF NOT EXISTS idx_reminder_vehicle ON $TABLE_REMINDER(vehicle_id)"
+        ))
+        if (scanLegacyExpenses) runCatching { migrateLegacyExpenses(db) }
     }
 
     private fun migrateLegacyExpenses(db: SQLiteDatabase) {
@@ -473,6 +484,7 @@ class CarCostDatabaseHelper(context: Context) :
     fun deleteDepreciation(vehicleId: Long) = depreciationDao.deleteDepreciation(vehicleId)
 
     companion object {
+        private val healedThisProcess = java.util.concurrent.atomic.AtomicBoolean(false)
         private const val DATABASE_NAME = "car_cost_stats.db"
         private const val DATABASE_VERSION = Schema.VERSION
         private const val TABLE_CAR = "car_profile"

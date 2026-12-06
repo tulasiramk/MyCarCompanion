@@ -338,8 +338,13 @@ class SettingsViewModel(
                         ?: error("Could not read CSV file")
                 }
                 repository.importCsv(csvText)
-            }.onSuccess { (fuelCount, expCount) ->
-                _backupStatus.value = "Imported $fuelCount fuel and $expCount expense logs from CSV."
+            }.onSuccess { r ->
+                _backupStatus.value = buildString {
+                    append("Imported ${r.fuel.size} fuel and ${r.expenses.size} expense logs from CSV.")
+                    if (r.skippedDuplicates > 0) append(" ${r.skippedDuplicates} already existed and were skipped.")
+                    if (r.skippedInvalid > 0) append(" ${r.skippedInvalid} rows were skipped (invalid date or number).")
+                    if (r.ignoredRows > 0) append(" ${r.ignoredRows} service/document/trip rows are export-only and were ignored.")
+                }
                 AppEventBus.afterDataChange(appContext)
             }.onFailure { err ->
                 _backupStatus.value = "CSV import failed: ${err.message}"

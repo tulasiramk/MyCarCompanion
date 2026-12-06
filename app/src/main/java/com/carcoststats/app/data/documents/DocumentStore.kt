@@ -86,8 +86,11 @@ object DocumentStore {
     }
 
     /** Removes locker files no document refers to any more (e.g. after a replace-restore). */
-    fun purgeUnreferenced(context: Context, referenced: Set<String>) {
+    fun purgeUnreferenced(context: Context, referenced: Set<String>, minAgeMs: Long = 0L) {
         val keep = referenced.mapNotNull { safeName(it) }.toSet()
-        dir(context).listFiles()?.forEach { if (it.name !in keep) runCatching { it.delete() } }
+        val cutoff = System.currentTimeMillis() - minAgeMs
+        dir(context).listFiles()?.forEach {
+            if (it.name !in keep && it.lastModified() <= cutoff) runCatching { it.delete() }
+        }
     }
 }

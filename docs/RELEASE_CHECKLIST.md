@@ -24,3 +24,12 @@
 - [ ] Android Auto > Developer settings > Unknown sources is ON; the app is ticked in Customize launcher.
 - [ ] The car screen title shows "Car name - odometer" with the maker logo on the first row.
 - [ ] Saving a fuel entry on the phone updates the car screen without pressing Refresh.
+
+## 1.9.3 checks (on a phone)
+- [ ] Turn auto-backup on, add a fuel entry, wait about 10 seconds: the backup file's modified time changes.
+- [ ] Take an encrypted manual backup and restore it; also restore an old 1.9.2 encrypted backup.
+- [ ] Export CSV, delete nothing, import it back into the same car: everything is reported as "already existed".
+- [ ] Import a CSV with decimal commas and one bad date: the message names the skipped row count.
+- [ ] Attach a camera photo as a receipt: it saves quickly and shows upright; the file is well under 1 MB-2 MB.
+- [ ] With App lock on: a reminder notification shows only "Reminder" on the lock screen; the re-lock delay chips work.
+- [ ] Mark a km-only repeating reminder done from the notification: it gets the next odometer target.

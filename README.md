@@ -22,6 +22,8 @@ See [docs/CHANGELOG.md](docs/CHANGELOG.md) for what changed in each version.
 ## Backup
 Pick the backup file once in *Settings > Auto-backup, CSV Import & Data > Choose Backup File* and choose **Drive > My Drive** in the picker. After every change a background job rewrites it (it waits for internet if you are offline). Backups include all vehicles and attached receipts. The monthly budget and the trip-mode switch are phone settings and are not part of backups.
 
-### Signing key (optional hardening)
-The build still falls back to the bundled `mycar-signing.keystore`, so updates keep installing over the old version.
-If the repository is **public**, move the key out of it: add the GitHub secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` (the workflow already reads them). Note that using a *new* key changes the app signature, so the phone needs a one-time uninstall (export a backup first).
+### Signing key
+Signing credentials are read only from the environment / GitHub secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`); no keystore is bundled with the source. Without them a debug build is signed with Android's default debug key, and a **release** build fails with a clear message. Use the same key for every build you install, because Android refuses to update an app signed with a different key (export a backup, then reinstall, if you must change it).
+
+### Auto-backup privacy
+Auto-backup files are **not encrypted** (the app cannot ask for a passphrase in the background); they contain your logs, receipts and locker documents. Keep the target in a private folder, or use *Settings > Backup* for passphrase-protected manual backups.
