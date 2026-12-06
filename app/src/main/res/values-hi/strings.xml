@@ -747,4 +747,5 @@
     <string name="lock_grace_30s">30 सेकंड बाद</string>
     <string name="lock_grace_2m">2 मिनट बाद</string>
     <string name="lock_grace_5m">5 मिनट बाद</string>
+    <string name="home_cost_per_km_hint">प्रति किमी लागत केवल पूरे हो चुके फुल-टैंक से फुल-टैंक के हिस्सों की गिनती करती है, इसलिए यह कुल खर्च ÷ कुल दूरी से अलग हो सकती है। पिछले फुल टैंक के बाद डाला गया ईंधन अभी शामिल नहीं है।</string>
 </resources>

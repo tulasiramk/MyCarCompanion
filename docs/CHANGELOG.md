@@ -13,6 +13,8 @@ Same application ID. No database version change (only new indexes are added, ide
 - **Two quick saves can no longer publish stale data**: refreshes are serialised (`Mutex`).
 - **Orphan files**: receipt and locker files that no entry refers to are cleaned up by the 12-hourly worker (files younger than 3 days are always kept, which covers undo).
 
+- **Cost/km now matches everywhere.** The Home fuel section showed two different figures (total fuel ÷ total odometer distance, and full-tank-span based). Both now use the span-based figure, with a short explanation under it. Total fuel spent still sums every fill-up.
+
 **Backups and security**
 - Backups are built into a temporary file and streamed (no more whole-archive byte arrays), checked, and only then written to your chosen file. A last-good copy stays in app storage.
 - New backups use `MCCENC2` (PBKDF2 with 600,000 iterations). Older `MCCENC1` backups still open.

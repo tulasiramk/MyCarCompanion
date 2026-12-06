@@ -344,6 +344,8 @@ data class DashboardStats(
     val totalDistanceKm: Int = 0,
     val totalPurchaseCost: Double = 0.0,
     val totalFuelCost: Double = 0.0,
+    /** Fuel cost per km from complete full-tank spans (same figure the fuel tiles show); null until a span exists. */
+    val fuelCostPerKmFromSpans: Double? = null,
     val totalFuelLiters: Double = 0.0,
     val avgPricePerLiter: Double = 0.0,
     val latestPricePerLiter: Double? = null,
@@ -399,8 +401,12 @@ data class DashboardStats(
                 totalFinesCost + totalFoodCost + totalAccommodationCost
             )
 
+    /**
+     * One definition everywhere: fuel spent over complete full-tank spans divided by the distance of those spans.
+     * Falls back to total fuel / total distance only while no complete span exists yet.
+     */
     val fuelCostPerKm: Double
-        get() = if (totalDistanceKm > 0) totalFuelCost / totalDistanceKm else 0.0
+        get() = fuelCostPerKmFromSpans ?: if (totalDistanceKm > 0) totalFuelCost / totalDistanceKm else 0.0
 
     val runningCostPerKm: Double
         get() = costSummary?.runningCostPerKm ?: (if (totalDistanceKm > 0) totalRunningCost / totalDistanceKm else 0.0)

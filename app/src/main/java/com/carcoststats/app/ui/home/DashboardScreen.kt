@@ -505,6 +505,11 @@ fun DashboardScreen(
                         KeyValue(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_total_charging_spent else R.string.home_total_fuel_spent), formatCurrency(stats.totalFuelCost, cur), bold = true)
                         KeyValue(stringResource(R.string.home_total_unit, DisplayUnits.fuelType.quantityUnit), formatQuantity(stats.totalFuelLiters, 1))
                         KeyValue(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_energy_cost_per_km else R.string.home_fuel_cost_per_km), formatCurrencyDecimal(stats.fuelCostPerKm, cur))
+                        Text(
+                            stringResource(R.string.home_cost_per_km_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         if (state.fuelLogs.isNotEmpty()) {
                             KeyValue(stringResource(R.string.home_avg_per_entry, DisplayUnits.fuelType.fillName.lowercase()), formatCurrency(stats.totalFuelCost / state.fuelLogs.size, cur))
                         }

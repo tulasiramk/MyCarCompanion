@@ -148,6 +148,7 @@ internal class StatsCalculator(
             totalDistanceKm = totalDistance,
             totalPurchaseCost = profile.totalPurchaseCost,
             totalFuelCost = totalFuelCost,
+            fuelCostPerKmFromSpans = com.carcoststats.app.domain.fuel.fuelCostPerKm(fuelLogs.map { it.log }),
             totalFuelLiters = totalFuelLiters,
             avgPricePerLiter = avgPricePerLiter,
             latestPricePerLiter = latestPricePerLiter,

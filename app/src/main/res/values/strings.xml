@@ -747,4 +747,5 @@
     <string name="lock_grace_30s">After 30 seconds</string>
     <string name="lock_grace_2m">After 2 minutes</string>
     <string name="lock_grace_5m">After 5 minutes</string>
+    <string name="home_cost_per_km_hint">Cost per km counts only completed full-tank to full-tank stretches, so it can differ from total spent divided by total distance. Fuel added since your last full tank is not included yet.</string>
 </resources>
