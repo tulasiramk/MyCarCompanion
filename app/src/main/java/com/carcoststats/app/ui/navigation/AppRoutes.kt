@@ -12,7 +12,11 @@ import androidx.compose.material.icons.outlined.EvStation
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import com.carcoststats.app.R
 import com.carcoststats.app.data.model.DisplayUnits
 import com.carcoststats.app.data.model.FuelType
 
@@ -25,18 +29,19 @@ object AppRoutes {
 }
 
 enum class AppTab(
-    val label: String,
+    @StringRes val labelRes: Int,
     val icon: ImageVector,
     val iconSelected: ImageVector
 ) {
-    DASHBOARD("Home", Icons.Outlined.Dashboard, Icons.Default.Dashboard),
-    TIMELINE("Timeline", Icons.Outlined.History, Icons.Default.History),
-    FUEL("Fuel", Icons.Outlined.LocalGasStation, Icons.Default.LocalGasStation),
-    COSTS("Costs", Icons.AutoMirrored.Filled.ReceiptLong, Icons.AutoMirrored.Filled.ReceiptLong),
-    MORE("More", Icons.Outlined.MoreHoriz, Icons.Default.MoreHoriz);
+    DASHBOARD(R.string.nav_tab_home, Icons.Outlined.Dashboard, Icons.Default.Dashboard),
+    TIMELINE(R.string.nav_tab_timeline, Icons.Outlined.History, Icons.Default.History),
+    FUEL(R.string.home_tab_fuel, Icons.Outlined.LocalGasStation, Icons.Default.LocalGasStation),
+    COSTS(R.string.nav_tab_costs, Icons.AutoMirrored.Filled.ReceiptLong, Icons.AutoMirrored.Filled.ReceiptLong),
+    MORE(R.string.nav_tab_more, Icons.Outlined.MoreHoriz, Icons.Default.MoreHoriz);
 
+    @Composable
     fun displayLabel(fuelType: FuelType = DisplayUnits.fuelType): String =
-        if (this == FUEL && fuelType.isElectric) "Charge" else label
+        stringResource(if (this == FUEL && fuelType.isElectric) R.string.nav_tab_charge else labelRes)
 
     fun displayIcon(selected: Boolean, fuelType: FuelType = DisplayUnits.fuelType): ImageVector =
         if (this == FUEL && fuelType.isElectric) {
@@ -46,12 +51,15 @@ enum class AppTab(
         }
 }
 
-enum class MoreDestination(val title: String) {
-    HUB("More"),
-    MAINTENANCE("Maintenance & Reminders"),
-    TRIPS("Trips"),
-    VEHICLE("Garage"),
-    DOCUMENTS("Documents"),
-    VALUE("Value & Depreciation"),
-    SETTINGS("Reports & Settings")
+enum class MoreDestination(@StringRes val titleRes: Int) {
+    HUB(R.string.nav_tab_more),
+    MAINTENANCE(R.string.nav_maintenance_reminders),
+    TRIPS(R.string.nav_trips),
+    VEHICLE(R.string.nav_garage),
+    DOCUMENTS(R.string.nav_documents),
+    VALUE(R.string.nav_value_depreciation),
+    SETTINGS(R.string.nav_settings);
+
+    @Composable
+    fun displayTitle(): String = stringResource(titleRes)
 }

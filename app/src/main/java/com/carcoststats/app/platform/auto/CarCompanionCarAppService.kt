@@ -12,8 +12,10 @@ import androidx.car.app.model.CarIcon
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
+import androidx.car.app.model.MessageTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
+import com.carcoststats.app.domain.costs.attentionItems
 import androidx.car.app.validation.HostValidator
 import com.carcoststats.app.R
 import com.carcoststats.app.data.db.CarCostRepository
@@ -141,17 +143,31 @@ class CarCompanionAutoScreen(carContext: CarContext) : Screen(carContext) {
         loadError?.let { err -> if (loadedState == null) return message(carContext.getString(R.string.auto_load_error_title), err.take(120)) }
         val state = loadedState ?: return message(carContext.getString(R.string.auto_loading_title), carContext.getString(R.string.auto_loading_detail))
 
+        if (!state.hasVehicles) {
+            return MessageTemplate.Builder("Open My Car Companion on your phone to add your first vehicle.")
+                .setTitle(carContext.getString(R.string.auto_app_title))
+                .setHeaderAction(Action.APP_ICON)
+                .setActionStrip(refreshStrip())
+                .build()
+        }
+
         // Car name with the last odometer reading beside it
-        val title = if (state.hasVehicles) {
-            "${state.carProfile.name.ifBlank { carContext.getString(R.string.auto_default_car_name) }} \u2022 ${formatKm(state.odometerKm)}"
-        } else carContext.getString(R.string.auto_app_title)
-        val icon = if (state.hasVehicles) logoFor(state.carProfile.name, state.carProfile.make) else null
+        val title = "${state.carProfile.name.ifBlank { carContext.getString(R.string.auto_default_car_name) }} \u2022 ${formatKm(state.odometerKm)}"
+        val icon = logoFor(state.carProfile.name, state.carProfile.make)
+        val attention = state.attentionItems()
 
         val listBuilder = ItemList.Builder()
         buildAutoSummaryRows(state, limit = listLimit()).forEachIndexed { index, row ->
             val builder = Row.Builder().setTitle(row.title.take(120))
             if (row.detail.isNotBlank()) builder.addText(row.detail.take(160))   // the host rejects empty text lines
-            if (index == 0 && icon != null) builder.setImage(icon, Row.IMAGE_TYPE_ICON)
+            if (index == 0) {
+                if (icon != null) builder.setImage(icon, Row.IMAGE_TYPE_ICON)
+                if (attention.isNotEmpty()) {
+                    builder.setBrowsable(true).setOnClickListener {
+                        screenManager.push(CarCompanionAttentionScreen(carContext, state))
+                    }
+                }
+            }
             listBuilder.addItem(builder.build())
         }
 
@@ -159,6 +175,34 @@ class CarCompanionAutoScreen(carContext: CarContext) : Screen(carContext) {
             .setTitle(title)
             .setHeaderAction(Action.APP_ICON)
             .setActionStrip(refreshStrip())
+            .setSingleList(listBuilder.build())
+            .build()
+    }
+}
+
+class CarCompanionAttentionScreen(
+    carContext: CarContext,
+    private val state: CarCostDataState
+) : Screen(carContext) {
+    override fun onGetTemplate(): Template {
+        val items = state.attentionItems()
+        val limit = runCatching {
+            carContext.getCarService(ConstraintManager::class.java)
+                .getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST)
+        }.getOrDefault(6).coerceIn(1, 12)
+        val listBuilder = ItemList.Builder()
+        if (items.isEmpty()) {
+            listBuilder.addItem(Row.Builder().setTitle("Everything is up to date").build())
+        } else {
+            items.take(limit).forEach { item ->
+                val b = Row.Builder().setTitle(item.title.take(120))
+                if (item.detail.isNotBlank()) b.addText(item.detail.take(160))
+                listBuilder.addItem(b.build())
+            }
+        }
+        return ListTemplate.Builder()
+            .setTitle("Needs attention")
+            .setHeaderAction(Action.BACK)
             .setSingleList(listBuilder.build())
             .build()
     }

@@ -162,7 +162,6 @@
     <string name="fuel_import_skipped">, त्रुटियों वाली %1$d छोड़ी गईं</string>
     <string name="fuel_last_odo_hint">पिछला: %1$d</string>
     <string name="fuel_log_title">%1$s दर्ज करें</string>
-    <string name="fuel_monthly_total_summary">%1$s/माह • कुल %2$s • %3$s</string>
     <string name="fuel_more_options">अधिक विकल्प</string>
     <string name="fuel_odo_label">ओडो: %1$s</string>
     <string name="fuel_odometer_km_label">ओडोमीटर (किमी)</string>
@@ -173,9 +172,6 @@
     <string name="fuel_paste_col_cost">लागत</string>
     <string name="fuel_paste_col_date">तारीख</string>
     <string name="fuel_paste_col_odo">ओडो</string>
-    <string name="fuel_paste_counts">%1$d मान्य • %2$d त्रुटि • %3$d चिह्नित</string>
-    <string name="fuel_paste_detected">पहचाना गया: %1$s • तारीख: %2$s%3$s</string>
-    <string name="fuel_paste_header_skipped"> • हेडर छोड़ा गया</string>
     <string name="fuel_paste_hint">पंक्तियाँ पेस्ट करें: तारीख, ओडोमीटर, %1$s, कुल लागत, स्टेशन (वैकल्पिक)। टैब, कॉमा या सेमीकोलन स्वतः पहचाने जाते हैं।</string>
     <string name="fuel_paste_import_btn">%1$d आयात करें</string>
     <string name="fuel_paste_input_label">स्प्रेडशीट पंक्तियाँ</string>
@@ -388,8 +384,6 @@
     <string name="home_tab_fuel">ईंधन</string>
     <string name="home_tab_ownership">स्वामित्व</string>
     <string name="home_tab_spending">खर्च</string>
-    <string name="home_tap_drag_months">देखने के लिए टैप या ड्रैग करें • पिछले %1$d महीने</string>
-    <string name="home_tap_drag_periods">देखने के लिए टैप या ड्रैग करें • %1$d अवधियाँ</string>
     <string name="home_tap_drag_tank">प्रत्येक प्रविष्टि देखने के लिए रेखा पर टैप या ड्रैग करें</string>
     <string name="home_term">अवधि</string>
     <string name="home_this_month">इस महीने</string>
@@ -420,8 +414,6 @@
     <string name="nav_autobackup_off">ऑटो-बैकअप बंद है। हर बदलाव के बाद डेटा Google Drive में सहेजने के लिए इसे सेटिंग्स में चालू करें।</string>
     <string name="nav_autobackup_stale">आपका अंतिम बैकअप 30 दिन से अधिक पुराना है। सिंक करने के लिए Wi-Fi पर ऐप खोलें।</string>
     <string name="nav_back_to_more">अधिक पर वापस जाएं</string>
-    <string name="nav_copy_error">त्रुटि कॉपी करें</string>
-    <string name="nav_crash_title">पिछली बार ऐप क्रैश हो गया था</string>
     <string name="nav_decrypt">डिक्रिप्ट करें</string>
     <string name="nav_documents">दस्तावेज़</string>
     <string name="nav_encrypted_backup">एन्क्रिप्टेड बैकअप</string>
@@ -730,8 +722,6 @@
     </plurals>
     <string name="a11y_warning">चेतावनी</string>
     <string name="a11y_vehicle_logo">वाहन लोगो</string>
-    <string name="a11y_trend_good">सकारात्मक रुझान</string>
-    <string name="a11y_trend_alert">ध्यान आवश्यक</string>
     <string name="notifications_private_title">रिमाइंडर</string>
     <string name="notifications_private_body">कुछ देय है। देखने के लिए ऐप अनलॉक करें।</string>
     <string name="crash_dialog_title">पिछली बार ऐप क्रैश हो गया था</string>
@@ -754,7 +744,6 @@
     <string name="notifications_cost_prompt_body">%1$s पूरी हुई। जो भुगतान किया वह जोड़ने के लिए टैप करें।</string>
     <string name="notifications_cost_prompt_body_private">जो भुगतान किया वह जोड़ने के लिए टैप करें।</string>
     <string name="health_title">डेटा जाँच</string>
-    <string name="health_all_good">कोई समस्या नहीं मिली।</string>
     <string name="health_BAD_DATE">%1$d प्रविष्टियों की तारीख ऐप पढ़ नहीं पा रहा</string>
     <string name="health_FUTURE_DATE">%1$d प्रविष्टियाँ भविष्य की तारीख की हैं</string>
     <string name="health_FUEL_NO_ODOMETER">%1$d फ़िल-अप में ओडोमीटर नहीं है, इसलिए वे माइलेज में शामिल नहीं हैं</string>
@@ -770,4 +759,11 @@
     <string name="auto_allow_any_host">कोई भी कार होस्ट अनुमति दें (समस्या निवारण)</string>
     <string name="auto_allow_any_host_hint">केवल तब उपयोग करें जब ऐप कार स्क्रीन पर बिल्कुल न दिखे। इससे कार होस्ट बनने वाला कोई भी ऐप कार पर दिखने वाला सारांश पढ़ सकता है। बदलने के बाद फ़ोन दोबारा कनेक्ट करें।</string>
     <string name="auto_open_android_auto">Android Auto खोलें</string>
+    <string name="nav_tab_home">होम</string>
+    <string name="nav_tab_timeline">टाइमलाइन</string>
+    <string name="nav_tab_costs">खर्च</string>
+    <string name="nav_tab_more">अधिक</string>
+    <string name="nav_tab_charge">चार्ज</string>
+    <string name="qs_tile_add_fuel">ईंधन जोड़ें</string>
+    <string name="qs_tile_add_charge">चार्ज जोड़ें</string>
 </resources>

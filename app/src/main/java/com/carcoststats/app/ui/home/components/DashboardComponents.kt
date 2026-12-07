@@ -570,7 +570,7 @@ internal fun CategoryCard(
 
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Where the money went • ${range.label}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.home_where_money_went, range.label), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (slices.isEmpty() || sliceTotal <= 0.0) {
                 Text(stringResource(R.string.home_no_spending_period), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column

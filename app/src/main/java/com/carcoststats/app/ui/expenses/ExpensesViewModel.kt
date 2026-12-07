@@ -95,15 +95,6 @@ class ExpensesViewModel(
         }
     }
 
-    /** Saves a cost built by the quick-add sheet. */
-    fun addExpense(e: NewExpense) = addExpenseLog(
-        date = e.date, odometerKm = e.odometerKm, category = e.category, title = e.title, cost = e.cost,
-        vendor = e.vendor, notes = e.notes, receiptUri = e.receiptUri, insuranceClaim = e.insuranceClaim,
-        catalogueItemId = e.catalogueItemId, catalogueMainCategory = e.catalogueMainCategory,
-        catalogueSubcategory = e.catalogueSubcategory, accountingClass = e.accountingClass,
-        transactionPurpose = e.transactionPurpose, insuranceEndDate = e.insuranceEndDate, tripId = e.tripId
-    )
-
     /** Updates an existing multi-item bill in place: updates matched IDs, inserts new lines, and deletes removed lines. */
     fun saveBillChanges(existingIds: List<Long>, updated: List<NewExpense>) {
         viewModelScope.launch {

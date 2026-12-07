@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -61,10 +59,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.pluralStringResource
@@ -95,7 +91,6 @@ import com.carcoststats.app.ui.theme.VehicleSwitcher
 import com.carcoststats.app.ui.theme.VehicleSwitcherMeta
 import com.carcoststats.app.ui.trips.TripsViewModel
 import com.carcoststats.app.ui.vehicle.VehicleViewModel
-import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -249,40 +244,6 @@ fun AppNavigation(
             }
         }
 
-        var crashText by remember {
-            mutableStateOf(
-                runCatching {
-                    File(context.filesDir, CarApp.CRASH_FILE).takeIf { it.exists() }?.readText()
-                }.getOrNull()
-            )
-        }
-        val clipboard = LocalClipboardManager.current
-        crashText?.let { text ->
-            AlertDialog(
-                onDismissRequest = {
-                    File(context.filesDir, CarApp.CRASH_FILE).delete()
-                    crashText = null
-                },
-                title = { Text(stringResource(R.string.nav_crash_title)) },
-                text = {
-                    Text(
-                        text.take(2500),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.verticalScroll(rememberScrollState())
-                    )
-                },
-                confirmButton = {
-                    Button(onClick = { clipboard.setText(AnnotatedString(text)) }) { Text(stringResource(R.string.nav_copy_error)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = {
-                        File(context.filesDir, CarApp.CRASH_FILE).delete()
-                        crashText = null
-                    }) { Text(stringResource(R.string.home_dismiss)) }
-                }
-            )
-        }
-
         if (!locked) {
             pendingRestore?.let { pending ->
                 RestorePreviewDialog(
@@ -422,7 +383,7 @@ fun AppNavigation(
                                     )
                                 } else {
                                     Text(
-                                        if (navState.currentTab == AppTab.MORE) navState.moreDestination.title else navState.currentTab.displayLabel(),
+                                        if (navState.currentTab == AppTab.MORE) navState.moreDestination.displayTitle() else navState.currentTab.displayLabel(),
                                         style = MaterialTheme.typography.titleLarge,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis

@@ -94,7 +94,7 @@ class QuickAddWidgetProvider : AppWidgetProvider() {
 
         private fun buildViews(context: Context, data: WidgetSummaryData?, options: Bundle?): RemoteViews {
             val large = isLargeLayout(options)
-            val fuelBtnText = if (data?.isElectric == true && data.locked.not()) "⚡ Add charge" else "⛽ Add fuel"
+            val fuelBtnText = context.getString(if (data?.isElectric == true && data.locked.not()) R.string.widget_add_charge else R.string.widget_add_fuel)
             val openAppIntent = pending(context, null, 3)
             val addFuelIntent = pending(context, MainActivity.ACTION_ADD_FUEL, 1)
             val addExpenseIntent = pending(context, MainActivity.ACTION_ADD_EXPENSE, 2)

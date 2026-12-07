@@ -200,37 +200,6 @@ fun StatusBadge(
     }
 }
 
-/** Consistent input field with rounded corners and soft container background. */
-@Composable
-fun AppTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    modifier: Modifier = Modifier,
-    placeholder: String? = null,
-    singleLine: Boolean = true,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    textStyle: TextStyle = MaterialTheme.typography.bodyLarge
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        placeholder = placeholder?.let { { Text(it) } },
-        singleLine = singleLine,
-        keyboardOptions = keyboardOptions,
-        textStyle = textStyle,
-        shape = RoundedCornerShape(AppRadius.Input),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-        ),
-        modifier = modifier
-    )
-}
-
 /** Consistent section header with optional right-aligned action. */
 @Composable
 fun SectionHeader(

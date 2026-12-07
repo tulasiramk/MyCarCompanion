@@ -483,7 +483,8 @@ fun SettingsScreen(
                     "5. Unplug and reconnect the phone to the car, or force-stop Android Auto and open it again.",
                     "6. Still missing? In Android Auto's Customize launcher untick and re-tick My Car Companion, update Android Auto from Google Play, and make sure the phone was connected after this app was installed.",
                     "7. If it still does not appear, switch on \"Allow any car host\" below, then reconnect.",
-                    "The car screen is read-only and shows your odometer, what needs attention, next service, documents, fuel economy and costs. Use Refresh there if it looks out of date."
+                    "8. Note on recent Android Auto versions (12–17+): real car head units block sideloaded APKs even with Unknown sources on. Use a Google Play Internal Testing build, or install locally via adb install -i \"com.android.vending\" -r app.apk.",
+                    "The car screen is read-only and shows your odometer, what needs attention, next service, documents, fuel economy and costs. Tap the top row to view all attention items, or use Refresh if it looks out of date."
                 )
                 steps.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
 
@@ -518,8 +519,23 @@ fun SettingsScreen(
                 }
                 OutlinedButton(
                     onClick = {
-                        val launch = context.packageManager.getLaunchIntentForPackage(com.carcoststats.app.platform.auto.AutoCompat.ANDROID_AUTO_PACKAGE)
-                        runCatching { context.startActivity((launch ?: android.content.Intent(android.provider.Settings.ACTION_SETTINGS)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        val pkg = com.carcoststats.app.platform.auto.AutoCompat.ANDROID_AUTO_PACKAGE
+                        val pm = context.packageManager
+                        val candidates = listOfNotNull(
+                            pm.getLaunchIntentForPackage(pkg),
+                            android.content.Intent("com.google.android.projection.gearhead.SETTINGS").setPackage(pkg)
+                                .takeIf { it.resolveActivity(pm) != null },
+                            if (autoVersion != null) {
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    android.net.Uri.fromParts("package", pkg, null)
+                                )
+                            } else null,
+                            android.content.Intent(android.provider.Settings.ACTION_SETTINGS)
+                        )
+                        candidates.firstOrNull()?.let { intent ->
+                            runCatching { context.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.auto_open_android_auto)) }

@@ -162,7 +162,6 @@
     <string name="fuel_import_skipped">, skipped %1$d with errors</string>
     <string name="fuel_last_odo_hint">Last: %1$d</string>
     <string name="fuel_log_title">Log %1$s</string>
-    <string name="fuel_monthly_total_summary">%1$s/month • %2$s total • %3$s</string>
     <string name="fuel_more_options">More options</string>
     <string name="fuel_odo_label">Odo: %1$s</string>
     <string name="fuel_odometer_km_label">Odometer (km)</string>
@@ -173,9 +172,6 @@
     <string name="fuel_paste_col_cost">Cost</string>
     <string name="fuel_paste_col_date">Date</string>
     <string name="fuel_paste_col_odo">Odo</string>
-    <string name="fuel_paste_counts">%1$d valid • %2$d error(s) • %3$d flagged</string>
-    <string name="fuel_paste_detected">Detected: %1$s • Date: %2$s%3$s</string>
-    <string name="fuel_paste_header_skipped"> • Header skipped</string>
     <string name="fuel_paste_hint">Paste rows with: date, odometer, %1$s, total cost, station (optional). Tabs, commas or semicolons are auto-detected.</string>
     <string name="fuel_paste_import_btn">Import %1$d</string>
     <string name="fuel_paste_input_label">Spreadsheet rows</string>
@@ -388,8 +384,6 @@
     <string name="home_tab_fuel">Fuel</string>
     <string name="home_tab_ownership">Ownership</string>
     <string name="home_tab_spending">Spending</string>
-    <string name="home_tap_drag_months">Tap or drag to inspect • last %1$d months</string>
-    <string name="home_tap_drag_periods">Tap or drag to inspect • %1$d periods</string>
     <string name="home_tap_drag_tank">Tap or drag along the line to inspect each tank</string>
     <string name="home_term">Term</string>
     <string name="home_this_month">This month</string>
@@ -420,8 +414,6 @@
     <string name="nav_autobackup_off">Auto-backup is off. Turn it on in Reports &amp; Settings so your data is saved to Google Drive after every change.</string>
     <string name="nav_autobackup_stale">Your last backup was over 30 days ago. Open the app on Wi-Fi so it can sync.</string>
     <string name="nav_back_to_more">Back to More</string>
-    <string name="nav_copy_error">Copy error</string>
-    <string name="nav_crash_title">The app crashed last time</string>
     <string name="nav_decrypt">Decrypt</string>
     <string name="nav_documents">Documents</string>
     <string name="nav_encrypted_backup">Encrypted Backup</string>
@@ -730,8 +722,6 @@
     </plurals>
     <string name="a11y_warning">Warning</string>
     <string name="a11y_vehicle_logo">Vehicle logo</string>
-    <string name="a11y_trend_good">Positive trend</string>
-    <string name="a11y_trend_alert">Attention needed</string>
     <string name="notifications_private_title">Reminder</string>
     <string name="notifications_private_body">Something is due. Unlock the app to see what.</string>
     <string name="crash_dialog_title">The app crashed last time</string>
@@ -754,7 +744,6 @@
     <string name="notifications_cost_prompt_body">%1$s done. Tap to add what you paid.</string>
     <string name="notifications_cost_prompt_body_private">Tap to add what you paid.</string>
     <string name="health_title">Data check</string>
-    <string name="health_all_good">No problems found.</string>
     <string name="health_BAD_DATE">%1$d entries have a date the app cannot read</string>
     <string name="health_FUTURE_DATE">%1$d entries are dated in the future</string>
     <string name="health_FUEL_NO_ODOMETER">%1$d fill-ups have no odometer reading, so they are left out of mileage</string>
@@ -770,4 +759,11 @@
     <string name="auto_allow_any_host">Allow any car host (troubleshooting)</string>
     <string name="auto_allow_any_host_hint">Use only if the app never appears on the car screen. It lets any app that presents itself as a car host read the summary shown on the car. Reconnect the phone after changing it.</string>
     <string name="auto_open_android_auto">Open Android Auto</string>
+    <string name="nav_tab_home">Home</string>
+    <string name="nav_tab_timeline">Timeline</string>
+    <string name="nav_tab_costs">Costs</string>
+    <string name="nav_tab_more">More</string>
+    <string name="nav_tab_charge">Charge</string>
+    <string name="qs_tile_add_fuel">Add fuel</string>
+    <string name="qs_tile_add_charge">Add charge</string>
 </resources>

@@ -160,12 +160,6 @@ object ReceiptStore {
         return PREFIX + name
     }
 
-    /** Used by restore: writes one zip entry into private storage (never closes [input]). */
-    fun saveFromStream(context: Context, entryName: String, input: InputStream) {
-        val name = safeName(entryName) ?: return
-        File(dir(context), name).outputStream().use { out -> input.copyTo(out) }
-    }
-
     fun contentUri(context: Context, path: String): Uri? {
         val f = file(context, path)?.takeIf { it.exists() } ?: return null
         return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
