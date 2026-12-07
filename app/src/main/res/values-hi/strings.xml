@@ -1014,7 +1014,7 @@
     <string name="settings_auto_step_4">4. Android Auto &gt; Customize launcher पर वापस जाएँ और सुनिश्चित करें कि My Car Companion चुना हुआ है।</string>
     <string name="settings_auto_step_5">5. फ़ोन को कार से निकालकर फिर से कनेक्ट करें, या Android Auto को फ़ोर्स-स्टॉप करके दोबारा खोलें।</string>
     <string name="settings_auto_step_6">6. अभी भी नहीं दिख रहा? Customize launcher में My Car Companion को अनटिक करके फिर से टिक करें, Google Play से Android Auto अपडेट करें, और ऐप इंस्टॉल होने के बाद फ़ोन कनेक्ट करें।</string>
-    <string name="settings_auto_step_7">7. यदि फिर भी न दिखे, तो नीचे "किसी भी कार होस्ट की अनुमति दें" चालू करें, फिर पुनः कनेक्ट करें।</string>
+    <string name="settings_auto_step_7">7. यदि फिर भी न दिखे, तो नीचे \"किसी भी कार होस्ट की अनुमति दें\" चालू करें, फिर पुनः कनेक्ट करें।</string>
     <string name="settings_auto_step_8">8. हालिया Android Auto संस्करणों (12–17+) पर नोट: वास्तविक कार हेड यूनिट Unknown sources चालू होने पर भी साइडलोडेड APK ब्लॉक कर देती हैं। Google Play Internal Testing बिल्ड उपयोग करें या adb से इंस्टॉल करें।</string>
     <string name="settings_auto_readonly_note">कार स्क्रीन केवल पढ़ने योग्य है और आपका ओडोमीटर, ध्यान देने योग्य आइटम, अगली सर्विस, दस्तावेज़, माइलेज और खर्च दिखाती है।</string>
     <string name="expense_add_cost">खर्च जोड़ें</string>

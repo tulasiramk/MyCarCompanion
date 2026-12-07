@@ -1013,9 +1013,9 @@
     <string name="settings_auto_step_3">3. Tap the three dots &gt; Developer settings and switch on Unknown sources. This is needed because the app is not installed from Google Play.</string>
     <string name="settings_auto_step_4">4. Go back to Android Auto &gt; Customize launcher and make sure My Car Companion is ticked.</string>
     <string name="settings_auto_step_5">5. Unplug and reconnect the phone to the car, or force-stop Android Auto and open it again.</string>
-    <string name="settings_auto_step_6">6. Still missing? In Android Auto's Customize launcher untick and re-tick My Car Companion, update Android Auto from Google Play, and make sure the phone was connected after this app was installed.</string>
-    <string name="settings_auto_step_7">7. If it still does not appear, switch on "Allow any car host" below, then reconnect.</string>
-    <string name="settings_auto_step_8">8. Note on recent Android Auto versions (12–17+): real car head units block sideloaded APKs even with Unknown sources on. Use a Google Play Internal Testing build, or install locally via adb install -i "com.android.vending" -r app.apk.</string>
+    <string name="settings_auto_step_6">6. Still missing? In Android Auto\'s Customize launcher untick and re-tick My Car Companion, update Android Auto from Google Play, and make sure the phone was connected after this app was installed.</string>
+    <string name="settings_auto_step_7">7. If it still does not appear, switch on \"Allow any car host\" below, then reconnect.</string>
+    <string name="settings_auto_step_8">8. Note on recent Android Auto versions (12–17+): real car head units block sideloaded APKs even with Unknown sources on. Use a Google Play Internal Testing build, or install locally via adb install -i \"com.android.vending\" -r app.apk.</string>
     <string name="settings_auto_readonly_note">The car screen is read-only and shows your odometer, what needs attention, next service, documents, fuel economy and costs. Tap the top row to view all attention items, or use Refresh if it looks out of date.</string>
     <string name="expense_add_cost">Add cost</string>
     <string name="expense_edit_cost">Edit cost</string>
