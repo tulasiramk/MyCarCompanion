@@ -17,11 +17,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import android.content.Context
-import com.carcoststats.app.data.backup.BackupManager
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -47,7 +42,6 @@ class VehicleViewModel(
         prefs.edit().putString("recent_vehicle_ids", updated.joinToString(",")).apply()
         _recentVehicleIds.value = updated
     }
-    private val prefs = application.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
 
     fun getCostOptions(vehicleId: Long = repository.state.value.activeVehicleId): VehicleCostOptions =
         repository.readCostOptions(vehicleId)

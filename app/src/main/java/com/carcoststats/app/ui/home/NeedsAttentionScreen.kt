@@ -86,22 +86,12 @@ fun NeedsAttentionScreen(
                     AttentionSeverity.DUE_SOON -> SemanticTone.WARNING
                     AttentionSeverity.UPCOMING -> SemanticTone.ACCENT
                 }
-                val groupTitle = when (severity) {
-                    AttentionSeverity.OVERDUE -> stringResource(R.string.home_overdue)
-                    AttentionSeverity.DUE_SOON -> stringResource(R.string.home_due_soon)
-                    AttentionSeverity.UPCOMING -> stringResource(R.string.timeline_upcoming)
-                }
-                val badgeBg = when (severity) {
-                    AttentionSeverity.OVERDUE -> sem.criticalContainer
-                    AttentionSeverity.DUE_SOON -> sem.warningContainer
-                    AttentionSeverity.UPCOMING -> MaterialTheme.colorScheme.primaryContainer
-                }
-                val badgeTint = when (severity) {
-                    AttentionSeverity.OVERDUE -> sem.critical
-                    AttentionSeverity.DUE_SOON -> sem.warning
-                    AttentionSeverity.UPCOMING -> MaterialTheme.colorScheme.primary
-                }
                 item(key = "hdr-${severity.name}") {
+                    val groupTitle = when (severity) {
+                        AttentionSeverity.OVERDUE -> stringResource(R.string.home_overdue)
+                        AttentionSeverity.DUE_SOON -> stringResource(R.string.home_due_soon)
+                        AttentionSeverity.UPCOMING -> stringResource(R.string.timeline_upcoming)
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -111,6 +101,16 @@ fun NeedsAttentionScreen(
                     }
                 }
                 items(items, key = { "${severity.name}-${it.kind.name}-${it.title}-${it.detail}" }) { item ->
+                    val badgeBg = when (severity) {
+                        AttentionSeverity.OVERDUE -> sem.criticalContainer
+                        AttentionSeverity.DUE_SOON -> sem.warningContainer
+                        AttentionSeverity.UPCOMING -> MaterialTheme.colorScheme.primaryContainer
+                    }
+                    val badgeTint = when (severity) {
+                        AttentionSeverity.OVERDUE -> sem.critical
+                        AttentionSeverity.DUE_SOON -> sem.warning
+                        AttentionSeverity.UPCOMING -> MaterialTheme.colorScheme.primary
+                    }
                     val kindLabel = stringResource(
                         when (item.kind) {
                             AttentionKind.REMINDER -> R.string.attention_kind_reminder

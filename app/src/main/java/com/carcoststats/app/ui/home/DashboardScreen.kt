@@ -126,11 +126,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
-import com.carcoststats.app.data.model.ExpenseCategory
 import com.carcoststats.app.domain.costs.computeCategoryBudgets
 import com.carcoststats.app.ui.common.formatCurrency
 import com.carcoststats.app.ui.common.maskAmount

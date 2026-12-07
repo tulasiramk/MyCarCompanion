@@ -121,7 +121,7 @@ fun VehicleScreen(
 
     fun buildCurrentProfile(): CarProfile = CarProfile(
         id = activeVehicleId,
-        name = name.ifBlank { stringResource(R.string.vehicle_default_name) },
+        name = name.ifBlank { context.getString(R.string.vehicle_default_name) },
         registrationNumber = regNo.trim(),
         make = make,
         purchaseDate = purchaseDate.trim(),
@@ -354,7 +354,7 @@ fun VehicleScreen(
                     onClick = {
                         onSaveProfile(buildCurrentProfile())
                         savedBanner = true
-                        Toast.makeText(context, stringResource(R.string.vehicle_details_saved), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.vehicle_details_saved), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.garage_save_vehicle_details)) }
@@ -422,7 +422,7 @@ fun VehicleScreen(
                     onClick = {
                         onSaveProfile(buildCurrentProfile())
                         savedBanner = true
-                        Toast.makeText(context, stringResource(R.string.vehicle_purchase_saved), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.vehicle_purchase_saved), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.garage_save_purchase_cost)) }
@@ -561,7 +561,7 @@ fun VehicleScreen(
                     onClick = {
                         onSaveProfile(buildCurrentProfile())
                         savedBanner = true
-                        Toast.makeText(context, stringResource(R.string.vehicle_loan_saved), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.vehicle_loan_saved), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.garage_save_loan_emi)) }
@@ -642,7 +642,7 @@ fun VehicleScreen(
                     onClick = {
                         onSaveProfile(buildCurrentProfile())
                         savedBanner = true
-                        Toast.makeText(context, stringResource(R.string.vehicle_insurance_saved), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.vehicle_insurance_saved), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.garage_save_insurance)) }

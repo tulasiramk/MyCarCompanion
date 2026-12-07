@@ -8,7 +8,6 @@ import com.carcoststats.app.data.maintenance.MaintenanceCategory
 import com.carcoststats.app.data.maintenance.MaintenanceRecord
 import com.carcoststats.app.ui.common.AppEventBus
 import com.carcoststats.app.ui.common.UndoEvent
-import com.carcoststats.app.ui.common.UndoEvent
 import kotlinx.coroutines.launch
 
 class MaintenanceViewModel(

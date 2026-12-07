@@ -2,6 +2,10 @@ package com.carcoststats.app.ui.settings
 
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.platform.LocalContext
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -98,7 +102,6 @@ internal fun GeneralSettingsSection(
                     }
                 }
             }
-        }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -158,7 +161,6 @@ internal fun AppearanceSettingsSection(
                     }
                 }
             }
-        }
 }
 
 @Composable
@@ -166,6 +168,7 @@ internal fun DepreciationDefaultsSection(
     globalDepreciation: GlobalDepreciationSettings,
     onSaveGlobalDepreciation: (GlobalDepreciationSettings) -> Unit
 ) {
+    val context = LocalContext.current
             var expandDep by remember { mutableStateOf(false) }
             var confirmRestoreProfile by remember { mutableStateOf<com.carcoststats.app.domain.depreciation.DepreciationProfile?>(null) }
             fun fmtNum(v: Double) = if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
@@ -245,7 +248,7 @@ internal fun DepreciationDefaultsSection(
                                         optimisticAdjustPercent = v.third
                                     )
                                 )
-                                Toast.makeText(context, stringResource(R.string.settings_resale_saved), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.settings_resale_saved), Toast.LENGTH_SHORT).show()
                             }
                         },
                         modifier = Modifier.weight(1f)
@@ -308,7 +311,6 @@ internal fun DepreciationDefaultsSection(
                     }
                 )
             }
-        }
 }
 
 @Composable
@@ -441,7 +443,6 @@ internal fun DataBackupSettingsSection(
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.settings_export_pdf_report)) }
             }
-        }
     if (showAutoPassDialog) {
         var pass by remember { mutableStateOf("") }
         AlertDialog(
@@ -527,7 +528,6 @@ internal fun SecuritySettingsSection(
                     }
                 }
             }
-    }
 }
 
 @Composable
@@ -607,5 +607,4 @@ internal fun AndroidAutoSettingsSection(
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.auto_open_android_auto)) }
             }
-        }
 }
