@@ -1,5 +1,7 @@
 package com.carcoststats.app.platform.report
 
+import androidx.annotation.StringRes
+import com.carcoststats.app.R
 import com.carcoststats.app.data.model.DisplayUnits
 import com.carcoststats.app.data.model.economyUnitLabel
 import com.carcoststats.app.data.model.formatEconomy
@@ -33,9 +35,24 @@ import java.io.File
 import java.time.LocalDate
 import com.carcoststats.app.data.trips.Trip
 
+fun interface PdfStringProvider {
+    fun get(@StringRes resId: Int, vararg args: Any): String
+}
+
+class ContextPdfStringProvider(private val context: Context) : PdfStringProvider {
+    override fun get(@StringRes resId: Int, vararg args: Any): String =
+        if (args.isEmpty()) context.getString(resId) else context.getString(resId, *args)
+}
+
 object PdfExporter {
 
-    fun export(context: Context, state: CarCostDataState, range: DateRange = DateRange.ALL, costOptions: VehicleCostOptions = VehicleCostOptions()): Uri {
+    fun export(
+        context: Context,
+        state: CarCostDataState,
+        range: DateRange = DateRange.ALL,
+        costOptions: VehicleCostOptions = VehicleCostOptions(),
+        strings: PdfStringProvider = ContextPdfStringProvider(context)
+    ): Uri {
         val p = state.carProfile
         val s = state.stats
         val cur = p.currencySymbol
@@ -48,10 +65,10 @@ object PdfExporter {
         val periodTotal = fuelTotal + otherTotal
 
         b.newPage()
-        b.line("My Car Companion - Cost Report", b.title, 26f)
+        b.line(strings.get(R.string.pdf_report_title), b.title, 26f)
         val reg = if (p.registrationNumber.isNotBlank()) "  (${p.registrationNumber})" else ""
-        b.line("${p.name}$reg  •  Period: ${range.label}", b.bold, 16f)
-        b.line("Generated ${LocalDate.now()}   |   Odometer ${formatKm(s.currentOdometerKm)}   |   Driven ${formatKm(s.totalDistanceKm)}", b.text, 22f)
+        b.line(strings.get(R.string.pdf_period_header, p.name, reg, range.label), b.bold, 16f)
+        b.line(strings.get(R.string.pdf_generated_line, LocalDate.now().toString(), formatKm(s.currentOdometerKm), formatKm(s.totalDistanceKm)), b.text, 22f)
 
         val costSummary = VehicleCostCalculator.calculate(
             profile = p,
@@ -63,29 +80,29 @@ object PdfExporter {
             maintenanceRecords = state.maintenanceRecords,
             trips = state.trips
         )
-        b.line("Summary (${range.label})", b.heading, 18f)
-        b.kv("Period spend (fuel + expenses)", formatCurrency(periodTotal, cur))
-        b.kv("Period fuel spend", formatCurrency(fuelTotal, cur))
-        b.kv("Period service & other spend", formatCurrency(otherTotal, cur))
+        b.line(strings.get(R.string.pdf_summary_heading, range.label), b.heading, 18f)
+        b.kv(strings.get(R.string.pdf_period_spend), formatCurrency(periodTotal, cur))
+        b.kv(strings.get(R.string.pdf_period_fuel_spend), formatCurrency(fuelTotal, cur))
+        b.kv(strings.get(R.string.pdf_period_other_spend), formatCurrency(otherTotal, cur))
         b.kv(VehicleCostStandard.RUNNING_COST, formatCurrency(costSummary.runningCost, cur))
-        if (costSummary.recoveryIncome > 0) b.kv("Income / recoveries (offset)", "-${formatCurrency(costSummary.recoveryIncome, cur)}")
+        if (costSummary.recoveryIncome > 0) b.kv(strings.get(R.string.pdf_recovery_income), "-${formatCurrency(costSummary.recoveryIncome, cur)}")
         b.kv(VehicleCostStandard.NET_OWNERSHIP_COST, formatCurrency(costSummary.netOwnershipCost, cur))
         b.kv(VehicleCostStandard.TCO, formatCurrency(costSummary.tco, cur))
         b.kv(VehicleCostStandard.RUNNING_COST_PER_KM, formatPerKm(costSummary.runningCostPerKm, cur))
         b.kv(VehicleCostStandard.NET_OWNERSHIP_COST_PER_KM, formatPerKm(costSummary.netOwnershipCostPerKm, cur))
         b.kv(VehicleCostStandard.TCO_PER_KM, formatPerKm(costSummary.tcoPerKm, cur))
         if (range == DateRange.ALL) {
-            b.kv("Purchase cost", formatCurrency(s.totalPurchaseCost, cur))
-            if (s.totalInsuranceBenefit > 0) b.kv("Insurance benefit (paid by insurer)", formatCurrency(s.totalInsuranceBenefit, cur))
-            if (s.totalEmiInterestCost > 0) b.kv("Loan interest", formatCurrency(s.totalEmiInterestCost, cur))
-            if (s.remainingLoanBalance > 0) b.kv("Remaining loan balance", formatCurrency(s.remainingLoanBalance, cur))
+            b.kv(strings.get(R.string.pdf_purchase_cost), formatCurrency(s.totalPurchaseCost, cur))
+            if (s.totalInsuranceBenefit > 0) b.kv(strings.get(R.string.pdf_insurance_benefit), formatCurrency(s.totalInsuranceBenefit, cur))
+            if (s.totalEmiInterestCost > 0) b.kv(strings.get(R.string.pdf_loan_interest), formatCurrency(s.totalEmiInterestCost, cur))
+            if (s.remainingLoanBalance > 0) b.kv(strings.get(R.string.pdf_remaining_loan), formatCurrency(s.remainingLoanBalance, cur))
         }
         if (costSummary.depreciation > 0) {
-            b.kv("Depreciation", formatCurrency(costSummary.depreciation, cur))
+            b.kv(strings.get(R.string.pdf_depreciation), formatCurrency(costSummary.depreciation, cur))
         }
         val ft = state.carProfile.fuelType
-        if (s.averageFuelEconomyKmPerL > 0) b.kv(if (ft.isElectric) "Average efficiency" else "Average fuel economy", formatEconomy(s.averageFuelEconomyKmPerL, 2, fuelType = ft))
-        if (s.avgPricePerLiter > 0) b.kv(if (ft.isElectric) "Average energy price" else "Average fuel price", "${formatCurrencyDecimal(s.avgPricePerLiter, cur)}/${ft.quantityUnit}")
+        if (s.averageFuelEconomyKmPerL > 0) b.kv(strings.get(if (ft.isElectric) R.string.pdf_avg_efficiency else R.string.pdf_avg_fuel_economy), formatEconomy(s.averageFuelEconomyKmPerL, 2, fuelType = ft))
+        if (s.avgPricePerLiter > 0) b.kv(strings.get(if (ft.isElectric) R.string.pdf_avg_energy_price else R.string.pdf_avg_fuel_price), "${formatCurrencyDecimal(s.avgPricePerLiter, cur)}/${ft.quantityUnit}")
         b.gap(10f)
 
         val catRows = buildList {
@@ -97,7 +114,7 @@ object PdfExporter {
         }.sortedByDescending { it.second }
 
         if (catRows.isNotEmpty()) {
-            b.line("Spend by category", b.heading, 18f)
+            b.line(strings.get(R.string.pdf_spend_by_category), b.heading, 18f)
             b.drawCategoryBars(catRows, periodTotal, cur)
             b.gap(10f)
         }
@@ -106,8 +123,8 @@ object PdfExporter {
         val monthlyOther = periodExpenses.groupBy { it.date.take(7) }.mapValues { (_, v) -> v.sumOf { it.cost } }
         val months = (monthlyFuel.keys + monthlyOther.keys).distinct().sorted().takeLast(12)
         if (months.size >= 2) {
-            b.line("Monthly spend trend", b.heading, 18f)
-            b.drawMonthlyChart(months.map { m -> Triple(m, monthlyFuel[m] ?: 0.0, monthlyOther[m] ?: 0.0) }, cur)
+            b.line(strings.get(R.string.pdf_monthly_spend_trend), b.heading, 18f)
+            b.drawMonthlyChart(months.map { m -> Triple(m, monthlyFuel[m] ?: 0.0, monthlyOther[m] ?: 0.0) }, cur, strings)
             b.gap(10f)
         }
 
@@ -115,9 +132,9 @@ object PdfExporter {
         val trips = summarizeAllTrips(state.trips, state.tripLinks, rawFuel, state.expenseLogs)
             .filter { inDateRange(it.trip.startDate, range) }
         if (trips.isNotEmpty()) {
-            b.line("Trips (${trips.size})", b.heading, 18f)
+            b.line(strings.get(R.string.pdf_trips_heading, trips.size), b.heading, 18f)
             val xs = listOf(36f, 210f, 320f, 405f, 495f)
-            b.row(listOf("Trip", "Start Date", "Distance", "Total", "Cost/km"), xs, b.bold)
+            b.row(listOf(strings.get(R.string.pdf_col_trip), strings.get(R.string.pdf_col_start_date), strings.get(R.string.pdf_col_distance), strings.get(R.string.pdf_col_total), strings.get(R.string.pdf_col_cost_per_km)), xs, b.bold)
             trips.forEach { t ->
                 b.row(
                     listOf(
@@ -130,7 +147,7 @@ object PdfExporter {
                     xs, b.text
                 )
                 if (t.hasCarpool) {
-                    b.line("   Carpool earned ${formatCurrency(t.carpoolIncome, cur)} - net cost ${formatCurrency(t.netCost, cur)}", b.text, 11f)
+                    b.line(strings.get(R.string.pdf_carpool_line, formatCurrency(t.carpoolIncome, cur), formatCurrency(t.netCost, cur)), b.text, 11f)
                 }
             }
             b.gap(8f)
@@ -139,12 +156,12 @@ object PdfExporter {
         val categoryNames = state.maintenanceCategories.associate { it.id to it.name }
         val services = state.maintenanceRecords.filter { inDateRange(it.date, range) }
         if (services.isNotEmpty()) {
-            b.line("Service history (${services.size})", b.heading, 18f)
+            b.line(strings.get(R.string.pdf_service_heading, services.size), b.heading, 18f)
             val xs = listOf(36f, 110f, 180f, 330f)
-            b.row(listOf("Date", "Odometer", "Service", "Notes"), xs, b.bold)
+            b.row(listOf(strings.get(R.string.pdf_col_date), strings.get(R.string.pdf_col_odometer), strings.get(R.string.pdf_col_service), strings.get(R.string.pdf_col_notes)), xs, b.bold)
             services.forEach { r ->
                 b.row(
-                    listOf(r.date, if (r.odometerKm > 0) r.odometerKm.toString() else "-", categoryNames[r.categoryId] ?: "Service", r.notes),
+                    listOf(r.date, if (r.odometerKm > 0) r.odometerKm.toString() else "-", categoryNames[r.categoryId] ?: strings.get(R.string.pdf_col_service), r.notes),
                     xs, b.text
                 )
             }
@@ -153,14 +170,14 @@ object PdfExporter {
 
         // Documents: titles, types and expiry only (numbers are never printed)
         if (state.documents.isNotEmpty()) {
-            b.line("Documents (${state.documents.size})", b.heading, 18f)
+            b.line(strings.get(R.string.pdf_documents_heading, state.documents.size), b.heading, 18f)
             val xs = listOf(36f, 230f, 380f, 470f)
-            b.row(listOf("Document", "Type", "Expiry", "Status"), xs, b.bold)
+            b.row(listOf(strings.get(R.string.pdf_col_document), strings.get(R.string.pdf_col_type), strings.get(R.string.pdf_col_expiry), strings.get(R.string.pdf_col_status)), xs, b.bold)
             state.documents.forEach { d ->
                 val status = when (documentStatus(d).status) {
-                    DocStatus.EXPIRED -> "Expired"
-                    DocStatus.EXPIRING_SOON -> "Expiring soon"
-                    DocStatus.VALID -> "Valid"
+                    DocStatus.EXPIRED -> strings.get(R.string.pdf_status_expired)
+                    DocStatus.EXPIRING_SOON -> strings.get(R.string.pdf_status_expiring_soon)
+                    DocStatus.VALID -> strings.get(R.string.pdf_status_valid)
                     DocStatus.NO_EXPIRY -> "-"
                 }
                 b.row(listOf(d.title, d.type.label, d.expiryDate.ifBlank { "-" }, status), xs, b.text)
@@ -171,7 +188,7 @@ object PdfExporter {
         if (periodFuel.isNotEmpty()) {
             b.line("${ft.logSectionTitle} (${periodFuel.size})", b.heading, 18f)
             val xs = listOf(36f, 100f, 170f, 235f, 310f, 380f)
-            b.row(listOf("Date", "Odometer", if (ft.isElectric) "kWh" else ft.quantityName.substringBefore(" "), "Cost", ft.fixedEconomyUnit ?: economyUnitLabel, "Station"), xs, b.bold)
+            b.row(listOf(strings.get(R.string.pdf_col_date), strings.get(R.string.pdf_col_odometer), if (ft.isElectric) "kWh" else ft.quantityName.substringBefore(" "), strings.get(R.string.pdf_col_cost), ft.fixedEconomyUnit ?: economyUnitLabel, strings.get(R.string.pdf_col_station)), xs, b.bold)
             periodFuel.forEach { item ->
                 val l = item.log
                 b.row(
@@ -190,9 +207,9 @@ object PdfExporter {
         }
 
         if (periodExpenses.isNotEmpty()) {
-            b.line("Expenses (${periodExpenses.size})", b.heading, 18f)
+            b.line(strings.get(R.string.pdf_expenses_heading, periodExpenses.size), b.heading, 18f)
             val xs = listOf(36f, 100f, 160f, 240f, 390f, 490f)
-            b.row(listOf("Date", "Odometer", "Category", "Title", "Vendor", "Cost"), xs, b.bold)
+            b.row(listOf(strings.get(R.string.pdf_col_date), strings.get(R.string.pdf_col_odometer), strings.get(R.string.pdf_col_category), strings.get(R.string.pdf_col_title), strings.get(R.string.pdf_col_vendor), strings.get(R.string.pdf_col_cost)), xs, b.bold)
             periodExpenses.forEach { e ->
                 b.row(
                     listOf(e.date, e.odometerKm.toString(), e.category.label, e.title, e.vendor, formatCurrency(e.cost, cur)),
@@ -206,9 +223,9 @@ object PdfExporter {
         val timelineFiltered = TimelineLogic.filter(timelineAll, emptySet(), "", range)
         val timelineItems = TimelineLogic.groupBills(timelineFiltered)
         if (timelineItems.isNotEmpty()) {
-            b.line("Timeline (${timelineItems.size})", b.heading, 18f)
+            b.line(strings.get(R.string.pdf_timeline_heading, timelineItems.size), b.heading, 18f)
             val xs = listOf(36f, 100f, 155f, 340f, 430f)
-            b.row(listOf("Date", "Kind", "Title / Details", "Odometer", "Amount"), xs, b.bold)
+            b.row(listOf(strings.get(R.string.pdf_col_date), strings.get(R.string.pdf_col_kind), strings.get(R.string.pdf_col_title_details), strings.get(R.string.pdf_col_odometer), strings.get(R.string.pdf_col_amount)), xs, b.bold)
             timelineItems.forEach { item ->
                 when (item) {
                     is TimelineDisplayItem.Single -> {
@@ -230,8 +247,8 @@ object PdfExporter {
                         b.row(
                             listOf(
                                 first.date,
-                                "Bill (${item.entries.size})",
-                                first.detail.ifBlank { "Multi-item bill" },
+                                strings.get(R.string.pdf_bill_count, item.entries.size),
+                                first.detail.ifBlank { strings.get(R.string.pdf_multi_item_bill) },
                                 if (item.odometerKm > 0) formatKm(item.odometerKm) else "-",
                                 formatCurrency(item.totalAmount, cur)
                             ),
@@ -317,7 +334,7 @@ object PdfExporter {
             }
         }
 
-        fun drawMonthlyChart(months: List<Triple<String, Double, Double>>, cur: String) {
+        fun drawMonthlyChart(months: List<Triple<String, Double, Double>>, cur: String, strings: PdfStringProvider) {
             val chartH = 95f
             ensureRoom(chartH + 40f)
             val maxTotal = months.maxOf { it.second + it.third }.coerceAtLeast(1.0)
@@ -344,7 +361,7 @@ object PdfExporter {
                 }
                 canvas?.drawText(ym.takeLast(5), cx - 2f, bottom + 11f, small)
             }
-            canvas?.drawText("Max: ${formatCurrency(maxTotal, cur)}  (Teal = Fuel, Amber = Service & Other)", left, bottom + 24f, small)
+            canvas?.drawText(strings.get(R.string.pdf_chart_legend, formatCurrency(maxTotal, cur)), left, bottom + 24f, small)
             y = bottom + 34f
         }
 

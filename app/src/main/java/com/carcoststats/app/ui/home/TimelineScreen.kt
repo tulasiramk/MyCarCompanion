@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -73,6 +74,7 @@ import com.carcoststats.app.domain.costs.AttentionSeverity
 import com.carcoststats.app.data.db.CarCostDataState
 import com.carcoststats.app.data.model.DateFormatOption
 import com.carcoststats.app.data.model.DateRange
+import com.carcoststats.app.data.model.SortOrder
 import com.carcoststats.app.data.documents.DocStatus
 import com.carcoststats.app.data.documents.DocumentStore
 import com.carcoststats.app.data.receipts.ReceiptStore
@@ -94,6 +96,8 @@ import com.carcoststats.app.ui.theme.SwipeToDeleteRow
 import com.carcoststats.app.ui.theme.TealSecondary
 import com.carcoststats.app.ui.theme.semanticColors
 import com.carcoststats.app.ui.common.LogFilterBar
+import com.carcoststats.app.ui.common.SortMenuButton
+import com.carcoststats.app.ui.common.displayLabel
 import com.carcoststats.app.ui.common.MonthHeader
 import com.carcoststats.app.ui.common.formatCurrency
 import com.carcoststats.app.ui.common.formatDate
@@ -182,6 +186,22 @@ fun TimelineScreen(
     onDuplicate: (TimelineEntry) -> Unit = {},
     onDelete: (TimelineEntry) -> Unit = {},
     onDeleteBill: (List<TimelineEntry>) -> Unit = {},
+    query: String = "",
+    onQueryChange: (String) -> Unit = {},
+    range: DateRange = DateRange.ALL,
+    onRangeChange: (DateRange) -> Unit = {},
+    kinds: Set<TimelineKind> = emptySet(),
+    onKindsChange: (Set<TimelineKind>) -> Unit = {},
+    onlyWithReceipt: Boolean = false,
+    onOnlyWithReceiptChange: (Boolean) -> Unit = {},
+    onlyNeedsReview: Boolean = false,
+    onOnlyNeedsReviewChange: (Boolean) -> Unit = {},
+    onClearTypeFilters: () -> Unit = {},
+    sortOrder: SortOrder = SortOrder.NEWEST,
+    onSortOrderChange: (SortOrder) -> Unit = {},
+    searchExpanded: Boolean = false,
+    filtersExpanded: Boolean = false,
+    onToggleFilters: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -198,13 +218,8 @@ fun TimelineScreen(
         )
     }
     val attention = remember(state) { state.attentionItems() }
-    var kinds by remember { mutableStateOf(emptySet<TimelineKind>()) }
-    var onlyWithReceipt by remember { mutableStateOf(false) }
-    var onlyNeedsReview by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var range by remember { mutableStateOf(DateRange.ALL) }
-    val filtered = remember(all, kinds, query, range, onlyWithReceipt, onlyNeedsReview) {
-        TimelineLogic.filter(
+    val filtered = remember(all, kinds, query, range, onlyWithReceipt, onlyNeedsReview, sortOrder) {
+        val matching = TimelineLogic.filter(
             entries = all,
             kinds = kinds,
             query = query,
@@ -212,8 +227,8 @@ fun TimelineScreen(
             onlyWithReceipt = onlyWithReceipt,
             onlyNeedsReview = onlyNeedsReview
         )
+        TimelineLogic.sort(matching, sortOrder)
     }
-    val groups = remember(filtered) { TimelineLogic.groupByMonth(filtered) }
     val expandedBills = remember { mutableStateMapOf<String, Boolean>() }
     var pendingDeleteSingle by remember { mutableStateOf<TimelineEntry?>(null) }
     var pendingDeleteBill by remember { mutableStateOf<TimelineDisplayItem.BillGroup?>(null) }
@@ -282,41 +297,58 @@ fun TimelineScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
-                selected = kinds.isEmpty() && !onlyWithReceipt && !onlyNeedsReview,
-                onClick = { kinds = emptySet(); onlyWithReceipt = false; onlyNeedsReview = false },
-                label = { Text(stringResource(R.string.common_all)) }
-            )
-            TimelineKind.entries.forEach { k ->
-                FilterChip(
-                    selected = k in kinds,
-                    onClick = { kinds = if (k in kinds) kinds - k else kinds + k },
-                    label = { Text(k.label) }
-                )
-            }
-            FilterChip(
-                selected = onlyWithReceipt,
-                onClick = { onlyWithReceipt = !onlyWithReceipt },
-                label = { Text(stringResource(R.string.timeline_has_receipt)) }
-            )
-            FilterChip(
-                selected = onlyNeedsReview,
-                onClick = { onlyNeedsReview = !onlyNeedsReview },
-                label = { Text(stringResource(R.string.timeline_needs_review)) }
-            )
-        }
         Spacer(modifier = Modifier.height(6.dp))
+        val activeFilterCount = (if (range != DateRange.ALL) 1 else 0) +
+            kinds.size +
+            (if (onlyWithReceipt) 1 else 0) +
+            (if (onlyNeedsReview) 1 else 0)
         LogFilterBar(
             query = query,
-            onQueryChange = { query = it },
+            onQueryChange = onQueryChange,
             range = range,
-            onRangeChange = { range = it },
-            placeholder = stringResource(R.string.timeline_search_hint)
+            onRangeChange = onRangeChange,
+            placeholder = stringResource(R.string.timeline_search_hint),
+            searchExpanded = searchExpanded,
+            filtersExpanded = filtersExpanded,
+            onToggleFilters = onToggleFilters,
+            activeFilterCount = activeFilterCount,
+            sortControl = {
+                SortMenuButton(
+                    options = SortOrder.entries,
+                    selected = sortOrder,
+                    labelOf = { it.displayLabel() },
+                    onSelect = onSortOrderChange
+                )
+            },
+            extraFilterContent = {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = kinds.isEmpty() && !onlyWithReceipt && !onlyNeedsReview,
+                        onClick = onClearTypeFilters,
+                        label = { Text(stringResource(R.string.common_all)) }
+                    )
+                    TimelineKind.entries.forEach { k ->
+                        FilterChip(
+                            selected = k in kinds,
+                            onClick = { onKindsChange(if (k in kinds) kinds - k else kinds + k) },
+                            label = { Text(k.label) }
+                        )
+                    }
+                    FilterChip(
+                        selected = onlyWithReceipt,
+                        onClick = { onOnlyWithReceiptChange(!onlyWithReceipt) },
+                        label = { Text(stringResource(R.string.timeline_has_receipt)) }
+                    )
+                    FilterChip(
+                        selected = onlyNeedsReview,
+                        onClick = { onOnlyNeedsReviewChange(!onlyNeedsReview) },
+                        label = { Text(stringResource(R.string.timeline_needs_review)) }
+                    )
+                }
+            }
         )
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -332,62 +364,40 @@ fun TimelineScreen(
                 contentPadding = PaddingValues(bottom = 84.dp),
                 verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing)
             ) {
-                groups.forEach { (month, entries) ->
-                    val displayItems = TimelineLogic.groupBills(entries)
-                    item(key = "month-$month") {
-                        MonthHeader(month, TimelineLogic.total(entries), displayItems.size, cur)
-                    }
-                    items(displayItems, key = { it.key }) { item ->
-                        when (item) {
-                            is TimelineDisplayItem.Single -> {
-                                val canDelete = item.entry.kind != TimelineKind.DOCUMENT || item.entry.id > 0L
-                                if (canDelete) {
-                                    SwipeToDeleteRow(onRequestDelete = { pendingDeleteSingle = item.entry }) {
-                                        TimelineCard(
-                                            e = item.entry,
-                                            cur = cur,
-                                            dateFormat = dateFormat,
-                                            onClick = { onOpen(item.entry) },
-                                            onDuplicate = { onDuplicate(item.entry) },
-                                            onDelete = { pendingDeleteSingle = item.entry },
-                                            onOpenAttachment = {
-                                                openTimelineAttachment(context, item.entry.receiptUri, item.entry.kind)
-                                            }
-                                        )
-                                    }
-                                } else {
-                                    TimelineCard(
-                                        e = item.entry,
-                                        cur = cur,
-                                        dateFormat = dateFormat,
-                                        onClick = { onOpen(item.entry) },
-                                        onDuplicate = { onDuplicate(item.entry) },
-                                        onDelete = { pendingDeleteSingle = item.entry },
-                                        onOpenAttachment = {
-                                            openTimelineAttachment(context, item.entry.receiptUri, item.entry.kind)
-                                        }
-                                    )
-                                }
-                            }
-                            is TimelineDisplayItem.BillGroup -> {
-                                val expanded = expandedBills[item.billId] ?: false
-                                SwipeToDeleteRow(onRequestDelete = { pendingDeleteBill = item }) {
-                                    TimelineBillCard(
-                                        group = item,
-                                        cur = cur,
-                                        dateFormat = dateFormat,
-                                        expanded = expanded,
-                                        onToggleExpand = { expandedBills[item.billId] = !expanded },
-                                        onEditBill = { onOpenBill(item.billId) },
-                                        onDeleteBill = { pendingDeleteBill = item },
-                                        onOpenAttachment = {
-                                            openTimelineAttachment(context, item.receiptUri, TimelineKind.COST)
-                                        }
-                                    )
-                                }
-                            }
+                if (sortOrder.isDateSorted) {
+                    val groups = TimelineLogic.groupByMonth(filtered)
+                    groups.forEach { (month, entries) ->
+                        val displayItems = TimelineLogic.groupBills(entries)
+                        item(key = "month-$month") {
+                            MonthHeader(month, TimelineLogic.total(entries), displayItems.size, cur)
                         }
+                        timelineDisplayItems(
+                            displayItems = displayItems,
+                            cur = cur,
+                            dateFormat = dateFormat,
+                            context = context,
+                            expandedBills = expandedBills,
+                            onOpen = onOpen,
+                            onOpenBill = onOpenBill,
+                            onDuplicate = onDuplicate,
+                            onRequestDeleteSingle = { pendingDeleteSingle = it },
+                            onRequestDeleteBill = { pendingDeleteBill = it }
+                        )
                     }
+                } else {
+                    val displayItems = TimelineLogic.groupBills(filtered)
+                    timelineDisplayItems(
+                        displayItems = displayItems,
+                        cur = cur,
+                        dateFormat = dateFormat,
+                        context = context,
+                        expandedBills = expandedBills,
+                        onOpen = onOpen,
+                        onOpenBill = onOpenBill,
+                        onDuplicate = onDuplicate,
+                        onRequestDeleteSingle = { pendingDeleteSingle = it },
+                        onRequestDeleteBill = { pendingDeleteBill = it }
+                    )
                 }
             }
         }
@@ -674,6 +684,71 @@ private fun TimelineBillCard(
                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                 onClick = { menuOpen = false; onDeleteBill() }
             )
+        }
+    }
+}
+
+private fun LazyListScope.timelineDisplayItems(
+    displayItems: List<TimelineDisplayItem>,
+    cur: String,
+    dateFormat: DateFormatOption,
+    context: Context,
+    expandedBills: MutableMap<String, Boolean>,
+    onOpen: (TimelineEntry) -> Unit,
+    onOpenBill: (String) -> Unit,
+    onDuplicate: (TimelineEntry) -> Unit,
+    onRequestDeleteSingle: (TimelineEntry) -> Unit,
+    onRequestDeleteBill: (TimelineDisplayItem.BillGroup) -> Unit
+) {
+    items(displayItems, key = { it.key }) { item ->
+        when (item) {
+            is TimelineDisplayItem.Single -> {
+                val canDelete = item.entry.kind != TimelineKind.DOCUMENT || item.entry.id > 0L
+                if (canDelete) {
+                    SwipeToDeleteRow(onRequestDelete = { onRequestDeleteSingle(item.entry) }) {
+                        TimelineCard(
+                            e = item.entry,
+                            cur = cur,
+                            dateFormat = dateFormat,
+                            onClick = { onOpen(item.entry) },
+                            onDuplicate = { onDuplicate(item.entry) },
+                            onDelete = { onRequestDeleteSingle(item.entry) },
+                            onOpenAttachment = {
+                                openTimelineAttachment(context, item.entry.receiptUri, item.entry.kind)
+                            }
+                        )
+                    }
+                } else {
+                    TimelineCard(
+                        e = item.entry,
+                        cur = cur,
+                        dateFormat = dateFormat,
+                        onClick = { onOpen(item.entry) },
+                        onDuplicate = { onDuplicate(item.entry) },
+                        onDelete = { onRequestDeleteSingle(item.entry) },
+                        onOpenAttachment = {
+                            openTimelineAttachment(context, item.entry.receiptUri, item.entry.kind)
+                        }
+                    )
+                }
+            }
+            is TimelineDisplayItem.BillGroup -> {
+                val expanded = expandedBills[item.billId] ?: false
+                SwipeToDeleteRow(onRequestDelete = { onRequestDeleteBill(item) }) {
+                    TimelineBillCard(
+                        group = item,
+                        cur = cur,
+                        dateFormat = dateFormat,
+                        expanded = expanded,
+                        onToggleExpand = { expandedBills[item.billId] = !expanded },
+                        onEditBill = { onOpenBill(item.billId) },
+                        onDeleteBill = { onRequestDeleteBill(item) },
+                        onOpenAttachment = {
+                            openTimelineAttachment(context, item.receiptUri, TimelineKind.COST)
+                        }
+                    )
+                }
+            }
         }
     }
 }

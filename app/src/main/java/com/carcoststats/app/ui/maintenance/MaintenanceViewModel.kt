@@ -8,6 +8,7 @@ import com.carcoststats.app.data.maintenance.MaintenanceCategory
 import com.carcoststats.app.data.maintenance.MaintenanceRecord
 import com.carcoststats.app.ui.common.AppEventBus
 import com.carcoststats.app.ui.common.UndoEvent
+import com.carcoststats.app.ui.common.UndoEvent
 import kotlinx.coroutines.launch
 
 class MaintenanceViewModel(
@@ -37,9 +38,16 @@ class MaintenanceViewModel(
     }
 
     fun deleteMaintenanceRecord(record: MaintenanceRecord) {
+        val linkedCost = repository.state.value.expenseLogs.firstOrNull { it.id == record.expenseId }?.cost ?: 0.0
         viewModelScope.launch {
             repository.deleteMaintenanceRecord(record)
             AppEventBus.afterDataChange(appContext)
+            AppEventBus.emitUndo(
+                UndoEvent("Service record deleted") {
+                    repository.addMaintenanceRecord(record.copy(id = 0L, expenseId = 0L), linkedCost)
+                    AppEventBus.afterDataChange(appContext)
+                }
+            )
         }
     }
 

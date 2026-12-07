@@ -10,6 +10,7 @@ import com.carcoststats.app.data.model.ExpenseLog
 import com.carcoststats.app.data.trips.Trip
 import com.carcoststats.app.data.trips.TripItemType
 import com.carcoststats.app.ui.common.AppEventBus
+import com.carcoststats.app.ui.common.UndoEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,7 +40,19 @@ class TripsViewModel(
     }
 
     fun deleteTrip(tripId: Long) {
-        viewModelScope.launch { repository.deleteTrip(tripId); AppEventBus.afterDataChange(appContext) }
+        val removed = repository.state.value.trips.firstOrNull { it.id == tripId }
+        viewModelScope.launch {
+            repository.deleteTrip(tripId)
+            AppEventBus.afterDataChange(appContext)
+            if (removed != null) {
+                AppEventBus.emitUndo(
+                    UndoEvent("Trip deleted") {
+                        repository.addTrip(removed.copy(id = 0L))
+                        AppEventBus.afterDataChange(appContext)
+                    }
+                )
+            }
+        }
     }
 
     fun addTripExpense(tripId: Long, expense: ExpenseLog) {

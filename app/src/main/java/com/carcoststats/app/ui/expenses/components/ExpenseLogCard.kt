@@ -9,7 +9,8 @@ import com.carcoststats.app.data.model.inDateRange
 import com.carcoststats.app.domain.fuel.isValidIsoDate
 import com.carcoststats.app.data.model.matchesQuery
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -74,6 +75,7 @@ import com.carcoststats.app.ui.expenses.receipts.ReceiptField
 import com.carcoststats.app.ui.expenses.receipts.ReceiptScanPanel
 
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ExpenseLogCard(
     log: ExpenseLog,
@@ -87,7 +89,7 @@ internal fun ExpenseLogCard(
     val hasManagedReceipt = ReceiptStore.isManaged(log.receiptUri)
     val badgeColor: Color = CategoryColors.of(log.category)
     var menuOpen by remember { mutableStateOf(false) }
-    FlatCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.clickable { onEdit() }) {
+    FlatCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.combinedClickable(onClick = onEdit, onLongClick = { menuOpen = true })) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

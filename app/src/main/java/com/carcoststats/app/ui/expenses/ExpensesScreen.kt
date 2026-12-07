@@ -6,12 +6,20 @@ import com.carcoststats.app.ui.expenses.components.*
 
 import com.carcoststats.app.data.catalogue.costBenchmark
 import com.carcoststats.app.data.catalogue.CostBenchmark
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import com.carcoststats.app.ui.theme.EmptyStateView
 import com.carcoststats.app.ui.theme.SwipeToDeleteRow
 import androidx.compose.foundation.verticalScroll
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import com.carcoststats.app.data.backup.FilteredCsvExport
+import com.carcoststats.app.data.model.CostSortOrder
 import com.carcoststats.app.data.model.DateRange
+import com.carcoststats.app.data.model.costCategoryChips
 import com.carcoststats.app.data.model.inDateRange
 import com.carcoststats.app.domain.fuel.isValidIsoDate
 import com.carcoststats.app.data.model.matchesQuery
+import com.carcoststats.app.data.model.sortExpenses
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -68,6 +76,8 @@ import com.carcoststats.app.data.model.sumCostLineItems
 import java.time.LocalDate
 import com.carcoststats.app.ui.common.DatePickerField
 import com.carcoststats.app.ui.common.LogFilterBar
+import com.carcoststats.app.ui.common.SortMenuButton
+import com.carcoststats.app.ui.common.displayLabel
 import com.carcoststats.app.ui.common.MonthHeader
 import com.carcoststats.app.ui.common.TripChipRow
 import com.carcoststats.app.ui.common.formatCurrency
@@ -83,6 +93,9 @@ fun ExpensesScreen(
     onAddExpense: (List<NewExpense>) -> Unit,
     onUpdateExpense: (ExpenseLog, String) -> Unit,
     onDeleteExpense: (Long) -> Unit,
+    onBulkDelete: (Set<Long>) -> Unit = {},
+    onBulkRecategorize: (Set<Long>, ExpenseCategory) -> Unit = { _, _ -> },
+    onBulkLinkTrip: (Set<Long>, Long) -> Unit = { _, _ -> },
     autoOpenAdd: Boolean = false,
     onAutoOpenHandled: () -> Unit = {},
     /** Trip that new entries are pre-filed under (the automatic trip); 0 = none. */
@@ -90,21 +103,34 @@ fun ExpensesScreen(
     /** Opens the edit sheet for this cost (used when a timeline row is tapped); 0 = none. */
     editRequestId: Long = 0L,
     onEditRequestHandled: () -> Unit = {},
+    query: String = "",
+    onQueryChange: (String) -> Unit = {},
+    range: DateRange = DateRange.ALL,
+    onRangeChange: (DateRange) -> Unit = {},
+    selectedMainFilter: String? = null,
+    onSelectedMainFilterChange: (String?) -> Unit = {},
+    sortOrder: CostSortOrder = CostSortOrder.NEWEST,
+    onSortOrderChange: (CostSortOrder) -> Unit = {},
+    searchExpanded: Boolean = false,
+    filtersExpanded: Boolean = false,
+    onToggleFilters: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var selectedMainFilter by remember { mutableStateOf<String?>(null) }
     var showCataloguePicker by remember { mutableStateOf(false) }
     var pickerForEdit by remember { mutableStateOf(false) }
     var editCatalogue by remember { mutableStateOf<ResolvedCatalogueSelection?>(null) }
     var showAdd by remember { mutableStateOf(false) }
-    var filterMenuOpen by remember { mutableStateOf(false) }
     var editingExpense by remember { mutableStateOf<ExpenseLog?>(null) }
-    // How many entries sit in each group; the filter menu only lists groups that have entries
-    val groupCounts = remember(state.expenseLogs) { state.expenseLogs.groupingBy { expenseGroupLabel(it) }.eachCount() }
+    val categoryChips = remember(state.expenseLogs) { costCategoryChips(state.expenseLogs) }
     var pendingDeleteExpense by remember { mutableStateOf<ExpenseLog?>(null) }
     val cur = state.carProfile.currencySymbol
-    var query by remember { mutableStateOf("") }
-    var range by remember { mutableStateOf(DateRange.ALL) }
+    val context = LocalContext.current
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
+    var showBulkDeleteConfirm by remember { mutableStateOf(false) }
+    var showBulkCategoryDialog by remember { mutableStateOf(false) }
+    var showBulkTripDialog by remember { mutableStateOf(false) }
     // Things entered before, offered as one-tap suggestions in the add dialog
     val recentTitles = remember(state.expenseLogs) {
         state.expenseLogs.groupBy { it.category }
@@ -127,13 +153,14 @@ fun ExpensesScreen(
         }
     }
 
-    val filtered = remember(state.expenseLogs, selectedMainFilter, query, range) {
-        state.expenseLogs.filter { log ->
+    val filtered = remember(state.expenseLogs, selectedMainFilter, query, range, sortOrder) {
+        val matching = state.expenseLogs.filter { log ->
             val matchesCat = selectedMainFilter == null || expenseGroupLabel(log) == selectedMainFilter
             matchesCat &&
                 matchesQuery(query, log.title, log.vendor, log.notes, log.date, log.catalogueMainCategory, log.catalogueSubcategory) &&
                 inDateRange(log.date, range)
         }
+        sortExpenses(matching, sortOrder)
     }
     val filteredTotal = filtered.sumOf { it.cost }
 
@@ -142,39 +169,48 @@ fun ExpensesScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Box {
-                OutlinedButton(onClick = { filterMenuOpen = true }) {
-                    Text(
-                        stringResource(R.string.costs_category_filter, selectedMainFilter?.let { groupDisplayName(it) } ?: stringResource(R.string.common_all)),
-                        maxLines = 1
-                    )
-                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                }
-                DropdownMenu(expanded = filterMenuOpen, onDismissRequest = { filterMenuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.costs_all_count, state.expenseLogs.size)) },
-                        onClick = { selectedMainFilter = null; filterMenuOpen = false }
-                    )
-                    val labels = CatalogueMainCategory.entries.map { it.label } +
-                        listOf(TRIP_PERSONAL_LABEL, ExpenseMigration.UNMAPPED_LABEL)
-                    labels.filter { (groupCounts[it] ?: 0) > 0 }.forEach { label ->
-                        DropdownMenuItem(
-                            text = { Text("${groupDisplayName(label)} (${groupCounts[label]})") },
-                            onClick = { selectedMainFilter = label; filterMenuOpen = false }
-                        )
-                    }
-                }
-            }
-
             Spacer(modifier = Modifier.height(6.dp))
             LogFilterBar(
                 query = query,
-                onQueryChange = { query = it },
+                onQueryChange = onQueryChange,
                 range = range,
-                onRangeChange = { range = it },
-                placeholder = stringResource(R.string.costs_search_hint)
+                onRangeChange = onRangeChange,
+                placeholder = stringResource(R.string.costs_search_hint),
+                searchExpanded = searchExpanded,
+                filtersExpanded = filtersExpanded,
+                onToggleFilters = onToggleFilters,
+                activeFilterCount = (if (range != DateRange.ALL) 1 else 0) + (if (selectedMainFilter != null) 1 else 0),
+                sortControl = {
+                    SortMenuButton(
+                        options = CostSortOrder.entries,
+                        selected = sortOrder,
+                        labelOf = { it.displayLabel() },
+                        onSelect = onSortOrderChange
+                    )
+                },
+                extraFilterContent = if (categoryChips.isEmpty()) null else {
+                    {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = selectedMainFilter == null,
+                                onClick = { onSelectedMainFilterChange(null) },
+                                label = { Text(stringResource(R.string.costs_all_count, state.expenseLogs.size)) }
+                            )
+                            categoryChips.forEach { chip ->
+                                FilterChip(
+                                    selected = selectedMainFilter == chip.label,
+                                    onClick = {
+                                        onSelectedMainFilterChange(if (selectedMainFilter == chip.label) null else chip.label)
+                                    },
+                                    label = { Text("${groupDisplayName(chip.label)} (${chip.count})") }
+                                )
+                            }
+                        }
+                    }
+                }
             )
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -182,18 +218,91 @@ fun ExpensesScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         "${selectedMainFilter?.let { groupDisplayName(it) } ?: stringResource(R.string.costs_all_expenses)} (${filtered.size})",
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
                     )
                     Text(
                         formatCurrency(filteredTotal, cur),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
+                    Box {
+                        IconButton(onClick = { showOverflowMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.fuel_more_options))
+                        }
+                        DropdownMenu(expanded = showOverflowMenu, onDismissRequest = { showOverflowMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.costs_bulk_select)) },
+                                enabled = filtered.isNotEmpty(),
+                                onClick = {
+                                    showOverflowMenu = false
+                                    selectionMode = true
+                                    selectedIds = emptySet()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.settings_export_csv)) },
+                                enabled = filtered.isNotEmpty(),
+                                onClick = {
+                                    showOverflowMenu = false
+                                    val csv = FilteredCsvExport.exportExpenses(filtered, cur)
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/csv"
+                                        putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.export_csv_subject_costs, state.carProfile.name))
+                                        putExtra(Intent.EXTRA_TEXT, csv)
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, context.getString(R.string.export_csv_chooser)))
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (selectionMode) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            stringResource(R.string.costs_selected_count, selectedIds.size),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = {
+                                selectedIds = if (selectedIds.size == filtered.size) emptySet() else filtered.map { it.id }.toSet()
+                            }) { Text(stringResource(R.string.costs_select_all)) }
+                            TextButton(
+                                enabled = selectedIds.isNotEmpty(),
+                                onClick = { showBulkCategoryDialog = true }
+                            ) { Text(stringResource(R.string.costs_recategorise)) }
+                            TextButton(
+                                enabled = selectedIds.isNotEmpty(),
+                                onClick = { showBulkTripDialog = true }
+                            ) { Text(stringResource(R.string.costs_link_trip)) }
+                            IconButton(
+                                enabled = selectedIds.isNotEmpty(),
+                                onClick = { showBulkDeleteConfirm = true }
+                            ) { Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.common_delete), tint = MaterialTheme.colorScheme.error) }
+                            IconButton(onClick = { selectionMode = false; selectedIds = emptySet() }) {
+                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_cancel))
+                            }
+                        }
+                    }
                 }
             }
 
@@ -201,38 +310,101 @@ fun ExpensesScreen(
 
             if (filtered.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    androidx.compose.foundation.layout.Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            stringResource(if (state.expenseLogs.isEmpty()) R.string.costs_empty_none else R.string.fuel_empty_filtered),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (state.expenseLogs.isEmpty()) {
-                            androidx.compose.material3.Button(onClick = { showAdd = true }) { Text(stringResource(R.string.costs_add_first)) }
-                        }
-                    }
+                    EmptyStateView(
+                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                        message = stringResource(if (state.expenseLogs.isEmpty()) R.string.costs_empty_none else R.string.fuel_empty_filtered),
+                        actionLabel = if (state.expenseLogs.isEmpty()) stringResource(R.string.costs_add_first) else null,
+                        onAction = if (state.expenseLogs.isEmpty()) { { showAdd = true } } else null
+                    )
                 }
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 84.dp)
                 ) {
-                    filtered.groupBy { it.date.take(7) }.forEach { (month, entries) ->
-                        item(key = "month-$month") {
-                            MonthHeader(month, entries.sumOf { it.cost }, entries.size, cur)
+                    if (sortOrder.isDateSorted) {
+                        filtered.groupBy { it.date.take(7) }.forEach { (month, entries) ->
+                            item(key = "month-$month") {
+                                MonthHeader(month, entries.sumOf { it.cost }, entries.size, cur)
+                            }
+                            items(entries, key = { it.id }) { item ->
+                                if (selectionMode) {
+                                    val checked = item.id in selectedIds
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            selectedIds = if (checked) selectedIds - item.id else selectedIds + item.id
+                                        },
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Checkbox(
+                                            checked = checked,
+                                            onCheckedChange = {
+                                                selectedIds = if (checked) selectedIds - item.id else selectedIds + item.id
+                                            }
+                                        )
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            ExpenseLogCard(
+                                                log = item,
+                                                benchmark = remember(item, state.expenseLogs) { costBenchmark(item, state.expenseLogs) },
+                                                cur = cur,
+                                                dateFormat = dateFormat,
+                                                onEdit = { selectedIds = if (checked) selectedIds - item.id else selectedIds + item.id },
+                                                onRequestDelete = { pendingDeleteExpense = item }
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    SwipeToDeleteRow(onRequestDelete = { pendingDeleteExpense = item }) {
+                                        ExpenseLogCard(
+                                            log = item,
+                                            benchmark = remember(item, state.expenseLogs) { costBenchmark(item, state.expenseLogs) },
+                                            cur = cur,
+                                            dateFormat = dateFormat,
+                                            onEdit = { editingExpense = item },
+                                            onRequestDelete = { pendingDeleteExpense = item }
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        items(entries, key = { it.id }) { item ->
-                            SwipeToDeleteRow(onRequestDelete = { pendingDeleteExpense = item }) {
-                                ExpenseLogCard(
-                                    log = item,
-                                    benchmark = remember(item, state.expenseLogs) { costBenchmark(item, state.expenseLogs) },
-                                    cur = cur,
-                                    dateFormat = dateFormat,
-                                    onEdit = { editingExpense = item },
-                                    onRequestDelete = { pendingDeleteExpense = item }
-                                )
+                    } else {
+                        items(filtered, key = { it.id }) { item ->
+                            if (selectionMode) {
+                                val checked = item.id in selectedIds
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        selectedIds = if (checked) selectedIds - item.id else selectedIds + item.id
+                                    },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = checked,
+                                        onCheckedChange = {
+                                            selectedIds = if (checked) selectedIds - item.id else selectedIds + item.id
+                                        }
+                                    )
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        ExpenseLogCard(
+                                            log = item,
+                                            benchmark = remember(item, state.expenseLogs) { costBenchmark(item, state.expenseLogs) },
+                                            cur = cur,
+                                            dateFormat = dateFormat,
+                                            onEdit = { selectedIds = if (checked) selectedIds - item.id else selectedIds + item.id },
+                                            onRequestDelete = { pendingDeleteExpense = item }
+                                        )
+                                    }
+                                }
+                            } else {
+                                SwipeToDeleteRow(onRequestDelete = { pendingDeleteExpense = item }) {
+                                    ExpenseLogCard(
+                                        log = item,
+                                        benchmark = remember(item, state.expenseLogs) { costBenchmark(item, state.expenseLogs) },
+                                        cur = cur,
+                                        dateFormat = dateFormat,
+                                        onEdit = { editingExpense = item },
+                                        onRequestDelete = { pendingDeleteExpense = item }
+                                    )
+                                }
                             }
                         }
                     }
@@ -342,5 +514,86 @@ fun ExpensesScreen(
             }
         )
     }
-}
 
+    if (showBulkDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showBulkDeleteConfirm = false },
+            title = { Text(stringResource(R.string.costs_delete_title)) },
+            text = { Text(stringResource(R.string.costs_bulk_delete_confirm, selectedIds.size)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onBulkDelete(selectedIds)
+                        showBulkDeleteConfirm = false
+                        selectionMode = false
+                        selectedIds = emptySet()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text(stringResource(R.string.common_delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkDeleteConfirm = false }) { Text(stringResource(R.string.common_cancel)) }
+            }
+        )
+    }
+
+    if (showBulkCategoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showBulkCategoryDialog = false },
+            title = { Text(stringResource(R.string.costs_recategorise_title, selectedIds.size)) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ExpenseCategory.entries.forEach { cat ->
+                        TextButton(
+                            onClick = {
+                                onBulkRecategorize(selectedIds, cat)
+                                showBulkCategoryDialog = false
+                                selectionMode = false
+                                selectedIds = emptySet()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(cat.label, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showBulkCategoryDialog = false }) { Text(stringResource(R.string.common_cancel)) }
+            }
+        )
+    }
+
+    if (showBulkTripDialog) {
+        AlertDialog(
+            onDismissRequest = { showBulkTripDialog = false },
+            title = { Text(stringResource(R.string.costs_link_trip_title, selectedIds.size)) },
+            text = {
+                if (state.trips.isEmpty()) {
+                    Text(stringResource(R.string.costs_no_trips_available))
+                } else {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        state.trips.forEach { trip ->
+                            TextButton(
+                                onClick = {
+                                    onBulkLinkTrip(selectedIds, trip.id)
+                                    showBulkTripDialog = false
+                                    selectionMode = false
+                                    selectedIds = emptySet()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("${trip.name} (${formatDate(trip.startDate, dateFormat)})", modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showBulkTripDialog = false }) { Text(stringResource(R.string.common_cancel)) }
+            }
+        )
+    }
+}

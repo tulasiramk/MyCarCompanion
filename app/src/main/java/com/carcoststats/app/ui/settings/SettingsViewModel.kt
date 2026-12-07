@@ -58,6 +58,17 @@ class SettingsViewModel(
     private val _autoBackupUri = MutableStateFlow(prefs.getString(BackupManager.KEY_URI, null))
     val autoBackupUri: StateFlow<String?> = _autoBackupUri.asStateFlow()
 
+    private val _autoBackupPassphraseSet = MutableStateFlow(BackupManager.getAutoBackupPassphrase(appContext) != null)
+    val autoBackupPassphraseSet: StateFlow<Boolean> = _autoBackupPassphraseSet.asStateFlow()
+
+    fun setAutoBackupPassphrase(passphrase: String?) {
+        BackupManager.setAutoBackupPassphrase(appContext, passphrase)
+        _autoBackupPassphraseSet.value = BackupManager.getAutoBackupPassphrase(appContext) != null
+        if (_autoBackupEnabled.value && _autoBackupUri.value != null) {
+            BackupManager.onDataChanged(appContext)
+        }
+    }
+
     private val _lastBackupMs = MutableStateFlow(prefs.getLong(BackupManager.KEY_LAST_SUCCESS, 0L))
     val lastBackupMs: StateFlow<Long> = _lastBackupMs.asStateFlow()
 

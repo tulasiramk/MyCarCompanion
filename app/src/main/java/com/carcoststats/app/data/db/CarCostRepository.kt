@@ -45,7 +45,9 @@ import com.carcoststats.app.data.trips.TripLink
 import com.carcoststats.app.domain.costs.AttentionSeverity
 import com.carcoststats.app.domain.costs.TimelineKind
 import com.carcoststats.app.domain.costs.TimelineLogic
+import com.carcoststats.app.domain.costs.AllVehiclesTotals
 import com.carcoststats.app.domain.costs.VehicleCostCalculator
+import com.carcoststats.app.domain.costs.computeAllVehiclesTotals
 import com.carcoststats.app.domain.costs.VehicleCostOptions
 import com.carcoststats.app.domain.costs.buildAttentionItems
 import com.carcoststats.app.domain.depreciation.DepreciationAssumptions
@@ -88,7 +90,8 @@ data class CarCostDataState(
     /** Fuel figures for every vehicle, filled only when there is more than one vehicle. */
     val vehicleFuelSummaries: List<VehicleFuelSummary> = emptyList(),
     /** Latest odometer and overdue count per vehicle for the vehicle switcher dropdown. */
-    val vehicleMeta: Map<Long, VehicleSummaryMeta> = emptyMap()
+    val vehicleMeta: Map<Long, VehicleSummaryMeta> = emptyMap(),
+    val allVehiclesTotals: AllVehiclesTotals? = null
 ) {
     /** Highest odometer seen anywhere for the active vehicle, including service records. */
     val odometerKm: Int
@@ -148,6 +151,26 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
         val vehicleMeta = statsCalculator.buildVehicleMeta(
             metaVehicles, active, rawFuel, expenses, reminders, maintRecords, maintCats, activeMaintIntervals, activeDocs
         )
+        val allVehiclesTotals = if (activeVehicles.size > 1) {
+            safe(null) {
+                val fCosts = mutableListOf<Double>()
+                val eCosts = mutableListOf<Double>()
+                val dists = mutableListOf<Int>()
+                activeVehicles.forEach { v ->
+                    val vFuel = if (v.id == active.id) rawFuel else dbHelper.getFuelLogsForVehicle(v.id)
+                    val vExp = if (v.id == active.id) expenses else dbHelper.getExpenseLogsForVehicle(v.id)
+                    fCosts += vFuel.sumOf { it.totalCost }
+                    eCosts += vExp.sumOf { it.cost }
+                    val maxOdo = maxOf(
+                        v.initialOdometerKm,
+                        vFuel.maxOfOrNull { it.odometerKm } ?: 0,
+                        vExp.maxOfOrNull { it.odometerKm } ?: 0
+                    )
+                    dists += (maxOdo - v.initialOdometerKm).coerceAtLeast(0)
+                }
+                computeAllVehiclesTotals(activeVehicles.size, fCosts, eCosts, dists)
+            }
+        } else null
 
         _state.value = CarCostDataState(
             isLoaded = true,
@@ -169,7 +192,8 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
             depreciation = if (prefs != null) resolveDepreciationAssumptions(savedDepreciation, DepreciationPreferences.load(prefs), active.isUsedPurchase) else (savedDepreciation ?: DepreciationAssumptions()),
             hasCustomDepreciation = savedDepreciation != null,
             vehicleFuelSummaries = fuelSummaries,
-            vehicleMeta = vehicleMeta
+            vehicleMeta = vehicleMeta,
+            allVehiclesTotals = allVehiclesTotals
         )
     } }
 

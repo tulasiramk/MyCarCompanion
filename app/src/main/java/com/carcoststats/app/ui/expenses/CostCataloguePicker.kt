@@ -185,8 +185,8 @@ fun CostCataloguePickerSheet(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("No item matched \"$query\".", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Button(onClick = { showCustomDialog = true }) { Text("Create Custom Item") }
+                                Text(stringResource(R.string.catalogue_no_match, query), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Button(onClick = { showCustomDialog = true }) { Text(stringResource(R.string.catalogue_create_custom)) }
                             }
                         }
                     } else {

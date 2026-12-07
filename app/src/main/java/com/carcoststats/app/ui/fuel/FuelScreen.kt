@@ -1,5 +1,8 @@
 package com.carcoststats.app.ui.fuel
 
+import androidx.compose.material.icons.filled.EvStation
+import androidx.compose.material.icons.filled.LocalGasStation
+import com.carcoststats.app.ui.theme.EmptyStateView
 import com.carcoststats.app.ui.theme.SwipeToDeleteRow
 import com.carcoststats.app.data.model.priceUnitSuffix
 import com.carcoststats.app.data.model.formatQuantity
@@ -12,7 +15,11 @@ import com.carcoststats.app.domain.fuel.fuelForecast
 import com.carcoststats.app.data.model.formatEconomy
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import android.content.Intent
+import com.carcoststats.app.data.backup.FilteredCsvExport
 import com.carcoststats.app.data.model.DateRange
+import com.carcoststats.app.data.model.FuelSortOrder
+import com.carcoststats.app.data.model.sortFuelLogs
 import com.carcoststats.app.domain.fuel.fuelEntryWarnings
 import com.carcoststats.app.domain.fuel.validateFuelEntryInline
 import com.carcoststats.app.data.model.inDateRange
@@ -20,6 +27,8 @@ import com.carcoststats.app.domain.fuel.isValidIsoDate
 import com.carcoststats.app.data.model.matchesQuery
 import com.carcoststats.app.ui.theme.AmberAccent
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -57,6 +66,8 @@ import com.carcoststats.app.ui.theme.TealSecondary
 import java.time.LocalDate
 import com.carcoststats.app.ui.common.DatePickerField
 import com.carcoststats.app.ui.common.LogFilterBar
+import com.carcoststats.app.ui.common.SortMenuButton
+import com.carcoststats.app.ui.common.displayLabel
 import com.carcoststats.app.ui.common.MonthHeader
 import com.carcoststats.app.ui.common.TripChipRow
 import com.carcoststats.app.ui.common.formatCurrency
@@ -81,6 +92,15 @@ fun FuelScreen(
     /** Opens the edit sheet for this fill-up (used when a timeline row is tapped); 0 = none. */
     editRequestId: Long = 0L,
     onEditRequestHandled: () -> Unit = {},
+    query: String = "",
+    onQueryChange: (String) -> Unit = {},
+    range: DateRange = DateRange.ALL,
+    onRangeChange: (DateRange) -> Unit = {},
+    sortOrder: FuelSortOrder = FuelSortOrder.NEWEST,
+    onSortOrderChange: (FuelSortOrder) -> Unit = {},
+    searchExpanded: Boolean = false,
+    filtersExpanded: Boolean = false,
+    onToggleFilters: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
@@ -99,18 +119,17 @@ fun FuelScreen(
     var importResultBanner by remember { mutableStateOf<String?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val cur = state.carProfile.currencySymbol
-    var query by remember { mutableStateOf("") }
-    var range by remember { mutableStateOf(DateRange.ALL) }
     LaunchedEffect(autoOpenAdd) {
         if (autoOpenAdd) {
             showAddDialog = true
             onAutoOpenHandled()
         }
     }
-    val visibleLogs = remember(state.fuelLogs, query, range) {
-        state.fuelLogs.filter {
+    val visibleLogs = remember(state.fuelLogs, query, range, sortOrder) {
+        val matching = state.fuelLogs.filter {
             matchesQuery(query, it.log.station, it.log.notes, it.log.date) && inDateRange(it.log.date, range)
         }
+        sortFuelLogs(matching, sortOrder)
     }
 
     Column(
@@ -182,6 +201,24 @@ fun FuelScreen(
                                     showPasteDialog = true
                                 }
                             )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.settings_export_csv)) },
+                                enabled = visibleLogs.isNotEmpty(),
+                                onClick = {
+                                    showOverflowMenu = false
+                                    val csv = FilteredCsvExport.exportFuel(
+                                        visibleLogs.map { it.log },
+                                        cur,
+                                        DisplayUnits.fuelType.isElectric
+                                    )
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/csv"
+                                        putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.export_csv_subject_fuel, state.carProfile.name))
+                                        putExtra(Intent.EXTRA_TEXT, csv)
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, context.getString(R.string.export_csv_chooser)))
+                                }
+                            )
                         }
                     }
                 }
@@ -212,39 +249,60 @@ fun FuelScreen(
             Spacer(modifier = Modifier.height(8.dp))
             LogFilterBar(
                 query = query,
-                onQueryChange = { query = it },
+                onQueryChange = onQueryChange,
                 range = range,
-                onRangeChange = { range = it },
-                placeholder = stringResource(R.string.fuel_search_placeholder)
+                onRangeChange = onRangeChange,
+                placeholder = stringResource(R.string.fuel_search_placeholder),
+                searchExpanded = searchExpanded,
+                filtersExpanded = filtersExpanded,
+                onToggleFilters = onToggleFilters,
+                activeFilterCount = if (range != DateRange.ALL) 1 else 0,
+                sortControl = {
+                    SortMenuButton(
+                        options = FuelSortOrder.entries,
+                        selected = sortOrder,
+                        labelOf = { it.displayLabel() },
+                        onSelect = onSortOrderChange
+                    )
+                }
             )
             Spacer(modifier = Modifier.height(10.dp))
 
             if (visibleLogs.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    androidx.compose.foundation.layout.Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            if (state.fuelLogs.isEmpty()) stringResource(R.string.fuel_empty_none, DisplayUnits.fuelType.fillName.lowercase()) else stringResource(R.string.fuel_empty_filtered),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (state.fuelLogs.isEmpty()) {
-                            androidx.compose.material3.Button(onClick = { showAddDialog = true }) { Text(stringResource(R.string.fuel_add_first, DisplayUnits.fuelType.fillName.lowercase())) }
-                            OutlinedButton(onClick = { showPasteDialog = true }) { Text(stringResource(R.string.fuel_paste_title)) }
-                        }
-                    }
+                    EmptyStateView(
+                        icon = if (DisplayUnits.fuelType.isElectric) Icons.Default.EvStation else Icons.Default.LocalGasStation,
+                        message = if (state.fuelLogs.isEmpty()) stringResource(R.string.fuel_empty_none, DisplayUnits.fuelType.fillName.lowercase()) else stringResource(R.string.fuel_empty_filtered),
+                        actionLabel = if (state.fuelLogs.isEmpty()) stringResource(R.string.fuel_add_first, DisplayUnits.fuelType.fillName.lowercase()) else null,
+                        onAction = if (state.fuelLogs.isEmpty()) { { showAddDialog = true } } else null,
+                        secondaryActionLabel = if (state.fuelLogs.isEmpty()) stringResource(R.string.fuel_paste_title) else null,
+                        onSecondaryAction = if (state.fuelLogs.isEmpty()) { { showPasteDialog = true } } else null
+                    )
                 }
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 84.dp)
                 ) {
-                    visibleLogs.groupBy { it.log.date.take(7) }.forEach { (month, entries) ->
-                        item(key = "month-$month") {
-                            MonthHeader(month, entries.sumOf { it.log.totalCost }, entries.size, cur)
+                    if (sortOrder.isDateSorted) {
+                        visibleLogs.groupBy { it.log.date.take(7) }.forEach { (month, entries) ->
+                            item(key = "month-$month") {
+                                MonthHeader(month, entries.sumOf { it.log.totalCost }, entries.size, cur)
+                            }
+                            items(entries, key = { it.log.id }) { item ->
+                                SwipeToDeleteRow(onRequestDelete = { pendingDeleteLog = item.log }) {
+                                    FuelLogCard(
+                                        item = item,
+                                        cur = cur,
+                                        dateFormat = dateFormat,
+                                        onEdit = { editingLog = item.log },
+                                        onRequestDelete = { pendingDeleteLog = item.log }
+                                    )
+                                }
+                            }
                         }
-                        items(entries, key = { it.log.id }) { item ->
+                    } else {
+                        items(visibleLogs, key = { it.log.id }) { item ->
                             SwipeToDeleteRow(onRequestDelete = { pendingDeleteLog = item.log }) {
                                 FuelLogCard(
                                     item = item,
@@ -343,6 +401,7 @@ fun FuelScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FuelLogCard(
     item: FuelLogWithEconomy,
@@ -354,7 +413,15 @@ private fun FuelLogCard(
     val log = item.log
     val context = androidx.compose.ui.platform.LocalContext.current
     val hasManagedReceipt = ReceiptStore.isManaged(log.receiptUri)
-    FlatCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box(modifier = Modifier.fillMaxWidth()) {
+        FlatCard(
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
+                .combinedClickable(onClick = onEdit, onLongClick = { menuOpen = true })
+        ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -500,6 +567,19 @@ private fun FuelLogCard(
                     Text(stringResource(R.string.common_delete))
                 }
             }
+        }
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.common_edit)) },
+                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                onClick = { menuOpen = false; onEdit() }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.common_delete)) },
+                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                onClick = { menuOpen = false; onRequestDelete() }
+            )
         }
     }
 }

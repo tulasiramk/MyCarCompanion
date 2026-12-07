@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.AlertDialog
@@ -72,6 +73,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.carcoststats.app.data.model.AppThemeMode
 import com.carcoststats.app.data.model.DisplayUnits
+import com.carcoststats.app.data.model.orderVehiclesLastUsedFirst
 import com.carcoststats.app.domain.costs.attentionItems
 import com.carcoststats.app.domain.trips.activeTripId
 import com.carcoststats.app.platform.app.CarApp
@@ -119,6 +121,14 @@ fun AppNavigation(
     val monthlyBudgets by dashboardVm.monthlyBudgets.collectAsState()
     val setupCardDismissed by dashboardVm.setupCardDismissed.collectAsState()
     val startupError by dashboardVm.startupError.collectAsState()
+    val tlSearchExpanded by dashboardVm.timelineSearchExpanded.collectAsState()
+    val tlQuery by dashboardVm.timelineQuery.collectAsState()
+    val fuelSearchExpanded by fuelVm.searchExpanded.collectAsState()
+    val fuelQuery by fuelVm.query.collectAsState()
+    val expSearchExpanded by expensesVm.searchExpanded.collectAsState()
+    val expQuery by expensesVm.query.collectAsState()
+    val lastSpeedDialAction by dashboardVm.lastSpeedDialAction.collectAsState()
+    val recentVehicleIds by vehicleVm.recentVehicleIds.collectAsState()
 
     val themeMode by settingsVm.themeMode.collectAsState()
     val colorScheme by settingsVm.colorScheme.collectAsState()
@@ -185,7 +195,7 @@ fun AppNavigation(
         val navState = rememberNavigationState()
         val actions = remember(navState) { NavigationActions(navState) }
 
-        BackHandler(enabled = navState.speedDialOpen || navState.isMoreSubPage) {
+        BackHandler(enabled = navState.canNavigateBack) {
             actions.navigateBack()
         }
 
@@ -322,7 +332,13 @@ fun AppNavigation(
             }
         } else {
             val useRail = LocalConfiguration.current.screenWidthDp >= 600
-            val switcherVehicles = state.vehicles.filter { !it.isArchived || it.id == state.activeVehicleId }
+            val switcherVehicles = remember(state.vehicles, state.activeVehicleId, recentVehicleIds) {
+                orderVehiclesLastUsedFirst(
+                    state.vehicles.filter { !it.isArchived || it.id == state.activeVehicleId },
+                    state.activeVehicleId,
+                    recentVehicleIds
+                )
+            }
             val switcherMeta = remember(state.vehicleMeta) {
                 state.vehicleMeta.mapValues { (_, m) ->
                     VehicleSwitcherMeta(odometerKm = m.odometerKm, overdueCount = m.overdueCount)
@@ -392,8 +408,8 @@ fun AppNavigation(
                             },
                             navigationIcon = {
                                 if (navState.isMoreSubPage) {
-                                    IconButton(onClick = { navState.moreDestination = MoreDestination.HUB }) {
-                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.nav_back_to_more))
+                                    IconButton(onClick = { actions.navigateBack() }) {
+                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.costs_back))
                                     }
                                 }
                             },
@@ -406,6 +422,28 @@ fun AppNavigation(
                                         onManage = onManageVehicles,
                                         vehicleMeta = switcherMeta
                                     )
+                                }
+                                if (navState.currentTab == AppTab.TIMELINE || navState.currentTab == AppTab.FUEL || navState.currentTab == AppTab.COSTS) {
+                                    val searchActive = when (navState.currentTab) {
+                                        AppTab.TIMELINE -> tlSearchExpanded || tlQuery.isNotEmpty()
+                                        AppTab.FUEL -> fuelSearchExpanded || fuelQuery.isNotEmpty()
+                                        AppTab.COSTS -> expSearchExpanded || expQuery.isNotEmpty()
+                                        else -> false
+                                    }
+                                    IconButton(onClick = {
+                                        when (navState.currentTab) {
+                                            AppTab.TIMELINE -> dashboardVm.toggleTimelineSearch()
+                                            AppTab.FUEL -> fuelVm.toggleSearch()
+                                            AppTab.COSTS -> expensesVm.toggleSearch()
+                                            else -> {}
+                                        }
+                                    }) {
+                                        Icon(
+                                            Icons.Default.Search,
+                                            contentDescription = stringResource(R.string.filter_search),
+                                            tint = if (searchActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                                 val careCount = remember(state) { state.attentionItems().size }
                                 IconButton(onClick = { actions.openReminders() }) {
@@ -446,15 +484,19 @@ fun AppNavigation(
                             SpeedDialFab(
                                 open = navState.speedDialOpen,
                                 onToggle = { navState.speedDialOpen = !navState.speedDialOpen },
+                                lastAction = lastSpeedDialAction,
                                 onFuel = {
+                                    dashboardVm.recordSpeedDialAction(SpeedDialAction.FUEL)
                                     navState.speedDialOpen = false
                                     navState.homeFuelOpen = true
                                 },
                                 onExpense = {
+                                    dashboardVm.recordSpeedDialAction(SpeedDialAction.EXPENSE)
                                     navState.speedDialOpen = false
                                     navState.homeExpenseOpen = true
                                 },
                                 onTrip = {
+                                    dashboardVm.recordSpeedDialAction(SpeedDialAction.TRIP)
                                     actions.openMore(MoreDestination.TRIPS)
                                     navState.autoOpenTrip = true
                                 }

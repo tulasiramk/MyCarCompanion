@@ -9,9 +9,13 @@ import com.carcoststats.app.data.db.CarCostDataState
 import com.carcoststats.app.data.db.CarCostRepository
 import com.carcoststats.app.data.model.DateFormatOption
 import com.carcoststats.app.data.model.DateRange
+import com.carcoststats.app.data.model.ExpenseCategory
+import com.carcoststats.app.data.model.SortOrder
+import com.carcoststats.app.domain.costs.TimelineKind
 import com.carcoststats.app.platform.widget.QuickAddWidgetProvider
 import com.carcoststats.app.platform.work.Scheduler
 import com.carcoststats.app.ui.common.AppEventBus
+import com.carcoststats.app.ui.navigation.SpeedDialAction
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,8 +39,55 @@ class DashboardViewModel(
     private val _monthlyBudgets = MutableStateFlow(loadMonthlyBudgets())
     val monthlyBudgets: StateFlow<Map<Long, Double>> = _monthlyBudgets.asStateFlow()
 
+    private val _categoryBudgets = MutableStateFlow(loadCategoryBudgets())
+    val categoryBudgets: StateFlow<Map<Long, Map<ExpenseCategory, Double>>> = _categoryBudgets.asStateFlow()
+
+    private val _hideAmounts = MutableStateFlow(prefs.getBoolean("hide_amounts", false))
+    val hideAmounts: StateFlow<Boolean> = _hideAmounts.asStateFlow()
+
     private val _setupCardDismissed = MutableStateFlow(prefs.getBoolean("setup_card_dismissed", false))
     val setupCardDismissed: StateFlow<Boolean> = _setupCardDismissed.asStateFlow()
+
+    private val _timelineQuery = MutableStateFlow("")
+    val timelineQuery: StateFlow<String> = _timelineQuery.asStateFlow()
+
+    private val _timelineRange = MutableStateFlow(DateRange.ALL)
+    val timelineRange: StateFlow<DateRange> = _timelineRange.asStateFlow()
+
+    private val _timelineKinds = MutableStateFlow<Set<TimelineKind>>(emptySet())
+    val timelineKinds: StateFlow<Set<TimelineKind>> = _timelineKinds.asStateFlow()
+
+    private val _timelineOnlyWithReceipt = MutableStateFlow(false)
+    val timelineOnlyWithReceipt: StateFlow<Boolean> = _timelineOnlyWithReceipt.asStateFlow()
+
+    private val _timelineOnlyNeedsReview = MutableStateFlow(false)
+    val timelineOnlyNeedsReview: StateFlow<Boolean> = _timelineOnlyNeedsReview.asStateFlow()
+
+    private val _timelineSortOrder = MutableStateFlow(SortOrder.NEWEST)
+    val timelineSortOrder: StateFlow<SortOrder> = _timelineSortOrder.asStateFlow()
+
+    private val _timelineSearchExpanded = MutableStateFlow(false)
+    val timelineSearchExpanded: StateFlow<Boolean> = _timelineSearchExpanded.asStateFlow()
+
+    private val _timelineFiltersExpanded = MutableStateFlow(false)
+    val timelineFiltersExpanded: StateFlow<Boolean> = _timelineFiltersExpanded.asStateFlow()
+
+    private val _lastSpeedDialAction = MutableStateFlow(loadLastSpeedDialAction())
+    val lastSpeedDialAction: StateFlow<SpeedDialAction?> = _lastSpeedDialAction.asStateFlow()
+
+    fun setTimelineQuery(value: String) { _timelineQuery.value = value }
+    fun setTimelineRange(value: DateRange) { _timelineRange.value = value }
+    fun setTimelineKinds(value: Set<TimelineKind>) { _timelineKinds.value = value }
+    fun setTimelineOnlyWithReceipt(value: Boolean) { _timelineOnlyWithReceipt.value = value }
+    fun setTimelineOnlyNeedsReview(value: Boolean) { _timelineOnlyNeedsReview.value = value }
+    fun setTimelineSortOrder(value: SortOrder) { _timelineSortOrder.value = value }
+    fun toggleTimelineSearch() { _timelineSearchExpanded.value = !_timelineSearchExpanded.value }
+    fun toggleTimelineFilters() { _timelineFiltersExpanded.value = !_timelineFiltersExpanded.value }
+    fun clearTimelineFilters() {
+        _timelineKinds.value = emptySet()
+        _timelineOnlyWithReceipt.value = false
+        _timelineOnlyNeedsReview.value = false
+    }
 
     init {
         viewModelScope.launch {
@@ -48,7 +99,7 @@ class DashboardViewModel(
             }
         }
         viewModelScope.launch {
-            AppEventBus.restoreCompleted.collect { _monthlyBudgets.value = loadMonthlyBudgets()
+            AppEventBus.restoreCompleted.collect { _monthlyBudgets.value = loadMonthlyBudgets(); _categoryBudgets.value = loadCategoryBudgets()
         runCatching { QuickAddWidgetProvider.refresh(appContext) } }
         }
         runCatching { Scheduler.ensureScheduled(appContext) }
@@ -81,6 +132,38 @@ class DashboardViewModel(
         _monthlyBudgets.value = loadMonthlyBudgets()
     }
 
+    private fun loadCategoryBudgets(): Map<Long, Map<ExpenseCategory, Double>> {
+        val out = mutableMapOf<Long, MutableMap<ExpenseCategory, Double>>()
+        prefs.all.forEach { (key, value) ->
+            if (key.startsWith("cat_budget_")) {
+                val rest = key.removePrefix("cat_budget_")
+                val idx = rest.indexOf('_')
+                if (idx > 0) {
+                    val vid = rest.substring(0, idx).toLongOrNull()
+                    val cat = runCatching { ExpenseCategory.valueOf(rest.substring(idx + 1)) }.getOrNull()
+                    val amount = (value as? String)?.toDoubleOrNull()
+                    if (vid != null && cat != null && amount != null && amount > 0.0) {
+                        out.getOrPut(vid) { mutableMapOf() }[cat] = amount
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    fun setCategoryBudget(vehicleId: Long, category: ExpenseCategory, amount: Double) {
+        val key = "cat_budget_${vehicleId}_${category.name}"
+        if (amount > 0.0) prefs.edit().putString(key, amount.toString()).apply()
+        else prefs.edit().remove(key).apply()
+        _categoryBudgets.value = loadCategoryBudgets()
+    }
+
+    fun toggleHideAmounts() {
+        val next = !_hideAmounts.value
+        prefs.edit().putBoolean("hide_amounts", next).apply()
+        _hideAmounts.value = next
+    }
+
     fun dismissSetupCard() {
         prefs.edit().putBoolean("setup_card_dismissed", true).apply()
         _setupCardDismissed.value = true
@@ -90,5 +173,15 @@ class DashboardViewModel(
     fun setHeroRange(range: DateRange) {
         prefs.edit().putString("hero_date_range", range.name).apply()
         _heroRange.value = range
+    }
+
+    private fun loadLastSpeedDialAction(): SpeedDialAction? {
+        val raw = prefs.getString("last_speed_dial_action", null) ?: return null
+        return runCatching { SpeedDialAction.valueOf(raw) }.getOrNull()
+    }
+
+    fun recordSpeedDialAction(action: SpeedDialAction) {
+        prefs.edit().putString("last_speed_dial_action", action.name).apply()
+        _lastSpeedDialAction.value = action
     }
 }

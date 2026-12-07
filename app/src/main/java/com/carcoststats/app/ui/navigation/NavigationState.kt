@@ -5,10 +5,17 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+
+data class NavOrigin(
+    val tab: AppTab,
+    val moreDestination: MoreDestination = MoreDestination.HUB,
+    val remindersSection: Int = 1
+)
 
 @Stable
 class NavigationState(
@@ -18,6 +25,7 @@ class NavigationState(
     var currentTab by mutableStateOf(initialTab)
     var moreDestination by mutableStateOf(initialMore)
     var remindersSection by mutableIntStateOf(1)
+    val backStack = mutableStateListOf<NavOrigin>()
     var speedDialOpen by mutableStateOf(false)
     var autoOpenFuel by mutableStateOf(false)
     var autoOpenExpense by mutableStateOf(false)
@@ -35,6 +43,9 @@ class NavigationState(
 
     val isMoreSubPage: Boolean
         get() = currentTab == AppTab.MORE && moreDestination != MoreDestination.HUB
+
+    val canNavigateBack: Boolean
+        get() = speedDialOpen || backStack.isNotEmpty() || isMoreSubPage
 }
 
 @Composable

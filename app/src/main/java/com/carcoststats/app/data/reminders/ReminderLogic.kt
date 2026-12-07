@@ -32,6 +32,26 @@ fun reminderStage(dueDate: String, dueOdometerKm: Int, currentOdoKm: Int, today:
     return if (dateStage.ordinal >= odoStage.ordinal) dateStage else odoStage
 }
 
+/**
+ * Orders reminders by urgency: overdue first, then due today, tomorrow, this week, near-odometer,
+ * and finally everything else. Within a stage, the earliest due date comes first, then the fewest
+ * kilometres left. Reminders with no date and no odometer target go last. Km-only reminders no
+ * longer jump to the top just because their date is blank.
+ */
+fun sortRemindersByUrgency(
+    reminders: List<ReminderItem>,
+    currentOdoKm: Int,
+    today: LocalDate = LocalDate.now()
+): List<ReminderItem> = reminders.sortedWith(
+    compareByDescending<ReminderItem> { reminderStage(it.dueDate, it.dueOdometerKm, currentOdoKm, today).ordinal }
+        .thenBy { r ->
+            if (r.dueDate.isBlank() || runCatching { LocalDate.parse(r.dueDate) }.isFailure) "9999-12-31" else r.dueDate
+        }
+        .thenBy { r -> if (r.dueOdometerKm > 0) r.dueOdometerKm - currentOdoKm else Int.MAX_VALUE }
+        .thenBy { it.title.lowercase() }
+        .thenByDescending { it.id }
+)
+
 fun expenseCategoryFor(type: ReminderType): ExpenseCategory = when (type) {
     ReminderType.SERVICE -> ExpenseCategory.SERVICE
     ReminderType.INSURANCE -> ExpenseCategory.INSURANCE

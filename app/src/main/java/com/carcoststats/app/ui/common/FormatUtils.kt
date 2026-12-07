@@ -29,3 +29,5 @@ fun formatDate(isoDate: String, option: DateFormatOption): String {
         d.format(DateTimeFormatter.ofPattern(option.pattern))
     }.getOrDefault(isoDate)
 }
+
+fun maskAmount(formatted: String, hidden: Boolean): String = if (hidden) "\u2022\u2022\u2022\u2022" else formatted

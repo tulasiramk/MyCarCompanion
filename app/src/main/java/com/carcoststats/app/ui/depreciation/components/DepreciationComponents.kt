@@ -283,7 +283,7 @@ internal fun AssumptionsEditor(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Y${row.year}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(30.dp))
+                            Text(stringResource(R.string.dep_year_short, row.year), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(30.dp))
                             OutlinedTextField(
                                 value = rateTexts[idx],
                                 onValueChange = { v ->
@@ -291,7 +291,7 @@ internal fun AssumptionsEditor(
                                     profile = DepreciationProfile.CUSTOM
                                     hasOverride = true
                                 },
-                                label = { Text("Def ${trimNumber(row.defaultPercent)}%") },
+                                label = { Text(stringResource(R.string.dep_default_pct, trimNumber(row.defaultPercent))) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.weight(1f)
@@ -439,7 +439,7 @@ internal fun AssumptionsEditor(
                 }) { Text(stringResource(R.string.garage_confirm)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmAction = null }) { Text("Cancel") }
+                TextButton(onClick = { confirmAction = null }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }

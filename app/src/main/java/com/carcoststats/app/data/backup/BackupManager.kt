@@ -26,6 +26,16 @@ object BackupManager {
     const val KEY_LAST_SUCCESS = "auto_backup_last_success"
     const val KEY_LAST_ERROR = "auto_backup_last_error"
     const val KEY_DIRTY_SEQ = "auto_backup_dirty_seq"
+    const val KEY_AUTO_PASSPHRASE = "auto_backup_passphrase"
+
+    fun getAutoBackupPassphrase(context: Context): String? =
+        prefs(context).getString(KEY_AUTO_PASSPHRASE, null)?.takeIf { it.isNotEmpty() }
+
+    fun setAutoBackupPassphrase(context: Context, passphrase: String?) {
+        val clean = passphrase?.takeIf { it.isNotEmpty() }
+        if (clean != null) prefs(context).edit().putString(KEY_AUTO_PASSPHRASE, clean).apply()
+        else prefs(context).edit().remove(KEY_AUTO_PASSPHRASE).apply()
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 

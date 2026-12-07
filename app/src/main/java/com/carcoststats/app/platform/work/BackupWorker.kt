@@ -19,7 +19,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val uri = Uri.parse(prefs.getString(BackupManager.KEY_URI, "") ?: "")
         val seqAtStart = prefs.getLong(BackupManager.KEY_DIRTY_SEQ, 0L)
         try {
-            BackupManager.writeToUri(ctx, uri)
+            BackupManager.writeToUri(ctx, uri, BackupManager.getAutoBackupPassphrase(ctx))
             prefs.edit()
                 .putLong(BackupManager.KEY_LAST_SUCCESS, System.currentTimeMillis())
                 .remove(BackupManager.KEY_LAST_ERROR)

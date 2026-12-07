@@ -122,7 +122,18 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.roundToInt
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import com.carcoststats.app.data.model.ExpenseCategory
+import com.carcoststats.app.domain.costs.computeCategoryBudgets
 import com.carcoststats.app.ui.common.formatCurrency
+import com.carcoststats.app.ui.common.maskAmount
 import com.carcoststats.app.ui.common.formatCurrencyDecimal
 import com.carcoststats.app.ui.common.formatDate
 import com.carcoststats.app.ui.common.formatKm
@@ -148,6 +159,10 @@ fun DashboardScreen(
     backupWarning: String? = null,
     monthlyBudget: Double = 0.0,
     onSetMonthlyBudget: (Double) -> Unit = {},
+    categoryBudgets: Map<ExpenseCategory, Double> = emptyMap(),
+    onSetCategoryBudget: (ExpenseCategory, Double) -> Unit = { _, _ -> },
+    hideAmounts: Boolean = false,
+    onToggleHideAmounts: () -> Unit = {},
     autoTripId: Long = 0L,
     onSetAutoTrip: (Long) -> Unit = {},
     autoBackupOn: Boolean = false,
@@ -222,12 +237,59 @@ fun DashboardScreen(
         )
     }
     var showBudgetDialog by remember { mutableStateOf(false) }
+    var showCategoryBudgetDialog by remember { mutableStateOf(false) }
     if (showBudgetDialog) {
         BudgetDialog(
             current = monthlyBudget,
             currency = cur,
             onSave = { onSetMonthlyBudget(it); showBudgetDialog = false },
             onDismiss = { showBudgetDialog = false }
+        )
+    }
+    if (showCategoryBudgetDialog) {
+        var drafts by remember(categoryBudgets) {
+            mutableStateOf(ExpenseCategory.entries.associateWith { cat ->
+                categoryBudgets[cat]?.takeIf { it > 0.0 }?.toLong()?.toString().orEmpty()
+            })
+        }
+        AlertDialog(
+            onDismissRequest = { showCategoryBudgetDialog = false },
+            title = { Text(stringResource(R.string.budget_per_category_title)) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ExpenseCategory.entries.forEach { cat ->
+                        OutlinedTextField(
+                            value = drafts[cat].orEmpty(),
+                            onValueChange = { v ->
+                                val clean = v.filter { it.isDigit() || it == '.' }
+                                drafts = drafts + (cat to clean)
+                            },
+                            label = { Text("${cat.label} ($cur)") },
+                            placeholder = { Text(stringResource(R.string.budget_none_placeholder)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(onClick = {
+                    ExpenseCategory.entries.forEach { cat ->
+                        val amt = drafts[cat]?.toDoubleOrNull() ?: 0.0
+                        onSetCategoryBudget(cat, amt)
+                    }
+                    showCategoryBudgetDialog = false
+                }) { Text(stringResource(R.string.common_save)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showCategoryBudgetDialog = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
         )
     }
 
@@ -279,18 +341,27 @@ fun DashboardScreen(
                                 else -> StatusBadge(text = stringResource(R.string.home_up_to_date), tone = SemanticTone.HEALTHY)
                             }
                         }
-                        Box {
-                            androidx.compose.material3.TextButton(onClick = { menuOpen = true }) {
-                                Text(range.label, style = MaterialTheme.typography.labelMedium)
-                                Spacer(modifier = Modifier.width(2.dp))
-                                Icon(Icons.Default.ExpandMore, contentDescription = stringResource(R.string.home_change_period), modifier = Modifier.size(18.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.IconButton(onClick = onToggleHideAmounts) {
+                                Icon(
+                                    if (hideAmounts) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = stringResource(if (hideAmounts) R.string.home_show_amounts else R.string.home_hide_amounts),
+                                    tint = quiet
+                                )
                             }
-                            androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                DateRange.entries.forEach { r ->
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(r.label) },
-                                        onClick = { onRangeChange(r); menuOpen = false }
-                                    )
+                            Box {
+                                androidx.compose.material3.TextButton(onClick = { menuOpen = true }) {
+                                    Text(range.label, style = MaterialTheme.typography.labelMedium)
+                                    Spacer(modifier = Modifier.width(2.dp))
+                                    Icon(Icons.Default.ExpandMore, contentDescription = stringResource(R.string.home_change_period), modifier = Modifier.size(18.dp))
+                                }
+                                androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                    DateRange.entries.forEach { r ->
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text(r.label) },
+                                            onClick = { onRangeChange(r); menuOpen = false }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -302,7 +373,7 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(formatCurrency(periodTotal, cur), style = MaterialTheme.typography.headlineLarge, color = fg)
+                            Text(maskAmount(formatCurrency(periodTotal, cur), hideAmounts), style = MaterialTheme.typography.headlineLarge, color = fg)
                             if (periodChange != null) {
                                 val up = periodChange >= 0
                                 Text(
@@ -320,7 +391,50 @@ fun DashboardScreen(
                         )
                     }
 
-                    HeroBudgetLine(budget = monthlyBudget, spentThisMonth = spentMonth, currency = cur, onEdit = { showBudgetDialog = true })
+                    HeroBudgetLine(
+                        budget = monthlyBudget,
+                        spentThisMonth = spentMonth,
+                        currency = cur,
+                        onEdit = { showBudgetDialog = true }
+                    )
+                    val thisMonthPrefix = remember { java.time.YearMonth.now().toString() }
+                    val catBudgetStatuses = remember(state.expenseLogs, categoryBudgets, thisMonthPrefix) {
+                        computeCategoryBudgets(state.expenseLogs, categoryBudgets, thisMonthPrefix)
+                    }
+                    if (catBudgetStatuses.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            catBudgetStatuses.forEach { st ->
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(st.category.label, style = MaterialTheme.typography.labelSmall, color = quiet)
+                                        Text(
+                                            stringResource(
+                                                R.string.budget_category_spent,
+                                                maskAmount(formatCurrency(st.spent, cur), hideAmounts),
+                                                maskAmount(formatCurrency(st.budget, cur), hideAmounts)
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (st.overBudget) sem.critical else fg
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { st.fraction.coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth().height(5.dp),
+                                        color = if (st.overBudget) sem.critical else MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = { showCategoryBudgetDialog = true },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 2.dp)
+                    ) {
+                        Text(stringResource(R.string.budget_set_category_budgets), style = MaterialTheme.typography.labelMedium)
+                    }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
@@ -330,7 +444,7 @@ fun DashboardScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.home_this_month), style = MaterialTheme.typography.labelSmall, color = quiet)
-                            Text(formatCurrency(spentMonth, cur), style = MaterialTheme.typography.titleSmall, color = fg)
+                            Text(maskAmount(formatCurrency(spentMonth, cur), hideAmounts), style = MaterialTheme.typography.titleSmall, color = fg)
                         }
                         Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(stringResource(R.string.home_latest_odo), style = MaterialTheme.typography.labelSmall, color = quiet)
@@ -343,6 +457,35 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.titleSmall,
                                 color = fg
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        state.allVehiclesTotals?.let { allTotals ->
+            item {
+                FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            stringResource(R.string.home_all_vehicles_title, allTotals.vehicleCount),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.home_all_vehicles_fuel), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(maskAmount(formatCurrency(allTotals.totalFuelCost, cur), hideAmounts), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            }
+                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(stringResource(R.string.home_all_vehicles_other), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(maskAmount(formatCurrency(allTotals.totalExpenseCost, cur), hideAmounts), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            }
+                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                                Text(stringResource(R.string.home_all_vehicles_total), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(maskAmount(formatCurrency(allTotals.totalSpend, cur), hideAmounts), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 }

@@ -96,7 +96,7 @@ fun MaintenanceScreen(
     val attention = scheduled.count { it.stage != ReminderStage.NONE }
     val totalSpent = state.maintenanceRecords.sumOf { expenseById[it.expenseId]?.cost ?: 0.0 }
 
-    var logFor by remember { mutableStateOf<Long?>(null) }          // category id, or -1 for "pick one"
+    var logFor by remember { mutableStateOf<Long?>(null) }          // category id, or -1 for stringResource(R.string.maint_pick_one)
     var editing by remember { mutableStateOf<MaintenanceRecord?>(null) }
     var deleting by remember { mutableStateOf<MaintenanceRecord?>(null) }
     var showManager by remember { mutableStateOf(false) }
@@ -117,17 +117,17 @@ fun MaintenanceScreen(
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(stringResource(R.string.nav_maintenance), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (attention == 0) "Nothing due soon" else "$attention item(s) need attention",
+                            if (attention == 0) stringResource(R.string.maint_nothing_due_soon) else stringResource(R.string.maint_items_need_attention, attention),
                             style = MaterialTheme.typography.titleSmall,
                             color = if (attention == 0) TealSecondary else CoralRepair
                         )
                         Text(
-                            "Spent on logged services: ${formatCurrency(totalSpent, cur)}",
+                            stringResource(R.string.maint_spent_on_services, formatCurrency(totalSpent, cur)),
                             style = MaterialTheme.typography.bodySmall
                         )
                         state.kmPerDay?.let {
                             Text(
-                                "Predictions use your usual driving of about ${"%.0f".format(it)} km/day.",
+                                stringResource(R.string.maint_driving_estimate_note, "%.0f".format(it)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -137,13 +137,13 @@ fun MaintenanceScreen(
             }
 
             if (scheduled.isNotEmpty()) {
-                item { SectionTitle("Schedule") }
+                item { SectionTitle(stringResource(R.string.maint_schedule)) }
                 items(scheduled, key = { "s${it.category.id}" }) { st ->
                     StatusCard(st, cur, dateFormat, state.kmPerDay != null) { logFor = st.category.id }
                 }
             }
             if (untracked.isNotEmpty()) {
-                item { SectionTitle("Not tracked yet") }
+                item { SectionTitle(stringResource(R.string.maint_not_tracked_yet)) }
                 items(untracked, key = { "u${it.category.id}" }) { st ->
                     FlatCard(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -154,12 +154,12 @@ fun MaintenanceScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(st.category.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                 Text(
-                                    "${intervalText(st.intervalKm, st.intervalMonths)} - log your last one to start tracking",
+                                    stringResource(R.string.maint_start_tracking_hint, intervalText(st.intervalKm, st.intervalMonths)),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            TextButton(onClick = { logFor = st.category.id }) { Text("Log") }
+                            TextButton(onClick = { logFor = st.category.id }) { Text(stringResource(R.string.maint_log_btn)) }
                         }
                     }
                 }
@@ -167,15 +167,15 @@ fun MaintenanceScreen(
             item {
                 OutlinedButton(onClick = { showManager = true }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Settings, contentDescription = null)
-                    Text("  Categories & intervals")
+                    Text("  " + stringResource(R.string.maint_categories_intervals))
                 }
             }
 
-            item { SectionTitle("Service history") }
+            item { SectionTitle(stringResource(R.string.maint_service_history)) }
             if (state.maintenanceRecords.isEmpty()) {
                 item {
                     Text(
-                        "No services logged yet. Tap + to record one; its cost is added to your expenses.",
+                        stringResource(R.string.maint_empty_history),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -190,7 +190,7 @@ fun MaintenanceScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(cat?.name ?: "Service", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text(cat?.name ?: stringResource(R.string.maint_service_fallback), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                             Text(
                                 buildString {
                                     append(formatDate(r.date, dateFormat))
@@ -203,8 +203,8 @@ fun MaintenanceScreen(
                                 Text(r.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        IconButton(onClick = { editing = r }) { Icon(Icons.Default.Edit, contentDescription = "Edit") }
-                        IconButton(onClick = { deleting = r }) { Icon(Icons.Default.Delete, contentDescription = "Delete") }
+                        IconButton(onClick = { editing = r }) { Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.common_edit)) }
+                        IconButton(onClick = { deleting = r }) { Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.common_delete)) }
                     }
                 }
             }
@@ -249,12 +249,12 @@ fun MaintenanceScreen(
             title = { Text(stringResource(R.string.garage_delete_this_service_record)) },
             text = {
                 Text(
-                    if (linked != null) "Its expense of ${formatCurrency(linked.cost, cur)} will also be removed from your expenses."
-                    else "This only removes the service record."
+                    if (linked != null) stringResource(R.string.maint_delete_linked_expense, formatCurrency(linked.cost, cur))
+                    else stringResource(R.string.maint_delete_only_record)
                 )
             },
-            confirmButton = { TextButton(onClick = { onDeleteRecord(rec); deleting = null }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
+            confirmButton = { TextButton(onClick = { onDeleteRecord(rec); deleting = null }) { Text(stringResource(R.string.common_delete)) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.common_cancel)) } }
         )
     }
     if (showManager) {
@@ -275,11 +275,12 @@ private fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
 }
 
+@Composable
 private fun intervalText(km: Int, months: Int): String = when {
-    km > 0 && months > 0 -> "Every ${formatKm(km)} or $months months"
-    km > 0 -> "Every ${formatKm(km)}"
-    months > 0 -> "Every $months months"
-    else -> "No interval set"
+    km > 0 && months > 0 -> stringResource(R.string.maint_every_km_or_months, formatKm(km), months)
+    km > 0 -> stringResource(R.string.maint_every_km, formatKm(km))
+    months > 0 -> stringResource(R.string.maint_every_months, months)
+    else -> stringResource(R.string.maint_no_interval)
 }
 
 @Composable
@@ -301,13 +302,13 @@ private fun StatusCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(st.category.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text(
-                    if (st.stage == ReminderStage.NONE) "On track" else reminderStageLabel(st.stage),
+                    if (st.stage == ReminderStage.NONE) stringResource(R.string.maint_on_track) else reminderStageLabel(st.stage),
                     style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = color
                 )
             }
             st.last?.let { last ->
                 Text(
-                    "Last: ${formatDate(last.date, dateFormat)}" + if (last.odometerKm > 0) " \u2022 ${formatKm(last.odometerKm)}" else "",
+                    stringResource(R.string.maint_last_date, formatDate(last.date, dateFormat)) + if (last.odometerKm > 0) " \u2022 ${formatKm(last.odometerKm)}" else "",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -318,16 +319,16 @@ private fun StatusCard(
                     append(formatKm(st.dueOdometerKm))
                 }
             }
-            if (next.isNotBlank()) Text("Next: $next", style = MaterialTheme.typography.bodySmall)
+            if (next.isNotBlank()) Text(stringResource(R.string.maint_next_due, next), style = MaterialTheme.typography.bodySmall)
             st.kmRemaining?.let {
                 Text(
-                    if (it >= 0) "${formatKm(it)} to go" else "${formatKm(-it)} overdue",
+                    if (it >= 0) stringResource(R.string.maint_km_to_go, formatKm(it)) else stringResource(R.string.maint_km_overdue, formatKm(-it)),
                     style = MaterialTheme.typography.bodySmall, color = color
                 )
             }
             if (hasPrediction && st.expectedDate.isNotBlank() && st.stage != ReminderStage.OVERDUE) {
                 Text(
-                    "Expected around ${formatDate(st.expectedDate, dateFormat)} at your usual driving (estimate)",
+                    stringResource(R.string.maint_expected_around, formatDate(st.expectedDate, dateFormat)),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -335,7 +336,7 @@ private fun StatusCard(
                 intervalText(st.intervalKm, st.intervalMonths),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            TextButton(onClick = onLog) { Text("Log service") }
+            TextButton(onClick = onLog) { Text(stringResource(R.string.maint_log_service)) }
         }
     }
 }
@@ -391,7 +392,7 @@ private fun RecordDialog(
                 Text(stringResource(R.string.common_save))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
     )
 }
 
@@ -415,7 +416,7 @@ private fun CategoryManagerDialog(
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    "Intervals apply to this vehicle. 0 means no limit of that kind.",
+                    stringResource(R.string.maint_intervals_hint),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 state.maintenanceCategories.forEach { c ->
@@ -427,13 +428,13 @@ private fun CategoryManagerDialog(
                             Text(intervalText(km, months), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (suggested != null) {
                                 Text(
-                                    "Suggested (${state.carProfile.fuelType.label}, ${ageYears}y): ${intervalText(suggested.intervalKm, suggested.intervalMonths)}",
+                                    stringResource(R.string.maint_suggested_with_age, state.carProfile.fuelType.label, ageYears, intervalText(suggested.intervalKm, suggested.intervalMonths)),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
-                        IconButton(onClick = { editTarget = c }) { Icon(Icons.Default.Edit, contentDescription = "Edit ${c.name}") }
+                        IconButton(onClick = { editTarget = c }) { Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.maint_edit_category_title, c.name)) }
                     }
                 }
                 OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -441,7 +442,7 @@ private fun CategoryManagerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_done)) } }
     )
 
     if (adding) {
@@ -513,7 +514,7 @@ private fun IntervalEditDialog(
                 )
                 suggested?.let { s ->
                     Text(
-                        "Suggested: ${intervalText(s.intervalKm, s.intervalMonths)}" + if (s.note.isNotBlank()) " • ${s.note}" else "",
+                        stringResource(R.string.maint_suggested_short, intervalText(s.intervalKm, s.intervalMonths)) + if (s.note.isNotBlank()) " • ${s.note}" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -521,8 +522,8 @@ private fun IntervalEditDialog(
                         Text(stringResource(R.string.garage_use_suggested))
                     }
                 }
-                if (canReset) TextButton(onClick = onReset) { Text("Reset to default") }
-                if (canDelete) TextButton(onClick = onDelete) { Text("Delete category") }
+                if (canReset) TextButton(onClick = onReset) { Text(stringResource(R.string.maint_reset_default)) }
+                if (canDelete) TextButton(onClick = onDelete) { Text(stringResource(R.string.maint_delete_category)) }
             }
         },
         confirmButton = {
@@ -531,6 +532,6 @@ private fun IntervalEditDialog(
                 onClick = { onSave(name.trim(), km.toIntOrNull() ?: 0, months.toIntOrNull() ?: 0) }
             ) { Text(stringResource(R.string.common_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
     )
 }

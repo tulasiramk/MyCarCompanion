@@ -111,4 +111,15 @@ class AttentionLogicTest {
         // no service logged yet -> nothing to say about the oil change
         assertTrue(build(records = emptyList()).isEmpty())
     }
+
+    @Test fun groupAttentionBySeverityOrdersUrgencyAndOmitsEmpty() {
+        val items = listOf(
+            AttentionItem(AttentionKind.DOCUMENT, AttentionSeverity.UPCOMING, "RC", "Expires in 20 days", 20),
+            AttentionItem(AttentionKind.REMINDER, AttentionSeverity.OVERDUE, "Service", "2 days overdue", -2)
+        )
+        val grouped = groupAttentionBySeverity(items)
+        assertEquals(listOf(AttentionSeverity.OVERDUE, AttentionSeverity.UPCOMING), grouped.map { it.first })
+        assertEquals("Service", grouped[0].second.single().title)
+        assertEquals("RC", grouped[1].second.single().title)
+    }
 }

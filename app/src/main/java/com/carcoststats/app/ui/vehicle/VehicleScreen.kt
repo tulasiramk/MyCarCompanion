@@ -121,7 +121,7 @@ fun VehicleScreen(
 
     fun buildCurrentProfile(): CarProfile = CarProfile(
         id = activeVehicleId,
-        name = name.ifBlank { "My Car" },
+        name = name.ifBlank { stringResource(R.string.vehicle_default_name) },
         registrationNumber = regNo.trim(),
         make = make,
         purchaseDate = purchaseDate.trim(),
@@ -176,18 +176,18 @@ fun VehicleScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     val facts = buildList {
-                        if (liveProfile.registrationNumber.isNotBlank()) add("Registration" to liveProfile.registrationNumber)
-                        if (liveProfile.purchaseDate.isNotBlank()) add("Purchased" to formatDate(liveProfile.purchaseDate, dateFormat))
-                        if (liveProfile.totalPurchaseCost > 0) add("On-road cost" to formatCurrency(liveProfile.totalPurchaseCost, cur))
+                        if (liveProfile.registrationNumber.isNotBlank()) add(stringResource(R.string.vehicle_registration) to liveProfile.registrationNumber)
+                        if (liveProfile.purchaseDate.isNotBlank()) add(stringResource(R.string.vehicle_purchased) to formatDate(liveProfile.purchaseDate, dateFormat))
+                        if (liveProfile.totalPurchaseCost > 0) add(stringResource(R.string.vehicle_on_road_cost) to formatCurrency(liveProfile.totalPurchaseCost, cur))
                         val insPerMonth = monthlyInsuranceValue(liveProfile)
                         if (insPerMonth > 0) {
-                            add("Insurance / month" to formatCurrencyDecimal(insPerMonth, cur))
+                            add(stringResource(R.string.vehicle_insurance_per_month) to formatCurrencyDecimal(insPerMonth, cur))
                         }
                         if (liveProfile.insuranceNextDueDate.isNotBlank()) {
-                            add("Insurance due" to formatDate(liveProfile.insuranceNextDueDate, dateFormat))
+                            add(stringResource(R.string.vehicle_insurance_due) to formatDate(liveProfile.insuranceNextDueDate, dateFormat))
                         }
                         if (liveProfile.loanPrincipal > 0 && liveProfile.emiMonthsTotal > 0) {
-                            add("Loan" to "${liveProfile.effectiveEmisPaid} of ${liveProfile.emiMonthsTotal} EMIs paid")
+                            add(stringResource(R.string.vehicle_loan) to stringResource(R.string.vehicle_emis_paid_of, liveProfile.effectiveEmisPaid, liveProfile.emiMonthsTotal))
                         }
                     }
                     facts.forEach { (label, value) ->
@@ -197,7 +197,7 @@ fun VehicleScreen(
                         }
                     }
                     Text(
-                        "Open a folder below to edit. App settings and backup live under the gear icon.",
+                        stringResource(R.string.vehicle_folders_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -211,7 +211,7 @@ fun VehicleScreen(
                 onClick = { showAddVehicleDialog = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("+ Add Vehicle")
+                Text(stringResource(R.string.vehicle_add_btn))
             }
         }
 
@@ -219,7 +219,7 @@ fun VehicleScreen(
         item {
             FolderCard(
                 title = stringResource(R.string.onboarding_vehicle_details),
-                subtitle = "${liveProfile.name} • $cur • Odo: ${formatKm(liveProfile.initialOdometerKm)}",
+                subtitle = stringResource(R.string.vehicle_details_subtitle, liveProfile.name, cur, formatKm(liveProfile.initialOdometerKm)),
                 expanded = expandVehicleFolder,
                 onToggle = { expandVehicleFolder = !expandVehicleFolder }
             ) {
@@ -323,7 +323,7 @@ fun VehicleScreen(
                         OutlinedTextField(
                             value = origPurchasePrice,
                             onValueChange = { origPurchasePrice = it; savedBanner = false },
-                            label = { Text("Orig. price ($cur)") },
+                            label = { Text(stringResource(R.string.vehicle_orig_price_label, cur)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -354,7 +354,7 @@ fun VehicleScreen(
                     onClick = {
                         onSaveProfile(buildCurrentProfile())
                         savedBanner = true
-                        Toast.makeText(context, "Vehicle details saved", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, stringResource(R.string.vehicle_details_saved), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.garage_save_vehicle_details)) }
@@ -365,7 +365,7 @@ fun VehicleScreen(
         item {
             FolderCard(
                 title = stringResource(R.string.garage_purchase_cost),
-                subtitle = "On-Road: ${formatCurrency(liveProfile.totalPurchaseCost, cur)}",
+                subtitle = stringResource(R.string.vehicle_on_road_subtitle, formatCurrency(liveProfile.totalPurchaseCost, cur)),
                 expanded = expandPurchaseFolder,
                 onToggle = { expandPurchaseFolder = !expandPurchaseFolder }
             ) {
@@ -414,7 +414,7 @@ fun VehicleScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    "Total On-Road Purchase: ${formatCurrency(liveProfile.totalPurchaseCost, cur)}",
+                    stringResource(R.string.vehicle_total_on_road, formatCurrency(liveProfile.totalPurchaseCost, cur)),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -422,7 +422,7 @@ fun VehicleScreen(
                     onClick = {
                         onSaveProfile(buildCurrentProfile())
                         savedBanner = true
-                        Toast.makeText(context, "Purchase cost saved", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, stringResource(R.string.vehicle_purchase_saved), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.garage_save_purchase_cost)) }
@@ -436,7 +436,7 @@ fun VehicleScreen(
             val autoEmiActive = liveProfile.emiFirstDueDate != null
             FolderCard(
                 title = stringResource(R.string.home_loan_emi),
-                subtitle = "Remaining: ${formatCurrency(remBalance, cur)} \u2022 Interest paid: ${formatCurrency(interestPaid, cur)}",
+                subtitle = stringResource(R.string.vehicle_loan_subtitle, formatCurrency(remBalance, cur), formatCurrency(interestPaid, cur)),
                 expanded = expandEmiFolder,
                 onToggle = { expandEmiFolder = !expandEmiFolder }
             ) {
@@ -485,7 +485,7 @@ fun VehicleScreen(
                     OutlinedTextField(
                         value = if (autoEmiActive) liveProfile.effectiveEmisPaid.toString() else emiMonthsPaid,
                         onValueChange = { emiMonthsPaid = it.filter(Char::isDigit); savedBanner = false },
-                        label = { Text(if (autoEmiActive) "EMIs Paid (auto)" else "EMIs Paid") },
+                        label = { Text(if (autoEmiActive) stringResource(R.string.vehicle_emis_paid_auto) else stringResource(R.string.vehicle_emis_paid)) },
                         readOnly = autoEmiActive,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
@@ -500,7 +500,7 @@ fun VehicleScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.garage_auto_count_emis_paid), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Counts an EMI as paid on each monthly due date",
+                            stringResource(R.string.vehicle_emi_auto_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -518,9 +518,9 @@ fun VehicleScreen(
                     Text(
                         if (autoEmiActive) {
                             val next = liveProfile.nextEmiDueDate()
-                            "Due on day ${liveProfile.emiFirstDueDate?.dayOfMonth} of every month. " +
-                                if (next != null) "Next EMI: ${formatDate(next.toString(), dateFormat)}." else "All EMIs are paid."
-                        } else "Pick the first EMI due date to start counting; until then the manual figure is used.",
+                            stringResource(R.string.vehicle_emi_due_day, liveProfile.emiFirstDueDate?.dayOfMonth ?: 1) + " " +
+                                if (next != null) stringResource(R.string.vehicle_emi_next, formatDate(next.toString(), dateFormat)) else stringResource(R.string.vehicle_emi_all_paid)
+                        } else stringResource(R.string.vehicle_emi_pick_first),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -540,18 +540,18 @@ fun VehicleScreen(
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            "Effective EMI: ${formatCurrency(liveProfile.effectiveMonthlyEmi, cur)} / month",
+                            stringResource(R.string.vehicle_effective_emi, formatCurrency(liveProfile.effectiveMonthlyEmi, cur)),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            "EMI Interest Paid (${liveProfile.effectiveEmisPaid} EMIs): ${formatCurrency(interestPaid, cur)} • Counted in total ownership cost only",
+                            stringResource(R.string.vehicle_emi_interest_paid, liveProfile.effectiveEmisPaid, formatCurrency(interestPaid, cur)),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            "Remaining Loan Balance: ${formatCurrency(remBalance, cur)}",
+                            stringResource(R.string.vehicle_remaining_loan, formatCurrency(remBalance, cur)),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -561,7 +561,7 @@ fun VehicleScreen(
                     onClick = {
                         onSaveProfile(buildCurrentProfile())
                         savedBanner = true
-                        Toast.makeText(context, "Loan & EMI saved", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, stringResource(R.string.vehicle_loan_saved), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.garage_save_loan_emi)) }
@@ -572,7 +572,7 @@ fun VehicleScreen(
         item {
             FolderCard(
                 title = stringResource(R.string.garage_insurance_renewal),
-                subtitle = "${liveProfile.insuranceTermLabel} • Due: ${formatDate(insNextDate, dateFormat)}",
+                subtitle = stringResource(R.string.vehicle_insurance_subtitle, liveProfile.insuranceTermLabel, formatDate(insNextDate, dateFormat)),
                 expanded = expandInsuranceFolder,
                 onToggle = { expandInsuranceFolder = !expandInsuranceFolder }
             ) {
@@ -642,7 +642,7 @@ fun VehicleScreen(
                     onClick = {
                         onSaveProfile(buildCurrentProfile())
                         savedBanner = true
-                        Toast.makeText(context, "Insurance details saved", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, stringResource(R.string.vehicle_insurance_saved), Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.garage_save_insurance)) }
@@ -656,7 +656,7 @@ fun VehicleScreen(
             item {
                 var expandArchived by remember { mutableStateOf(false) }
                 FolderCard(
-                    title = "Archived Vehicles (${archivedVehicles.size})",
+                    title = stringResource(R.string.vehicle_archived_count, archivedVehicles.size),
                     subtitle = stringResource(R.string.garage_hidden_from_switcher_all_history_preserved),
                     expanded = expandArchived,
                     onToggle = { expandArchived = !expandArchived }
@@ -692,12 +692,12 @@ fun VehicleScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            "Archive Vehicle",
+                            stringResource(R.string.vehicle_archive_btn),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            "Hides ${profile.name} from the vehicle switcher while keeping all fuel, expense, trip, maintenance, and document records intact.",
+                            stringResource(R.string.vehicle_archive_hint, profile.name),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -741,7 +741,7 @@ fun VehicleScreen(
                 }) { Text(stringResource(R.string.garage_add)) }
             },
             dismissButton = {
-                TextButton(onClick = { showAddVehicleDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showAddVehicleDialog = false }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -749,9 +749,9 @@ fun VehicleScreen(
     if (showArchiveConfirm) {
         AlertDialog(
             onDismissRequest = { showArchiveConfirm = false },
-            title = { Text("Archive ${profile.name}?") },
+            title = { Text(stringResource(R.string.vehicle_archive_dialog_title, profile.name)) },
             text = {
-                Text("This hides ${profile.name} from the top-bar vehicle switcher and switches to another active vehicle. All fuel, expense, trip, maintenance, and document records are preserved and can be restored anytime.")
+                Text(stringResource(R.string.vehicle_archive_dialog_body, profile.name))
             },
             confirmButton = {
                 Button(onClick = {
@@ -760,7 +760,7 @@ fun VehicleScreen(
                 }) { Text(stringResource(R.string.garage_archive)) }
             },
             dismissButton = {
-                TextButton(onClick = { showArchiveConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { showArchiveConfirm = false }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }

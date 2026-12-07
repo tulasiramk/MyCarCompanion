@@ -558,12 +558,12 @@ private fun SmartExpenseSheet(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = draft.date == today && !showDateField, onClick = { showDateField = false; onDraft(draft.copy(date = today)) }, label = { Text("Today") })
-                FilterChip(selected = draft.date == yesterday && !showDateField, onClick = { showDateField = false; onDraft(draft.copy(date = yesterday)) }, label = { Text("Yesterday") })
+                FilterChip(selected = draft.date == today && !showDateField, onClick = { showDateField = false; onDraft(draft.copy(date = today)) }, label = { Text(stringResource(R.string.common_today)) })
+                FilterChip(selected = draft.date == yesterday && !showDateField, onClick = { showDateField = false; onDraft(draft.copy(date = yesterday)) }, label = { Text(stringResource(R.string.common_yesterday)) })
                 FilterChip(
                     selected = showDateField || (draft.date != today && draft.date != yesterday),
                     onClick = { showDateField = true },
-                    label = { Text(if (draft.date != today && draft.date != yesterday) formatDate(draft.date, dateFormat) else "Other date") }
+                    label = { Text(if (draft.date != today && draft.date != yesterday) formatDate(draft.date, dateFormat) else stringResource(R.string.common_other_date)) }
                 )
             }
             if (showDateField) {

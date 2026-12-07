@@ -19,14 +19,24 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 object ReminderNotifier {
-    private const val CHANNEL_ID = "service_reminders"
+    const val CHANNEL_ID = "service_reminders"
+    const val CHANNEL_URGENT_ID = "service_reminders_urgent"
     const val NOTIFIED_PREFS = "reminder_notified"
+
+    fun isUrgentStage(stage: ReminderStage): Boolean =
+        stage == ReminderStage.OVERDUE || stage == ReminderStage.TODAY
+
+    fun channelIdForStage(stage: ReminderStage): String =
+        if (isUrgentStage(stage)) CHANNEL_URGENT_ID else CHANNEL_ID
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = context.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, context.getString(R.string.notifications_channel_name), NotificationManager.IMPORTANCE_DEFAULT)
+            )
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_URGENT_ID, context.getString(R.string.notifications_channel_urgent_name), NotificationManager.IMPORTANCE_HIGH)
             )
         }
     }
@@ -192,14 +202,15 @@ object ReminderNotifier {
             )
         }
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val channelId = channelIdForStage(stage)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("$vehicleName: $title")
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(pending)
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(if (isUrgentStage(stage)) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .addAction(0, context.getString(R.string.notifications_snooze_1d), actionPending(ReminderActionReceiver.ACTION_SNOOZE_1_DAY, 1))
             .addAction(0, context.getString(R.string.notifications_snooze_1w), actionPending(ReminderActionReceiver.ACTION_SNOOZE_1_WEEK, 2))
         if (reminderId > 0L || (vehicleId > 0L && categoryId > 0L)) {
@@ -207,7 +218,7 @@ object ReminderNotifier {
         }
         // With app lock on, keep vehicle names and reminder titles off the lock screen.
         if (com.carcoststats.app.platform.security.AppLock.isEnabled(context)) {
-            val publicVersion = NotificationCompat.Builder(context, CHANNEL_ID)
+            val publicVersion = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(android.R.drawable.ic_popup_reminder)
                 .setContentTitle(context.getString(R.string.notifications_private_title))
                 .setContentText(context.getString(R.string.notifications_private_body))

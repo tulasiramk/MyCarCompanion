@@ -6,6 +6,7 @@ import com.carcoststats.app.data.catalogue.EntrySuggest
 import com.carcoststats.app.data.model.ExpenseCategory
 import com.carcoststats.app.data.model.ExpenseLog
 import com.carcoststats.app.data.model.FuelLog
+import com.carcoststats.app.data.model.SortOrder
 import com.carcoststats.app.data.maintenance.MaintenanceRecord
 import com.carcoststats.app.data.catalogue.QUICK_ENTRY_CHIPS
 import com.carcoststats.app.data.documents.DocStatus
@@ -197,5 +198,24 @@ class TimelineAndBillTest {
         val rows = TimelineLogic.build(listOf(fuelWithReceipt), listOf(unmappedCost), emptyList(), emptyMap(), emptyList(), emptyList(), today)
         assertEquals(1, TimelineLogic.filter(rows, emptySet(), "", DateRange.ALL, today, onlyWithReceipt = true).size)
         assertEquals(1, TimelineLogic.filter(rows, emptySet(), "", DateRange.ALL, today, onlyNeedsReview = true).size)
+    }
+
+    @Test fun timelineSortAndMonthGrouping() {
+        val rows = TimelineLogic.build(
+            fuel = listOf(FuelLog(id = 1, date = "2026-09-10", odometerKm = 100, liters = 10.0, totalCost = 1000.0)),
+            expenses = listOf(exp(2, "2026-10-05", 200.0, "Toll"), exp(3, "2026-10-01", 2500.0, "Service")),
+            records = emptyList(),
+            categoryNames = emptyMap(),
+            trips = listOf(Trip(id = 4, name = "Goa", startDate = "2026-10-08"))
+        )
+        val oldest = TimelineLogic.sort(rows, SortOrder.OLDEST)
+        assertEquals(listOf("2026-09-10", "2026-10-01", "2026-10-05", "2026-10-08"), oldest.map { it.date })
+        assertEquals(listOf("2026-09", "2026-10"), TimelineLogic.groupByMonth(oldest).map { it.first })
+
+        val highest = TimelineLogic.sort(rows, SortOrder.HIGHEST_COST)
+        assertEquals(listOf(2500.0, 1000.0, 200.0, null), highest.map { it.amount })
+
+        val lowest = TimelineLogic.sort(rows, SortOrder.LOWEST_COST)
+        assertEquals(listOf(200.0, 1000.0, 2500.0, null), lowest.map { it.amount })
     }
 }

@@ -137,7 +137,7 @@ internal fun TripFormDialog(
                 }
                 DatePickerField(value = start, onValueChange = { start = it }, label = stringResource(R.string.trips_start_date), dateFormat = dateFormat)
                 DatePickerField(value = end, onValueChange = { end = it }, label = stringResource(R.string.trips_end_date_leave_empty_if_ongoing), dateFormat = dateFormat)
-                if (end.isNotBlank()) TextButton(onClick = { end = "" }) { Text("Clear end date") }
+                if (end.isNotBlank()) TextButton(onClick = { end = "" }) { Text(stringResource(R.string.trips_clear_end_date)) }
                 if (!endOk) Text(stringResource(R.string.trips_end_date_must_not_be_before_the_start_date), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = startOdo, onValueChange = { startOdo = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.trips_start_odometer_km)) },
@@ -193,7 +193,7 @@ internal fun TripFormDialog(
                 )
             }) { Text(stringResource(R.string.common_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
     )
 }
 
@@ -229,7 +229,7 @@ internal fun LinkEntriesDialog(
                 fuel.forEach { f ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = f.id in pickedFuel, onCheckedChange = { pickedFuel = if (it) pickedFuel + f.id else pickedFuel - f.id })
-                        Text("${if (f.isKwh) "Charge" else "Fuel"} ${formatDate(f.date, dateFormat)} \u2022 ${formatCurrency(f.totalCost, cur)}", style = MaterialTheme.typography.bodySmall)
+                        Text("${if (f.isKwh) stringResource(R.string.trips_item_charge) else stringResource(R.string.trips_item_fuel)} ${formatDate(f.date, dateFormat)} \u2022 ${formatCurrency(f.totalCost, cur)}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 expenses.forEach { e ->
@@ -241,9 +241,9 @@ internal fun LinkEntriesDialog(
             }
         },
         confirmButton = {
-            Button(enabled = pickedFuel.isNotEmpty() || pickedExp.isNotEmpty(), onClick = { onLink(pickedFuel.toList(), pickedExp.toList()) }) { Text("Link") }
+            Button(enabled = pickedFuel.isNotEmpty() || pickedExp.isNotEmpty(), onClick = { onLink(pickedFuel.toList(), pickedExp.toList()) }) { Text(stringResource(R.string.trips_link)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }
     )
 }
 
@@ -252,18 +252,16 @@ internal fun LinkEntriesDialog(
 @Composable
 internal fun PreTripChecklistDialog(onDismiss: () -> Unit) {
     val electric = com.carcoststats.app.data.model.DisplayUnits.fuelType.isElectric
-    val items = remember(electric) {
-        listOf(
-            if (electric) "Battery charged for the whole trip (and chargers on the route)" else "Fuel level enough for the next stretch",
-            "Tyre pressure, including the spare",
-            if (electric) "Charging cable and adapters packed" else "Engine oil and coolant levels",
-            "Lights, indicators and horn",
-            "Wipers and washer fluid",
-            "RC, insurance, PUC and driving licence",
-            "FASTag / toll balance and some cash",
-            "Phone charger, first-aid kit, warning triangle"
-        )
-    }
+    val items = listOf(
+        stringResource(if (electric) R.string.trips_check_battery else R.string.trips_check_fuel),
+        stringResource(R.string.trips_check_tyres),
+        stringResource(if (electric) R.string.trips_check_cable else R.string.trips_check_oil),
+        stringResource(R.string.trips_check_lights),
+        stringResource(R.string.trips_check_wipers),
+        stringResource(R.string.trips_check_papers),
+        stringResource(R.string.trips_check_toll),
+        stringResource(R.string.trips_check_safety)
+    )
     val checked = remember { androidx.compose.runtime.mutableStateListOf<Int>() }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -280,13 +278,13 @@ internal fun PreTripChecklistDialog(onDismiss: () -> Unit) {
                     }
                 }
                 Text(
-                    if (checked.size == items.size) "All set. Safe travels!" else "${checked.size} of ${items.size} done",
+                    if (checked.size == items.size) stringResource(R.string.trips_checklist_all_set) else stringResource(R.string.trips_checklist_progress, checked.size, items.size),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp)
                 )
             }
         },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Done") } }
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_done)) } }
     )
 }

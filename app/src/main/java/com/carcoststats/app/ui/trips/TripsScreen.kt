@@ -72,6 +72,8 @@ import com.carcoststats.app.domain.trips.summarizeAllTrips
 import com.carcoststats.app.domain.trips.tripOverview
 import com.carcoststats.app.ui.theme.AmberAccent
 import com.carcoststats.app.ui.theme.CategoryColors
+import androidx.compose.material.icons.filled.Place
+import com.carcoststats.app.ui.theme.EmptyStateView
 import com.carcoststats.app.ui.theme.FlatCard
 import com.carcoststats.app.ui.theme.TealSecondary
 import java.time.LocalDate
@@ -149,9 +151,11 @@ fun TripsScreen(
         ) {
                 if (summaries.isEmpty()) {
                     item {
-                        Text(
-                            stringResource(R.string.trips_empty),
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        EmptyStateView(
+                            icon = Icons.Default.Place,
+                            message = stringResource(R.string.trips_empty),
+                            actionLabel = stringResource(R.string.nav_new_trip),
+                            onAction = { creating = true }
                         )
                     }
                 } else {
@@ -180,7 +184,7 @@ fun TripsScreen(
                                 Text(
                                     buildString {
                                         append(s.distanceKm?.let { formatKm(it) } ?: stringResource(R.string.trips_distance_unknown))
-                                        s.costPerKm?.let { append(" \u2022 ${formatCurrencyDecimal(it, cur)}/km") }
+                                        s.costPerKm?.let { append(" \u2022 " + stringResource(R.string.trips_per_km, formatCurrencyDecimal(it, cur))) }
                                         append(" \u2022 " + pluralStringResource(R.plurals.trips_entries_count, s.itemCount, s.itemCount))
                                         if (s.hasCarpool) append(stringResource(R.string.trips_carpool_suffix, formatCurrency(s.carpoolIncome, cur)))
                                     },

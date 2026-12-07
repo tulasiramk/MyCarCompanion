@@ -12,6 +12,7 @@ import com.carcoststats.app.data.model.DateRange
 import com.carcoststats.app.data.model.ExpenseCategory
 import com.carcoststats.app.data.model.ExpenseLog
 import com.carcoststats.app.data.model.FuelLog
+import com.carcoststats.app.data.model.SortOrder
 import com.carcoststats.app.data.model.inDateRange
 import com.carcoststats.app.data.model.matchesQuery
 import com.carcoststats.app.data.trips.Trip
@@ -192,7 +193,33 @@ object TimelineLogic {
             matchesQuery(query, e.title, e.detail, e.date, e.kind.label)
     }
 
-    /** Groups by month (key "2026-10"), newest month first; rows keep their order. */
+    /** Sorts timeline entries according to [order]. */
+    fun sort(entries: List<TimelineEntry>, order: SortOrder): List<TimelineEntry> = when (order) {
+        SortOrder.NEWEST -> entries.sortedWith(
+            compareByDescending<TimelineEntry> { it.date }
+                .thenBy { it.kind.ordinal }
+                .thenByDescending { it.id }
+        )
+        SortOrder.OLDEST -> entries.sortedWith(
+            compareBy<TimelineEntry> { it.date }
+                .thenBy { it.kind.ordinal }
+                .thenBy { it.id }
+        )
+        SortOrder.HIGHEST_COST -> entries.sortedWith(
+            compareByDescending<TimelineEntry> { it.amount ?: -1.0 }
+                .thenByDescending { it.date }
+                .thenBy { it.kind.ordinal }
+                .thenByDescending { it.id }
+        )
+        SortOrder.LOWEST_COST -> entries.sortedWith(
+            compareBy<TimelineEntry> { it.amount ?: Double.MAX_VALUE }
+                .thenByDescending { it.date }
+                .thenBy { it.kind.ordinal }
+                .thenByDescending { it.id }
+        )
+    }
+
+    /** Groups by month (key "2026-10") preserving entry order; only call when entries are date-sorted. */
     fun groupByMonth(entries: List<TimelineEntry>): List<Pair<String, List<TimelineEntry>>> =
         entries.groupBy { it.date.take(7) }.toList()
 

@@ -28,6 +28,8 @@ import com.carcoststats.app.data.model.DateFormatOption
 import com.carcoststats.app.data.model.ExpenseCategory
 import com.carcoststats.app.data.model.ExpenseLog
 import com.carcoststats.app.data.model.FuelLog
+import com.carcoststats.app.data.model.CostSortOrder
+import com.carcoststats.app.data.model.FuelSortOrder
 import com.carcoststats.app.data.model.FuelType
 import com.carcoststats.app.ui.common.BrandLogo
 import com.carcoststats.app.ui.common.MakePicker
@@ -216,5 +218,105 @@ class UiSmokeTest {
             assertEquals("Hyundai", selectedMake)
         }
         composeRule.onNodeWithContentDescription("Hyundai").assertIsDisplayed()
+    }
+
+    @Test
+    fun costsSortMenuChangesSortOrder() {
+        var sortOrder by mutableStateOf(CostSortOrder.NEWEST)
+        val state = CarCostDataState(
+            hasVehicles = true,
+            carProfile = CarProfile(id = 1L, name = "Swift", currencySymbol = "₹"),
+            expenseLogs = listOf(
+                ExpenseLog(id = 1L, date = "2026-10-01", odometerKm = 1000, category = ExpenseCategory.TOLL, title = "Toll", cost = 120.0),
+                ExpenseLog(id = 2L, date = "2026-10-05", odometerKm = 1100, category = ExpenseCategory.SERVICE, title = "Service", cost = 2500.0)
+            )
+        )
+        composeRule.setContent {
+            CarCostStatsTheme {
+                ExpensesScreen(
+                    state = state,
+                    dateFormat = DateFormatOption.deviceDefault(),
+                    onAddExpense = {},
+                    onUpdateExpense = { _, _ -> },
+                    onDeleteExpense = {},
+                    sortOrder = sortOrder,
+                    onSortOrderChange = { sortOrder = it }
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.sort_label))
+            .performClick()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.sort_highest_cost))
+            .performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(CostSortOrder.HIGHEST_COST, sortOrder)
+        }
+    }
+
+    @Test
+    fun collapsibleFiltersExpandAndRevealDateChips() {
+        var filtersExpanded by mutableStateOf(false)
+        val state = CarCostDataState(
+            hasVehicles = true,
+            carProfile = CarProfile(id = 1L, name = "Swift", currencySymbol = "₹"),
+            expenseLogs = listOf(
+                ExpenseLog(id = 1L, date = "2026-10-01", odometerKm = 1000, category = ExpenseCategory.TOLL, title = "Toll", cost = 120.0)
+            )
+        )
+        composeRule.setContent {
+            CarCostStatsTheme {
+                ExpensesScreen(
+                    state = state,
+                    dateFormat = DateFormatOption.deviceDefault(),
+                    onAddExpense = {},
+                    onUpdateExpense = { _, _ -> },
+                    onDeleteExpense = {},
+                    filtersExpanded = filtersExpanded,
+                    onToggleFilters = { filtersExpanded = !filtersExpanded }
+                )
+            }
+        }
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.range_30_days))
+            .assertDoesNotExist()
+
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.filter_filters))
+            .performClick()
+
+        composeRule.runOnIdle {
+            assertTrue(filtersExpanded)
+        }
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.range_30_days))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun fuelSortMenuIncludesPricePerLitre() {
+        var sortOrder by mutableStateOf(FuelSortOrder.NEWEST)
+        val state = CarCostDataState(
+            hasVehicles = true,
+            carProfile = CarProfile(id = 1L, name = "Swift", fuelType = FuelType.PETROL, currencySymbol = "₹")
+        )
+        composeRule.setContent {
+            CarCostStatsTheme {
+                FuelScreen(
+                    state = state,
+                    dateFormat = DateFormatOption.deviceDefault(),
+                    onAddFuel = { _, _ -> },
+                    onUpdateFuel = {},
+                    onDeleteFuel = {},
+                    sortOrder = sortOrder,
+                    onSortOrderChange = { sortOrder = it }
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription(composeRule.activity.getString(R.string.sort_label))
+            .performClick()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.sort_price_per_litre))
+            .performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(FuelSortOrder.PRICE_PER_LITRE, sortOrder)
+        }
     }
 }

@@ -9,7 +9,12 @@ import com.carcoststats.app.data.backup.BackupManager
 import com.carcoststats.app.data.catalogue.NewExpense
 import com.carcoststats.app.data.db.CarCostRepository
 import com.carcoststats.app.data.model.ExpenseCategory
+import com.carcoststats.app.data.model.CostSortOrder
+import com.carcoststats.app.data.model.DateRange
 import com.carcoststats.app.data.model.ExpenseLog
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import com.carcoststats.app.data.receipts.ReceiptStore
 import com.carcoststats.app.ui.common.AppEventBus
 import com.carcoststats.app.ui.common.UndoEvent
@@ -21,6 +26,31 @@ class ExpensesViewModel(
 ) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val prefs = application.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
+
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
+
+    private val _range = MutableStateFlow(DateRange.ALL)
+    val range: StateFlow<DateRange> = _range.asStateFlow()
+
+    private val _selectedCategory = MutableStateFlow<String?>(null)
+    val selectedCategory: StateFlow<String?> = _selectedCategory.asStateFlow()
+
+    private val _sortOrder = MutableStateFlow(CostSortOrder.NEWEST)
+    val sortOrder: StateFlow<CostSortOrder> = _sortOrder.asStateFlow()
+
+    private val _searchExpanded = MutableStateFlow(false)
+    val searchExpanded: StateFlow<Boolean> = _searchExpanded.asStateFlow()
+
+    private val _filtersExpanded = MutableStateFlow(false)
+    val filtersExpanded: StateFlow<Boolean> = _filtersExpanded.asStateFlow()
+
+    fun setQuery(value: String) { _query.value = value }
+    fun setRange(value: DateRange) { _range.value = value }
+    fun setSelectedCategory(value: String?) { _selectedCategory.value = value }
+    fun setSortOrder(value: CostSortOrder) { _sortOrder.value = value }
+    fun toggleSearch() { _searchExpanded.value = !_searchExpanded.value }
+    fun toggleFilters() { _filtersExpanded.value = !_filtersExpanded.value }
 
     private fun resolveTripId(requested: Long): Long = when {
         requested < 0L -> 0L
@@ -181,4 +211,46 @@ class ExpensesViewModel(
         }
     }
 
+    fun bulkDeleteExpenses(ids: Set<Long>) {
+        if (ids.isEmpty()) return
+        val removed = repository.state.value.expenseLogs.filter { it.id in ids }
+        viewModelScope.launch {
+            ids.forEach { repository.deleteExpenseLog(it) }
+            AppEventBus.afterDataChange(appContext)
+            if (removed.isNotEmpty()) {
+                AppEventBus.emitUndo(
+                    UndoEvent("${removed.size} expense(s) deleted") {
+                        removed.forEach { repository.addExpenseLog(it) }
+                        AppEventBus.afterDataChange(appContext)
+                    }
+                )
+            }
+        }
+    }
+
+    fun bulkRecategorizeExpenses(ids: Set<Long>, category: ExpenseCategory) {
+        if (ids.isEmpty()) return
+        val targets = repository.state.value.expenseLogs.filter { it.id in ids }
+        viewModelScope.launch {
+            targets.forEach { exp ->
+                repository.updateExpenseLog(
+                    exp.copy(
+                        category = category,
+                        catalogueMainCategory = "",
+                        catalogueSubcategory = "",
+                        catalogueItemId = ""
+                    )
+                )
+            }
+            AppEventBus.afterDataChange(appContext)
+        }
+    }
+
+    fun bulkLinkExpensesToTrip(ids: Set<Long>, tripId: Long) {
+        if (ids.isEmpty() || tripId <= 0L) return
+        viewModelScope.launch {
+            repository.linkToTrip(tripId, emptyList(), ids.toList())
+            AppEventBus.afterDataChange(appContext)
+        }
+    }
 }

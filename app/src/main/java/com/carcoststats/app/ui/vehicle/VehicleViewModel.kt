@@ -12,7 +12,13 @@ import com.carcoststats.app.data.documents.VehicleDocument
 import com.carcoststats.app.data.model.CarProfile
 import com.carcoststats.app.domain.costs.VehicleCostOptions
 import com.carcoststats.app.ui.common.AppEventBus
+import com.carcoststats.app.ui.common.UndoEvent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import android.content.Context
+import com.carcoststats.app.data.backup.BackupManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +30,23 @@ class VehicleViewModel(
     private val repository: CarCostRepository
 ) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
+    private val prefs = application.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
+
+    private val _recentVehicleIds = MutableStateFlow(loadRecentVehicleIds())
+    val recentVehicleIds: StateFlow<List<Long>> = _recentVehicleIds.asStateFlow()
+
+    private fun loadRecentVehicleIds(): List<Long> =
+        prefs.getString("recent_vehicle_ids", "")
+            ?.split(",")
+            ?.mapNotNull { it.trim().toLongOrNull() }
+            .orEmpty()
+
+    private fun recordRecentVehicle(id: Long) {
+        if (id <= 0L) return
+        val updated = (listOf(id) + _recentVehicleIds.value.filter { it != id }).take(10)
+        prefs.edit().putString("recent_vehicle_ids", updated.joinToString(",")).apply()
+        _recentVehicleIds.value = updated
+    }
     private val prefs = application.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
 
     fun getCostOptions(vehicleId: Long = repository.state.value.activeVehicleId): VehicleCostOptions =
@@ -40,6 +63,7 @@ class VehicleViewModel(
 
 
     fun switchVehicle(vehicleId: Long) {
+        recordRecentVehicle(vehicleId)
         viewModelScope.launch { repository.switchVehicle(vehicleId) }
     }
 
@@ -113,8 +137,13 @@ class VehicleViewModel(
     fun deleteDocument(doc: VehicleDocument) {
         viewModelScope.launch {
             repository.deleteDocument(doc.id)
-            if (doc.filePath.isNotBlank()) withContext(Dispatchers.IO) { DocumentStore.delete(appContext, doc.filePath) }
             AppEventBus.afterDataChange(appContext)
+            AppEventBus.emitUndo(
+                UndoEvent("Document deleted") {
+                    repository.addDocument(doc.copy(id = 0L))
+                    AppEventBus.afterDataChange(appContext)
+                }
+            )
         }
     }
 

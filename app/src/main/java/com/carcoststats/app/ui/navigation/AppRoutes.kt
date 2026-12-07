@@ -58,8 +58,21 @@ enum class MoreDestination(@StringRes val titleRes: Int) {
     VEHICLE(R.string.nav_garage),
     DOCUMENTS(R.string.nav_documents),
     VALUE(R.string.nav_value_depreciation),
+    ATTENTION(R.string.home_needs_attention),
     SETTINGS(R.string.nav_settings);
 
     @Composable
     fun displayTitle(): String = stringResource(titleRes)
+}
+
+enum class SpeedDialAction {
+    FUEL,
+    EXPENSE,
+    TRIP
+}
+
+fun orderedSpeedDialActions(mostRecent: SpeedDialAction?): List<SpeedDialAction> {
+    val defaultOrder = SpeedDialAction.entries
+    return if (mostRecent == null) defaultOrder
+    else listOf(mostRecent) + defaultOrder.filter { it != mostRecent }
 }

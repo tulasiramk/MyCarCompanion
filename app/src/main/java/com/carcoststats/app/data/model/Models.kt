@@ -487,3 +487,18 @@ fun parseLineItemsFromNotes(notes: String): Pair<List<CostLineItem>, String> {
     }
     return parsed to remaining.joinToString("\n").trim()
 }
+
+/** Orders vehicles so the active / most recently used vehicle appears first, followed by recentOrder, then the rest. */
+fun orderVehiclesLastUsedFirst(
+    vehicles: List<CarProfile>,
+    activeVehicleId: Long,
+    recentOrder: List<Long> = emptyList()
+): List<CarProfile> {
+    if (vehicles.size <= 1) return vehicles
+    val priority = buildList {
+        if (activeVehicleId > 0L) add(activeVehicleId)
+        recentOrder.forEach { id -> if (id > 0L && id !in this) add(id) }
+    }
+    val rank = priority.withIndex().associate { (idx, id) -> id to idx }
+    return vehicles.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
+}

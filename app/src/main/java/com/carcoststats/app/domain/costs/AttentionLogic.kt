@@ -160,3 +160,11 @@ fun buildAttentionItems(
             .thenBy { it.title.lowercase() }
     )
 }
+
+/** Groups attention items by severity in urgency order (Overdue, Due soon, Upcoming), omitting empty groups. */
+fun groupAttentionBySeverity(items: List<AttentionItem>): List<Pair<AttentionSeverity, List<AttentionItem>>> =
+    listOf(AttentionSeverity.OVERDUE, AttentionSeverity.DUE_SOON, AttentionSeverity.UPCOMING)
+        .mapNotNull { sev ->
+            val group = items.filter { it.severity == sev }
+            if (group.isEmpty()) null else sev to group
+        }

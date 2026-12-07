@@ -3,12 +3,11 @@
 An offline-first Android app (Kotlin + Jetpack Compose) that tracks what your car really costs, with **Android Auto** support and automatic backup to a file you choose (for example on Google Drive).
 
 ## Screens
-- **Home**: spend for a chosen period (with change vs the previous period), fuel / service / cost-per-km tiles, a **Needs attention** list, monthly budget, fuel insights, the ongoing trip and charts. A speed-dial "+" adds fuel, an expense or a trip.
-- **Fuel**: fill-ups with live price per litre, tank-to-tank mileage (km/L, L/100 km or mpg), best/worst mileage, a next fill-up forecast, recent-station chips, sanity checks, receipts and OCR, grouped by month.
-- **Costs**: expenses (service, spares, insurance, tolls, fines, food, accommodation...) and **Trips** with cost per km and per day, plus optional carpool earnings and net cost.
-- **Care**: reminders (date and/or odometer, repeating) and maintenance history with next-service prediction.
-- **Garage**: vehicle details, purchase cost, loan and EMI (with optional auto-count of EMIs paid from the due date), insurance renewal, and archive / restore of vehicles. Several vehicles are supported; archive one without losing its history.
-- **Settings** (gear icon): currency and units, theme, depreciation defaults (resale scenarios -5% / 0% / +5%), backup and restore (optionally AES-256 encrypted), auto-backup, CSV import/export, PDF report, app lock.
+- **Home**: spend for a chosen period (with change vs the previous period), fuel / service / cost-per-km tiles, combined all-vehicles totals, a **Needs attention** list, monthly and per-category budgets, quick hide-amounts toggle, fuel insights, the ongoing trip and charts. A speed-dial "+" adds fuel, an expense or a trip (most recently used first).
+- **Timeline**: unified chronological feed across fuel, costs, maintenance, document expiries and trips, with sort menu, collapsible filters, and expandable multi-item bills.
+- **Fuel**: fill-ups and EV charging with live price per litre/kWh, tank-to-tank mileage (km/L, L/100 km, mpg or km/kWh), best/worst mileage, next fill-up forecast, sort menu, collapsible filters, filtered CSV export, receipts and OCR.
+- **Costs**: expenses (service, spares, insurance, tolls, fines, food, accommodation...) with spend-sorted category chips, sort menu, collapsible filters, bulk select (delete, re-categorise, link to trip), and filtered CSV export.
+- **More**: hub with a **Needs attention** section at the top and shortcuts to **Reminders and Maintenance**, **Documents**, **Trips**, **Garage**, **Value** (depreciation), and **Settings** (also reachable from the top-bar bell and gear icons).
 - **Android Auto**: a glanceable summary (odometer, what needs attention, next service, documents, fuel economy, total cost). Information only, and document numbers are never shown.
 
 See [docs/CHANGELOG.md](docs/CHANGELOG.md) for what changed in each version.
@@ -26,4 +25,4 @@ Pick the backup file once in *Settings > Auto-backup, CSV Import & Data > Choose
 Signing credentials are read only from the environment / GitHub secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`); no keystore is bundled with the source. Without them a debug build is signed with Android's default debug key, and a **release** build fails with a clear message. Use the same key for every build you install, because Android refuses to update an app signed with a different key (export a backup, then reinstall, if you must change it).
 
 ### Auto-backup privacy
-Auto-backup files are **not encrypted** (the app cannot ask for a passphrase in the background); they contain your logs, receipts and locker documents. Keep the target in a private folder, or use *Settings > Backup* for passphrase-protected manual backups.
+Auto-backup files are unencrypted by default, or you can set an optional AES-256 passphrase in *Settings > Auto-backup, CSV Import & Data > Encrypt scheduled backups*.

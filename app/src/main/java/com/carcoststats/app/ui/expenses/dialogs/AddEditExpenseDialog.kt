@@ -189,6 +189,7 @@ internal fun AddEditExpenseDialog(
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val context = androidx.compose.ui.platform.LocalContext.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState
@@ -208,12 +209,12 @@ internal fun AddEditExpenseDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    if (existing == null) "Add cost" else "Edit cost",
+                    stringResource(if (existing == null) R.string.expense_add_cost else R.string.expense_edit_cost),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold
                 )
                 if (onPickFromCatalogue != null) {
-                    TextButton(onClick = onPickFromCatalogue) { Text("Change item") }
+                    TextButton(onClick = onPickFromCatalogue) { Text(stringResource(R.string.expense_change_item)) }
                 }
             }
             if (catMain.isNotBlank() || catAcc.isNotBlank()) {
@@ -225,14 +226,14 @@ internal fun AddEditExpenseDialog(
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (catMain.isNotBlank()) {
-                            Text("Category: $catMain", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.expense_category_val, catMain), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                         }
                         if (catSub.isNotBlank()) {
-                            Text("Subcategory: $catSub", style = MaterialTheme.typography.labelSmall)
+                            Text(stringResource(R.string.expense_subcategory_val, catSub), style = MaterialTheme.typography.labelSmall)
                         }
                         if (accEnum != null) {
                             Text(
-                                "Classification: ${accEnum.label}",
+                                stringResource(R.string.expense_classification_val, accEnum.label),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = classificationColor(accEnum)
@@ -269,7 +270,7 @@ internal fun AddEditExpenseDialog(
                                     .onSuccess { insuranceEndDate = it }
                             }
                         },
-                        label = if (category == ExpenseCategory.INSURANCE) "Start date" else "Date",
+                        label = stringResource(if (category == ExpenseCategory.INSURANCE) R.string.expense_start_date else R.string.common_date),
                         dateFormat = dateFormat,
                         modifier = Modifier.weight(1f)
                     )
@@ -333,7 +334,7 @@ internal fun AddEditExpenseDialog(
                     OutlinedTextField(
                         value = billText,
                         onValueChange = { billText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text(if (category.claimable) "Total bill ($currencySymbol)" else "Cost ($currencySymbol)") },
+                        label = { Text(stringResource(if (category.claimable) R.string.expense_total_bill else R.string.expense_cost_label, currencySymbol)) },
                         supportingText = liveWarnings.duplicateWarning?.let { w -> { Text(w, color = AmberAccent) } },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
@@ -362,7 +363,7 @@ internal fun AddEditExpenseDialog(
                                                 it[index] = updated to itemAmt
                                             }
                                         },
-                                        label = { Text("Item ${index + 1}") },
+                                        label = { Text(stringResource(R.string.expense_item_n, index + 1)) },
                                         singleLine = true,
                                         modifier = Modifier.weight(1.4f)
                                     )
@@ -397,10 +398,10 @@ internal fun AddEditExpenseDialog(
                             ) {
                                 TextButton(
                                     onClick = { lineItems = lineItems + ("" to "") }
-                                ) { Text("+ Add item") }
+                                ) { Text(stringResource(R.string.expense_add_item)) }
                                 TextButton(
                                     onClick = { showAddPartPicker = true }
-                                ) { Text("+ From catalogue") }
+                                ) { Text(stringResource(R.string.expense_from_catalogue)) }
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -408,7 +409,7 @@ internal fun AddEditExpenseDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "Total (${parsedLineItems.size} items)",
+                                    stringResource(R.string.expense_total_items, parsedLineItems.size),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -433,9 +434,9 @@ internal fun AddEditExpenseDialog(
                     )
                     if (claim > 0 && youPay != null) {
                         Text(
-                            if (youPay >= 0) "You pay ${formatCurrency(youPay, currencySymbol)} (counted in running cost) \u2022 " +
-                                "Insurance benefit ${formatCurrency(claim, currencySymbol)}"
-                            else "Claim is more than the bill",
+                            if (youPay >= 0) stringResource(R.string.expense_you_pay, formatCurrency(youPay, currencySymbol)) +
+                                stringResource(R.string.expense_insurance_benefit, formatCurrency(claim, currencySymbol))
+                            else stringResource(R.string.expense_claim_exceeds),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (youPay >= 0) TealSecondary else MaterialTheme.colorScheme.error,
                             fontWeight = FontWeight.SemiBold
@@ -445,7 +446,7 @@ internal fun AddEditExpenseDialog(
                 OutlinedTextField(
                     value = vendor,
                     onValueChange = { vendor = it },
-                    label = { Text(if (category.claimable) "Workshop / Insurer" else "Vendor") },
+                    label = { Text(if (category.claimable) stringResource(R.string.expense_workshop_insurer) else stringResource(R.string.expense_vendor)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -480,7 +481,7 @@ internal fun AddEditExpenseDialog(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.common_cancel)) }
                 Button(
                     onClick = {
                         val odo = odoText.trim().toIntOrNull() ?: 0
@@ -492,7 +493,7 @@ internal fun AddEditExpenseDialog(
                         val effectiveTitle = title.trim().ifBlank {
                             if (useItemizedParts && parsedLineItems.isNotEmpty()) {
                                 if (parsedLineItems.size == 1) parsedLineItems[0].name
-                                else "${parsedLineItems[0].name} + ${parsedLineItems.size - 1} more"
+                                else context.getString(R.string.expense_items_summary, parsedLineItems[0].name, parsedLineItems.size - 1)
                             } else category.label
                         }
                         val effectiveNotes = if (useItemizedParts) {
@@ -502,23 +503,23 @@ internal fun AddEditExpenseDialog(
                         }
                         val trimmedInsEnd = if (category == ExpenseCategory.INSURANCE) insuranceEndDate.trim() else ""
                         if (!isValidIsoDate(date.trim())) {
-                            errorMsg = "Pick a valid date."
+                            errorMsg = context.getString(R.string.expense_err_valid_date)
                         } else if (category == ExpenseCategory.INSURANCE && !isValidIsoDate(trimmedInsEnd)) {
-                            errorMsg = "Pick a valid insurance end date."
+                            errorMsg = context.getString(R.string.expense_err_valid_ins_date)
                         } else if (category == ExpenseCategory.INSURANCE && LocalDate.parse(trimmedInsEnd).isBefore(LocalDate.parse(date.trim()))) {
-                            errorMsg = "Insurance end date must be on or after the start date."
+                            errorMsg = context.getString(R.string.expense_err_ins_before_start)
                         } else if (hasIncompleteRow) {
-                            errorMsg = "Enter a name and positive amount for each item, or remove empty rows."
+                            errorMsg = context.getString(R.string.expense_err_each_item)
                         } else if (bill == null || bill <= 0) {
-                            errorMsg = if (useItemizedParts) "Add at least one item with an amount." else "Enter the amount."
+                            errorMsg = if (useItemizedParts) context.getString(R.string.expense_err_min_one_item) else context.getString(R.string.expense_err_enter_amount)
                         } else if (claim < 0 || claim > bill) {
-                            errorMsg = "The insurance claim cannot be more than the bill."
+                            errorMsg = context.getString(R.string.expense_err_claim_exceeds)
                         } else {
                             onSave(date.trim(), odo, category, effectiveTitle, bill - claim, vendor.trim(), effectiveNotes, receiptUri.trim(), claim, catItemId, catMain, catSub, catAcc, catPurpose, trimmedInsEnd)
                         }
                     },
                     modifier = Modifier.weight(1f)
-                ) { Text(if (existing == null) "Save" else "Update") }
+                ) { Text(stringResource(if (existing == null) R.string.common_save else R.string.common_update)) }
             }
         }
     }

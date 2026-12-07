@@ -2,6 +2,7 @@ package com.carcoststats.app.ui.trips.components
 
 import com.carcoststats.app.R
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 
 import com.carcoststats.app.ui.trips.dialogs.*
 
@@ -95,13 +96,13 @@ internal fun OverviewCard(summaries: List<TripSummary>, cur: String) {
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(stringResource(R.string.trips_trip_history), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text("${o.tripCount} trip(s) \u2022 ${formatCurrency(o.totalCost, cur)} in total", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-            Text("Average per trip: ${formatCurrency(o.avgCostPerTrip, cur)}", style = MaterialTheme.typography.bodySmall)
+            Text(pluralStringResource(R.plurals.trips_overview_total, o.tripCount, o.tripCount, formatCurrency(o.totalCost, cur)), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.trips_avg_per_trip, formatCurrency(o.avgCostPerTrip, cur)), style = MaterialTheme.typography.bodySmall)
             o.avgCostPerKm?.let {
-                Text("Average cost per km: ${formatCurrencyDecimal(it, cur)} over ${formatKm(o.totalDistanceKm)}", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.trips_avg_cost_per_km, formatCurrencyDecimal(it, cur), formatKm(o.totalDistanceKm)), style = MaterialTheme.typography.bodySmall)
             }
             if (o.totalCarpoolIncome > 0) {
-                Text("Carpool earnings: ${formatCurrency(o.totalCarpoolIncome, cur)} (net cost ${formatCurrency((o.totalCost - o.totalCarpoolIncome).coerceAtLeast(0.0), cur)})", style = MaterialTheme.typography.bodySmall, color = TealSecondary)
+                Text(stringResource(R.string.trips_carpool_earnings_net, formatCurrency(o.totalCarpoolIncome, cur), formatCurrency((o.totalCost - o.totalCarpoolIncome).coerceAtLeast(0.0), cur)), style = MaterialTheme.typography.bodySmall, color = TealSecondary)
             }
             if (o.yearlyTotals.size > 1) {
                 Text(
@@ -122,10 +123,10 @@ internal fun RoutesCard(routes: List<RouteStat>, cur: String) {
                 Column {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(r.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, modifier = Modifier.weight(1f))
-                        Text(formatCurrency(r.averageCost, cur) + " avg", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.trips_route_avg, formatCurrency(r.averageCost, cur)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     }
                     Text(
-                        "${r.tripCount} trips" + (r.averageCostPerKm?.let { " \u2022 ${formatCurrencyDecimal(it, cur)}/km" } ?: ""),
+                        pluralStringResource(R.plurals.trips_count, r.tripCount, r.tripCount) + (r.averageCostPerKm?.let { " \u2022 " + stringResource(R.string.trips_per_km, formatCurrencyDecimal(it, cur)) } ?: ""),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -154,11 +155,11 @@ internal fun ComparisonCard(summaries: List<TripSummary>, cur: String) {
                     Bar((s.totalCost / max).toFloat(), if (s == o.cheapestPerKm) TealSecondary else AmberAccent)
                 }
             }
-            o.cheapestPerKm?.let { Text("Lowest cost per km: ${it.trip.name} (${formatCurrencyDecimal(it.costPerKm ?: 0.0, cur)}/km)", style = MaterialTheme.typography.labelSmall, color = TealSecondary) }
+            o.cheapestPerKm?.let { Text(stringResource(R.string.trips_lowest_per_km, it.trip.name, formatCurrencyDecimal(it.costPerKm ?: 0.0, cur)), style = MaterialTheme.typography.labelSmall, color = TealSecondary) }
             if (o.costliestPerKm != null && o.costliestPerKm != o.cheapestPerKm) {
-                Text("Highest cost per km: ${o.costliestPerKm.trip.name} (${formatCurrencyDecimal(o.costliestPerKm.costPerKm ?: 0.0, cur)}/km)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.trips_highest_per_km, o.costliestPerKm.trip.name, formatCurrencyDecimal(o.costliestPerKm.costPerKm ?: 0.0, cur)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("Bars compare total cost (latest ${recent.size} trips). Teal marks the cheapest per km.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(pluralStringResource(R.plurals.trips_bars_note, recent.size, recent.size), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -191,12 +192,14 @@ internal fun TripDetail(
     var addingExpense by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
 
-    val rows = remember(state.tripLinks, rawFuel, state.expenseLogs, trip.id) {
+    val chargeLabel = stringResource(R.string.trips_item_charge)
+    val fuelLabel = stringResource(R.string.trips_item_fuel)
+    val rows = remember(state.tripLinks, rawFuel, state.expenseLogs, trip.id, chargeLabel, fuelLabel) {
         val mine = state.tripLinks.filter { it.tripId == trip.id }
         val fuelById = rawFuel.associateBy { it.id }
         val expById = state.expenseLogs.associateBy { it.id }
         (mine.filter { it.type == TripItemType.FUEL }.mapNotNull { l ->
-            fuelById[l.itemId]?.let { TripItemRow(TripItemType.FUEL, it.id, it.date, (if (it.isKwh) "Charge" else "Fuel") + if (it.station.isNotBlank()) " - ${it.station}" else "", it.totalCost) }
+            fuelById[l.itemId]?.let { TripItemRow(TripItemType.FUEL, it.id, it.date, (if (it.isKwh) chargeLabel else fuelLabel) + if (it.station.isNotBlank()) " - ${it.station}" else "", it.totalCost) }
         } + mine.filter { it.type == TripItemType.EXPENSE }.mapNotNull { l ->
             expById[l.itemId]?.let { TripItemRow(TripItemType.EXPENSE, it.id, it.date, "${it.category.label}: ${it.title}".trimEnd(' ', ':'), it.cost) }
         }).sortedBy { it.date }
@@ -207,7 +210,7 @@ internal fun TripDetail(
         contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { TextButton(onClick = onBack) { Text("\u2190 All trips") } }
+        item { TextButton(onClick = onBack) { Text(stringResource(R.string.trips_all_trips_back)) } }
         item {
             FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -215,17 +218,17 @@ internal fun TripDetail(
                     if (trip.routeLabel.isNotBlank()) {
                         Text(trip.routeLabel, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                     }
-                    Text(dateRange(trip, dateFormat) + if (summary.isOngoing) " \u2022 ongoing" else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(dateRange(trip, dateFormat) + if (summary.isOngoing) stringResource(R.string.trips_ongoing_suffix) else "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(formatCurrency(summary.totalCost, cur), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                    Text(summary.distanceKm?.let { "Distance: ${formatKm(it)}" } ?: "Distance unknown - add start and end odometer", style = MaterialTheme.typography.bodySmall)
-                    summary.costPerKm?.let { Text("Cost per km: ${formatCurrencyDecimal(it, cur)}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
+                    Text(summary.distanceKm?.let { stringResource(R.string.trips_distance_label, formatKm(it)) } ?: stringResource(R.string.trips_distance_unknown_add_odo), style = MaterialTheme.typography.bodySmall)
+                    summary.costPerKm?.let { Text(stringResource(R.string.trips_cost_per_km, formatCurrencyDecimal(it, cur)), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
                     if (summary.hasCarpool) {
-                        val riders = if (summary.carpoolRiders > 0) " from ${summary.carpoolRiders} rider(s)" else ""
-                        Text("Carpool earned: ${formatCurrency(summary.carpoolIncome, cur)}$riders", style = MaterialTheme.typography.bodyMedium, color = TealSecondary, fontWeight = FontWeight.SemiBold)
-                        Text("Your net cost: ${formatCurrency(summary.netCost, cur)}" + (summary.netCostPerKm?.let { " \u2022 ${formatCurrencyDecimal(it, cur)}/km" } ?: ""), style = MaterialTheme.typography.bodyMedium)
-                        summary.carpoolRecoveredPercent?.let { Text("Carpooling covered ${it.toInt()}% of the trip's cost", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        val riders = if (summary.carpoolRiders > 0) " " + pluralStringResource(R.plurals.trips_carpool_from_riders, summary.carpoolRiders, summary.carpoolRiders) else ""
+                        Text(stringResource(R.string.trips_carpool_earned, formatCurrency(summary.carpoolIncome, cur)) + riders, style = MaterialTheme.typography.bodyMedium, color = TealSecondary, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.trips_your_net_cost, formatCurrency(summary.netCost, cur)) + (summary.netCostPerKm?.let { " \u2022 " + stringResource(R.string.trips_per_km, formatCurrencyDecimal(it, cur)) } ?: ""), style = MaterialTheme.typography.bodyMedium)
+                        summary.carpoolRecoveredPercent?.let { Text(stringResource(R.string.trips_carpool_covered, it.toInt()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
-                    summary.costPerDay?.let { Text("Cost per day: ${formatCurrency(it, cur)} over ${summary.durationDays} day(s)", style = MaterialTheme.typography.bodySmall) }
+                    summary.costPerDay?.let { Text(pluralStringResource(R.plurals.trips_cost_per_day, summary.durationDays ?: 0, formatCurrency(it, cur), summary.durationDays ?: 0), style = MaterialTheme.typography.bodySmall) }
                     if (summary.fuelLiters > 0) Text("${com.carcoststats.app.data.model.DisplayUnits.fuelType.tabLabel}: ${formatQuantity(summary.fuelLiters)}", style = MaterialTheme.typography.bodySmall)
                     if (trip.notes.isNotBlank()) Text(trip.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -234,11 +237,11 @@ internal fun TripDetail(
         item {
             val parts = listOf(
                 Triple(com.carcoststats.app.data.model.DisplayUnits.fuelType.tabLabel, summary.fuelCost, CategoryColors.Maintenance),
-                Triple("Toll", summary.tollCost, CategoryColors.Toll),
-                Triple("Parking", summary.parkingCost, CategoryColors.Parking),
-                Triple("Food", summary.foodCost, CategoryColors.Food),
-                Triple("Accommodation", summary.accommodationCost, CategoryColors.Accommodation),
-                Triple("Other", summary.otherCost, CategoryColors.Other)
+                Triple(stringResource(R.string.trips_cat_toll), summary.tollCost, CategoryColors.Toll),
+                Triple(stringResource(R.string.trips_cat_parking), summary.parkingCost, CategoryColors.Parking),
+                Triple(stringResource(R.string.trips_cat_food), summary.foodCost, CategoryColors.Food),
+                Triple(stringResource(R.string.trips_cat_accommodation), summary.accommodationCost, CategoryColors.Accommodation),
+                Triple(stringResource(R.string.trips_cat_other), summary.otherCost, CategoryColors.Other)
             ).filter { it.second > 0 }
             if (parts.isNotEmpty()) {
                 FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
@@ -259,15 +262,15 @@ internal fun TripDetail(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = { addingExpense = true }, modifier = Modifier.weight(1f)) { Text("Add expense") }
-                OutlinedButton(onClick = { linking = true }, modifier = Modifier.weight(1f)) { Text("Link entries") }
+                Button(onClick = { addingExpense = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.trips_add_expense)) }
+                OutlinedButton(onClick = { linking = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.trips_link_entries)) }
             }
         }
         item { Text(stringResource(R.string.trips_entries_on_this_trip), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold) }
         if (rows.isEmpty()) {
             item {
                 Text(
-                    "Nothing attached yet. Add an expense, or link fuel and expense entries you already logged.",
+                    stringResource(R.string.trips_nothing_attached),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -279,14 +282,14 @@ internal fun TripDetail(
                         Text(r.title, style = MaterialTheme.typography.bodyMedium)
                         Text("${formatDate(r.date, dateFormat)} \u2022 ${formatCurrency(r.amount, cur)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick = { onUnlink(r.type, r.id) }) { Text("Unlink") }
+                    TextButton(onClick = { onUnlink(r.type, r.id) }) { Text(stringResource(R.string.trips_unlink)) }
                 }
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                OutlinedButton(onClick = { editing = true }, modifier = Modifier.weight(1f)) { Text("Edit trip") }
-                OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.weight(1f)) { Text("Delete trip") }
+                OutlinedButton(onClick = { editing = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.trips_edit_trip)) }
+                OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.trips_delete_trip)) }
             }
         }
     }
@@ -302,10 +305,10 @@ internal fun TripDetail(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete \"${trip.name}\"?") },
-            text = { Text("The trip is removed. Its ${summary.itemCount} fuel and expense entries stay in your records and totals; they just stop being grouped as a trip.") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDeleteTrip(trip.id) }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } }
+            title = { Text(stringResource(R.string.trips_delete_title, trip.name)) },
+            text = { Text(pluralStringResource(R.plurals.trips_delete_body, summary.itemCount, summary.itemCount)) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDeleteTrip(trip.id) }) { Text(stringResource(R.string.common_delete)) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.common_cancel)) } }
         )
     }
     if (addingExpense) {

@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,7 +60,11 @@ import com.carcoststats.app.data.model.AppThemeMode
 import com.carcoststats.app.data.model.DateFormatOption
 import com.carcoststats.app.data.model.DisplayUnits
 import com.carcoststats.app.data.model.DateRange
+import com.carcoststats.app.domain.costs.AttentionItem
+import com.carcoststats.app.domain.costs.AttentionKind
+import com.carcoststats.app.domain.costs.AttentionSeverity
 import com.carcoststats.app.domain.costs.TimelineKind
+import com.carcoststats.app.domain.costs.attentionItems
 import com.carcoststats.app.domain.depreciation.GlobalDepreciationSettings
 import com.carcoststats.app.domain.trips.activeTripId
 import com.carcoststats.app.ui.depreciation.DepreciationScreen
@@ -71,6 +76,7 @@ import com.carcoststats.app.ui.fuel.FuelScreen
 import com.carcoststats.app.ui.fuel.FuelViewModel
 import com.carcoststats.app.ui.home.DashboardScreen
 import com.carcoststats.app.ui.home.DashboardViewModel
+import com.carcoststats.app.ui.home.NeedsAttentionScreen
 import com.carcoststats.app.ui.home.TimelineScreen
 import com.carcoststats.app.ui.maintenance.MaintenanceScreen
 import com.carcoststats.app.ui.maintenance.MaintenanceViewModel
@@ -82,6 +88,8 @@ import com.carcoststats.app.ui.theme.AppSpacing
 import com.carcoststats.app.ui.theme.FlatCard
 import com.carcoststats.app.ui.theme.MaxContentWidth
 import com.carcoststats.app.ui.theme.SegmentedTabs
+import com.carcoststats.app.ui.theme.SemanticTone
+import com.carcoststats.app.ui.theme.StatusBadge
 import com.carcoststats.app.ui.trips.TripsScreen
 import com.carcoststats.app.ui.trips.TripsViewModel
 import com.carcoststats.app.ui.vehicle.VehicleScreen
@@ -128,7 +136,10 @@ fun AppNavGraph(
                 label = "main_nav_crossfade"
             ) { (tab, subDest) ->
                 when (tab) {
-                    AppTab.DASHBOARD -> DashboardScreen(
+                    AppTab.DASHBOARD -> {
+                        val allCatBudgets by dashboardVm.categoryBudgets.collectAsState()
+                        val hideAmounts by dashboardVm.hideAmounts.collectAsState()
+                        DashboardScreen(
                         state = state,
                         dateFormat = dateFormat,
                         range = heroRange,
@@ -136,6 +147,10 @@ fun AppNavGraph(
                         backupWarning = backupWarning,
                         monthlyBudget = monthlyBudgets[state.activeVehicleId] ?: 0.0,
                         onSetMonthlyBudget = { amount -> dashboardVm.setMonthlyBudget(state.activeVehicleId, amount) },
+                        categoryBudgets = allCatBudgets[state.activeVehicleId].orEmpty(),
+                        onSetCategoryBudget = { cat, amt -> dashboardVm.setCategoryBudget(state.activeVehicleId, cat, amt) },
+                        hideAmounts = hideAmounts,
+                        onToggleHideAmounts = dashboardVm::toggleHideAmounts,
                         autoTripId = autoTripId,
                         onSetAutoTrip = tripsVm::setAutoTrip,
                         autoBackupOn = autoBackupEnabled && autoBackupUri != null,
@@ -147,8 +162,18 @@ fun AppNavGraph(
                         onOpenBackupSettings = { actions.openMore(MoreDestination.SETTINGS) },
                         costOptions = vehicleVm.getCostOptions(state.activeVehicleId)
                     )
+                    }
 
-                    AppTab.TIMELINE -> TimelineScreen(
+                    AppTab.TIMELINE -> {
+                        val tlQuery by dashboardVm.timelineQuery.collectAsState()
+                        val tlRange by dashboardVm.timelineRange.collectAsState()
+                        val tlKinds by dashboardVm.timelineKinds.collectAsState()
+                        val tlReceipt by dashboardVm.timelineOnlyWithReceipt.collectAsState()
+                        val tlReview by dashboardVm.timelineOnlyNeedsReview.collectAsState()
+                        val tlSort by dashboardVm.timelineSortOrder.collectAsState()
+                        val tlSearchExp by dashboardVm.timelineSearchExpanded.collectAsState()
+                        val tlFiltersExp by dashboardVm.timelineFiltersExpanded.collectAsState()
+                        TimelineScreen(
                         state = state,
                         dateFormat = dateFormat,
                         onOpenBill = { billId -> navState.billEditId = billId },
@@ -210,10 +235,33 @@ fun AppNavGraph(
                         onDeleteBill = { items ->
                             items.forEach { expensesVm.deleteExpenseLog(it.id) }
                         },
-                        onOpen = actions::openTimelineEntry
+                        onOpen = actions::openTimelineEntry,
+                        query = tlQuery,
+                        onQueryChange = dashboardVm::setTimelineQuery,
+                        range = tlRange,
+                        onRangeChange = dashboardVm::setTimelineRange,
+                        kinds = tlKinds,
+                        onKindsChange = dashboardVm::setTimelineKinds,
+                        onlyWithReceipt = tlReceipt,
+                        onOnlyWithReceiptChange = dashboardVm::setTimelineOnlyWithReceipt,
+                        onlyNeedsReview = tlReview,
+                        onOnlyNeedsReviewChange = dashboardVm::setTimelineOnlyNeedsReview,
+                        onClearTypeFilters = dashboardVm::clearTimelineFilters,
+                        sortOrder = tlSort,
+                        onSortOrderChange = dashboardVm::setTimelineSortOrder,
+                        searchExpanded = tlSearchExp,
+                        filtersExpanded = tlFiltersExp,
+                        onToggleFilters = dashboardVm::toggleTimelineFilters
                     )
+                    }
 
-                    AppTab.FUEL -> FuelScreen(
+                    AppTab.FUEL -> {
+                        val fuelQuery by fuelVm.query.collectAsState()
+                        val fuelRange by fuelVm.range.collectAsState()
+                        val fuelSort by fuelVm.sortOrder.collectAsState()
+                        val fuelSearchExp by fuelVm.searchExpanded.collectAsState()
+                        val fuelFiltersExp by fuelVm.filtersExpanded.collectAsState()
+                        FuelScreen(
                         state = state,
                         dateFormat = dateFormat,
                         onAddFuel = fuelVm::addFuelEntry,
@@ -224,10 +272,27 @@ fun AppNavGraph(
                         autoOpenAdd = navState.autoOpenFuel,
                         onAutoOpenHandled = { navState.autoOpenFuel = false },
                         editRequestId = navState.fuelEditRequest,
-                        onEditRequestHandled = { navState.fuelEditRequest = 0L }
+                        onEditRequestHandled = { navState.fuelEditRequest = 0L },
+                        query = fuelQuery,
+                        onQueryChange = fuelVm::setQuery,
+                        range = fuelRange,
+                        onRangeChange = fuelVm::setRange,
+                        sortOrder = fuelSort,
+                        onSortOrderChange = fuelVm::setSortOrder,
+                        searchExpanded = fuelSearchExp,
+                        filtersExpanded = fuelFiltersExp,
+                        onToggleFilters = fuelVm::toggleFilters
                     )
+                    }
 
-                    AppTab.COSTS -> ExpensesScreen(
+                    AppTab.COSTS -> {
+                        val expQuery by expensesVm.query.collectAsState()
+                        val expRange by expensesVm.range.collectAsState()
+                        val expCat by expensesVm.selectedCategory.collectAsState()
+                        val expSort by expensesVm.sortOrder.collectAsState()
+                        val expSearchExp by expensesVm.searchExpanded.collectAsState()
+                        val expFiltersExp by expensesVm.filtersExpanded.collectAsState()
+                        ExpensesScreen(
                         state = state,
                         dateFormat = dateFormat,
                         onAddExpense = expensesVm::addExpenses,
@@ -236,18 +301,38 @@ fun AppNavGraph(
                         onEditRequestHandled = { navState.expenseEditRequest = 0L },
                         onUpdateExpense = expensesVm::updateExpenseLog,
                         onDeleteExpense = expensesVm::deleteExpenseLog,
+                        onBulkDelete = expensesVm::bulkDeleteExpenses,
+                        onBulkRecategorize = expensesVm::bulkRecategorizeExpenses,
+                        onBulkLinkTrip = expensesVm::bulkLinkExpensesToTrip,
                         autoOpenAdd = navState.autoOpenExpense,
-                        onAutoOpenHandled = { navState.autoOpenExpense = false }
+                        onAutoOpenHandled = { navState.autoOpenExpense = false },
+                        query = expQuery,
+                        onQueryChange = expensesVm::setQuery,
+                        range = expRange,
+                        onRangeChange = expensesVm::setRange,
+                        selectedMainFilter = expCat,
+                        onSelectedMainFilterChange = expensesVm::setSelectedCategory,
+                        sortOrder = expSort,
+                        onSortOrderChange = expensesVm::setSortOrder,
+                        searchExpanded = expSearchExp,
+                        filtersExpanded = expFiltersExp,
+                        onToggleFilters = expensesVm::toggleFilters
                     )
+                    }
 
                     AppTab.MORE -> when (subDest) {
-                        MoreDestination.HUB -> MoreHubScreen(
-                            reminderCount = state.reminders.size,
-                            tripCount = state.trips.size,
-                            documentCount = state.documents.size,
-                            vehicleName = state.carProfile.name.ifBlank { stringResource(R.string.auto_default_car_name) },
-                            onSelect = { navState.moreDestination = it }
-                        )
+                        MoreDestination.HUB -> {
+                            val attention = remember(state) { state.attentionItems() }
+                            MoreHubScreen(
+                                attention = attention,
+                                reminderCount = state.reminders.size,
+                                tripCount = state.trips.size,
+                                documentCount = state.documents.size,
+                                vehicleName = state.carProfile.name.ifBlank { stringResource(R.string.auto_default_car_name) },
+                                onSelect = actions::openMore,
+                                onOpenAttention = actions::openAttention
+                            )
+                        }
                         MoreDestination.MAINTENANCE -> Column(modifier = Modifier.fillMaxSize()) {
                             SegmentedTabs(
                                 titles = listOf(stringResource(R.string.nav_reminders), stringResource(R.string.nav_maintenance)),
@@ -329,6 +414,10 @@ fun AppNavGraph(
                             costOptions = vehicleVm.getCostOptions(state.activeVehicleId),
                             onUpdateCostOptions = { opts -> vehicleVm.updateCostOptions(state.activeVehicleId, opts) }
                         )
+                        MoreDestination.ATTENTION -> NeedsAttentionScreen(
+                            state = state,
+                            onOpenAttention = actions::openAttention
+                        )
                         MoreDestination.SETTINGS -> SettingsScreen(
                             profile = state.carProfile,
                             themeMode = themeMode,
@@ -354,6 +443,8 @@ fun AppNavGraph(
                             onRestoreBackupUri = settingsVm::restoreBackupFromUri,
                             onImportCsvUri = settingsVm::importCsvFromUri,
                             onGetCsvExport = settingsVm::getCsvExportText,
+                            autoBackupPassphraseSet = settingsVm.autoBackupPassphraseSet.collectAsState().value,
+                            onSetAutoBackupPassphrase = settingsVm::setAutoBackupPassphrase,
                             globalDepreciation = globalDepreciation,
                             onSaveGlobalDepreciation = depreciationVm::saveGlobalDepreciation
                         )
@@ -373,16 +464,18 @@ private data class MoreMenuItem(
 
 @Composable
 internal fun MoreHubScreen(
+    attention: List<AttentionItem>,
     reminderCount: Int,
     tripCount: Int,
     documentCount: Int,
     vehicleName: String,
-    onSelect: (MoreDestination) -> Unit
+    onSelect: (MoreDestination) -> Unit,
+    onOpenAttention: (AttentionKind) -> Unit
 ) {
     val items = listOf(
         MoreMenuItem(MoreDestination.MAINTENANCE, stringResource(R.string.nav_maintenance_reminders), pluralStringResource(R.plurals.nav_active_reminders, reminderCount, reminderCount), Icons.Default.Build),
-        MoreMenuItem(MoreDestination.TRIPS, stringResource(R.string.nav_trips), pluralStringResource(R.plurals.nav_recorded_trips, tripCount, tripCount), Icons.Default.Place),
         MoreMenuItem(MoreDestination.DOCUMENTS, stringResource(R.string.nav_documents), pluralStringResource(R.plurals.nav_saved_documents, documentCount, documentCount), Icons.Default.Description),
+        MoreMenuItem(MoreDestination.TRIPS, stringResource(R.string.nav_trips), pluralStringResource(R.plurals.nav_recorded_trips, tripCount, tripCount), Icons.Default.Place),
         MoreMenuItem(MoreDestination.VEHICLE, stringResource(R.string.nav_garage), vehicleName, Icons.Default.DirectionsCar),
         MoreMenuItem(MoreDestination.VALUE, stringResource(R.string.nav_value_depreciation), stringResource(R.string.nav_value_subtitle), Icons.AutoMirrored.Filled.TrendingDown),
         MoreMenuItem(MoreDestination.SETTINGS, stringResource(R.string.nav_settings), stringResource(R.string.nav_settings_subtitle), Icons.Default.Settings)
@@ -392,6 +485,57 @@ internal fun MoreHubScreen(
         contentPadding = PaddingValues(top = 12.dp, bottom = 84.dp),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing)
     ) {
+        if (attention.isNotEmpty()) {
+            item(key = "needs-attention-header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        stringResource(R.string.home_needs_attention),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(onClick = { onSelect(MoreDestination.ATTENTION) }) {
+                        Text(stringResource(R.string.attention_view_all))
+                    }
+                }
+            }
+            items(attention, key = { "att-${it.kind.name}-${it.title}-${it.detail}" }) { item ->
+                val tone = when (item.severity) {
+                    AttentionSeverity.OVERDUE -> SemanticTone.CRITICAL
+                    AttentionSeverity.DUE_SOON -> SemanticTone.WARNING
+                    AttentionSeverity.UPCOMING -> SemanticTone.ACCENT
+                }
+                val badgeText = when (item.severity) {
+                    AttentionSeverity.OVERDUE -> stringResource(R.string.home_overdue)
+                    AttentionSeverity.DUE_SOON -> stringResource(R.string.home_due_soon)
+                    AttentionSeverity.UPCOMING -> stringResource(R.string.timeline_upcoming)
+                }
+                FlatCard(modifier = Modifier.fillMaxWidth().clickable { onOpenAttention(item.kind) }) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            StatusBadge(text = badgeText, tone = tone)
+                            Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            if (item.detail.isNotBlank()) {
+                                Text(item.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
         items(items, key = { it.dest.name }) { item ->
             FlatCard(modifier = Modifier.fillMaxWidth().clickable { onSelect(item.dest) }) {
                 Row(
@@ -436,7 +580,8 @@ internal fun SpeedDialFab(
     onToggle: () -> Unit,
     onFuel: () -> Unit,
     onExpense: () -> Unit,
-    onTrip: () -> Unit
+    onTrip: () -> Unit,
+    lastAction: SpeedDialAction? = null
 ) {
     FloatingActionButton(onClick = onToggle) {
         Icon(Icons.Default.Add, contentDescription = stringResource(R.string.nav_quick_add))
@@ -444,11 +589,17 @@ internal fun SpeedDialFab(
     if (open) {
         ModalBottomSheet(onDismissRequest = onToggle) {
             Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
-                listOf(
-                    Triple(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_tab_charge else R.string.nav_fuel_fillup), if (DisplayUnits.fuelType.isElectric) Icons.Default.EvStation else Icons.Default.LocalGasStation, onFuel),
-                    Triple(stringResource(R.string.nav_expense), Icons.Default.Build, onExpense),
-                    Triple(stringResource(R.string.nav_trip), Icons.Default.DirectionsCar, onTrip)
-                ).forEach { (label, icon, action) ->
+                val fuelLabel = stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_tab_charge else R.string.nav_fuel_fillup)
+                val fuelIcon = if (DisplayUnits.fuelType.isElectric) Icons.Default.EvStation else Icons.Default.LocalGasStation
+                val expenseLabel = stringResource(R.string.nav_expense)
+                val tripLabel = stringResource(R.string.nav_trip)
+                orderedSpeedDialActions(lastAction).map { kind ->
+                    when (kind) {
+                        SpeedDialAction.FUEL -> Triple(fuelLabel, fuelIcon, onFuel)
+                        SpeedDialAction.EXPENSE -> Triple(expenseLabel, Icons.Default.Build, onExpense)
+                        SpeedDialAction.TRIP -> Triple(tripLabel, Icons.Default.DirectionsCar, onTrip)
+                    }
+                }.forEach { (label, icon, action) ->
                     Row(
                         modifier = Modifier.fillMaxWidth().clickable(onClick = action).padding(horizontal = 24.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically

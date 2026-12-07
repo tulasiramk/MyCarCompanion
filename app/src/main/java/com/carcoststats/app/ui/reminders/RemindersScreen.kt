@@ -5,6 +5,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import com.carcoststats.app.domain.fuel.isValidIsoDate
 import com.carcoststats.app.data.reminders.nextDueAfterDone
+import com.carcoststats.app.data.reminders.sortRemindersByUrgency
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.carcoststats.app.ui.theme.EmptyStateView
 import com.carcoststats.app.ui.theme.SummaryCard
 import com.carcoststats.app.ui.theme.FlatCard
 import androidx.compose.ui.Alignment
@@ -71,6 +73,7 @@ fun RemindersScreen(
     val profile = state.carProfile
     val cur = profile.currencySymbol
     val currentOdo = state.stats.currentOdometerKm
+    val sortedReminders = remember(state.reminders, currentOdo) { sortRemindersByUrgency(state.reminders, currentOdo) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -130,15 +133,16 @@ fun RemindersScreen(
             if (state.reminders.isEmpty()) {
                 item {
                     SummaryCard(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            stringResource(R.string.reminders_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(16.dp)
+                        EmptyStateView(
+                            icon = Icons.Default.NotificationsActive,
+                            message = stringResource(R.string.reminders_empty),
+                            actionLabel = stringResource(R.string.nav_add_reminder),
+                            onAction = { showAddDialog = true }
                         )
                     }
                 }
             } else {
-                items(state.reminders, key = { it.id }) { item ->
+                items(sortedReminders, key = { it.id }) { item ->
                     ReminderCard(
                         item = item,
                         currentOdo = currentOdo,

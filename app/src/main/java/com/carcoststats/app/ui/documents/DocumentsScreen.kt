@@ -65,6 +65,8 @@ import com.carcoststats.app.domain.fuel.isValidIsoDate
 import com.carcoststats.app.data.documents.sortDocumentsByUrgency
 import com.carcoststats.app.ui.theme.AmberAccent
 import com.carcoststats.app.ui.theme.CoralRepair
+import androidx.compose.material.icons.filled.Description
+import com.carcoststats.app.ui.theme.EmptyStateView
 import com.carcoststats.app.ui.theme.FlatCard
 import com.carcoststats.app.ui.theme.TealSecondary
 import com.carcoststats.app.ui.common.DatePickerField
@@ -136,9 +138,11 @@ fun DocumentsScreen(
             }
             if (shown.isEmpty()) {
                 item {
-                    Text(
-                        stringResource(if (state.documents.isEmpty()) R.string.documents_empty_none else R.string.documents_empty_type),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    EmptyStateView(
+                        icon = Icons.Default.Description,
+                        message = stringResource(if (state.documents.isEmpty()) R.string.documents_empty_none else R.string.documents_empty_type),
+                        actionLabel = if (state.documents.isEmpty()) stringResource(R.string.nav_add_document) else null,
+                        onAction = if (state.documents.isEmpty()) { { creating = true } } else null
                     )
                 }
             }

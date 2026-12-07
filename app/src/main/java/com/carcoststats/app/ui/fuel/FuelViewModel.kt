@@ -7,7 +7,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.carcoststats.app.data.backup.BackupManager
 import com.carcoststats.app.data.db.CarCostRepository
+import com.carcoststats.app.data.model.DateRange
 import com.carcoststats.app.data.model.FuelLog
+import com.carcoststats.app.data.model.FuelSortOrder
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import com.carcoststats.app.data.receipts.ReceiptStore
 import com.carcoststats.app.ui.common.AppEventBus
 import com.carcoststats.app.ui.common.UndoEvent
@@ -19,6 +24,27 @@ class FuelViewModel(
 ) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val prefs = application.getSharedPreferences(BackupManager.PREFS, Context.MODE_PRIVATE)
+
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
+
+    private val _range = MutableStateFlow(DateRange.ALL)
+    val range: StateFlow<DateRange> = _range.asStateFlow()
+
+    private val _sortOrder = MutableStateFlow(FuelSortOrder.NEWEST)
+    val sortOrder: StateFlow<FuelSortOrder> = _sortOrder.asStateFlow()
+
+    private val _searchExpanded = MutableStateFlow(false)
+    val searchExpanded: StateFlow<Boolean> = _searchExpanded.asStateFlow()
+
+    private val _filtersExpanded = MutableStateFlow(false)
+    val filtersExpanded: StateFlow<Boolean> = _filtersExpanded.asStateFlow()
+
+    fun setQuery(value: String) { _query.value = value }
+    fun setRange(value: DateRange) { _range.value = value }
+    fun setSortOrder(value: FuelSortOrder) { _sortOrder.value = value }
+    fun toggleSearch() { _searchExpanded.value = !_searchExpanded.value }
+    fun toggleFilters() { _filtersExpanded.value = !_filtersExpanded.value }
 
     private fun resolveTripId(requested: Long): Long = when {
         requested < 0L -> 0L
