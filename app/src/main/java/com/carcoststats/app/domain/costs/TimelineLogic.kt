@@ -20,7 +20,7 @@ import com.carcoststats.app.data.trips.Trip
 /** What a timeline row is. [label] is the filter chip text. */
 enum class TimelineKind(val label: String) {
     FUEL("Fuel"),
-    COST("Costs"),
+    COST("Expenses"),
     SERVICE("Maintenance"),
     DOCUMENT("Documents"),
     TRIP("Trips")

@@ -1067,4 +1067,23 @@
     <string name="settings_auto_encrypt_on">पासफ़्रेज़ सेट है (AES-256)</string>
     <string name="settings_auto_encrypt_off">बिना एन्क्रिप्शन ZIP</string>
     <string name="settings_auto_encrypt_hint">स्वचालित बैकअप को AES-256 से एन्क्रिप्ट करने के लिए पासफ़्रेज़ दर्ज करें। बंद करने के लिए खाली छोड़ें।</string>
+    <string name="budget_settings_title">बजट</string>
+    <string name="budget_settings_subtitle">मासिक कुल, ईंधन, खर्च और नया वाहन योजना</string>
+    <string name="budget_monthly_total_label">मासिक कुल बजट (%1$s)</string>
+    <string name="budget_fuel_label">ईंधन बजट (%1$s)</string>
+    <string name="budget_expenses_label">खर्च बजट (%1$s)</string>
+    <string name="budget_expense_subcategories">खर्च उप-श्रेणियाँ</string>
+    <string name="budget_saved_toast">बजट सेटिंग्स सहेजी गईं</string>
+    <string name="budget_new_vehicle_toggle">नए वाहन के लिए बजट योजना</string>
+    <string name="budget_new_vehicle_sub">मासिक ईएमआई, ईंधन, खर्च और डाउन-पेमेंट बचत का अनुमान लगाएँ</string>
+    <string name="budget_nv_price">अपेक्षित वाहन कीमत (%1$s)</string>
+    <string name="budget_nv_down_payment">डाउन पेमेंट / अग्रिम (%1$s)</string>
+    <string name="budget_nv_emi">अनुमानित मासिक ईएमआई (%1$s)</string>
+    <string name="budget_nv_fuel">मासिक ईंधन अनुमान (%1$s)</string>
+    <string name="budget_nv_expenses">मासिक खर्च अनुमान (%1$s)</string>
+    <string name="budget_nv_horizon_months">बचत के लिए लक्ष्य महीने</string>
+    <string name="budget_nv_monthly_ownership">मासिक स्वामित्व: %1$s</string>
+    <string name="budget_nv_monthly_savings">डाउन-पेमेंट बचत: %1$s / माह</string>
+    <string name="budget_nv_total_target">कुल मासिक लक्ष्य: %1$s</string>
+    <string name="budget_nv_saved_toast">नए वाहन की बजट योजना सहेजी गई</string>
 </resources>

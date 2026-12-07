@@ -6,7 +6,7 @@ An offline-first Android app (Kotlin + Jetpack Compose) that tracks what your ca
 - **Home**: spend for a chosen period (with change vs the previous period), fuel / service / cost-per-km tiles, combined all-vehicles totals, a **Needs attention** list, monthly and per-category budgets, quick hide-amounts toggle, fuel insights, the ongoing trip and charts. A speed-dial "+" adds fuel, an expense or a trip (most recently used first).
 - **Timeline**: unified chronological feed across fuel, costs, maintenance, document expiries and trips, with sort menu, collapsible filters, and expandable multi-item bills.
 - **Fuel**: fill-ups and EV charging with live price per litre/kWh, tank-to-tank mileage (km/L, L/100 km, mpg or km/kWh), best/worst mileage, next fill-up forecast, sort menu, collapsible filters, filtered CSV export, receipts and OCR.
-- **Costs**: expenses (service, spares, insurance, tolls, fines, food, accommodation...) with spend-sorted category chips, sort menu, collapsible filters, bulk select (delete, re-categorise, link to trip), and filtered CSV export.
+- **Expenses**: expenses (service, spares, insurance, tolls, fines, food, accommodation...) with spend-sorted category chips, sort menu, collapsible filters, bulk select (delete, re-categorise, link to trip), and filtered CSV export.
 - **More**: hub with a **Needs attention** section at the top and shortcuts to **Reminders and Maintenance**, **Documents**, **Trips**, **Garage**, **Value** (depreciation), and **Settings** (also reachable from the top-bar bell and gear icons).
 - **Android Auto**: a glanceable summary (odometer, what needs attention, next service, documents, fuel economy, total cost). Information only, and document numbers are never shown.
 

@@ -39,7 +39,11 @@ import com.carcoststats.app.data.model.AppThemeMode
 import com.carcoststats.app.data.model.CarProfile
 import com.carcoststats.app.data.model.DateRange
 import com.carcoststats.app.data.model.EconomyUnit
+import com.carcoststats.app.data.model.ExpenseCategory
+import com.carcoststats.app.data.model.ExpenseLog
+import com.carcoststats.app.data.model.FuelLog
 import com.carcoststats.app.data.model.NumberStyle
+import com.carcoststats.app.domain.costs.NewVehicleBudgetPlan
 import com.carcoststats.app.domain.depreciation.GlobalDepreciationSettings
 
 /**
@@ -76,6 +80,18 @@ fun SettingsScreen(
     onGetCsvExport: () -> String,
     autoBackupPassphraseSet: Boolean = false,
     onSetAutoBackupPassphrase: (String?) -> Unit = {},
+    fuelLogs: List<FuelLog> = emptyList(),
+    expenseLogs: List<ExpenseLog> = emptyList(),
+    monthlyBudget: Double = 0.0,
+    fuelBudget: Double = 0.0,
+    expensesBudget: Double = 0.0,
+    subcategoryBudgets: Map<ExpenseCategory, Double> = emptyMap(),
+    onSaveMonthlyBudget: (Double) -> Unit = {},
+    onSaveFuelBudget: (Double) -> Unit = {},
+    onSaveExpensesBudget: (Double) -> Unit = {},
+    onSaveSubcategoryBudget: (ExpenseCategory, Double) -> Unit = { _, _ -> },
+    newVehiclePlan: NewVehicleBudgetPlan = NewVehicleBudgetPlan(),
+    onSaveNewVehiclePlan: (NewVehicleBudgetPlan) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -105,6 +121,7 @@ fun SettingsScreen(
     ) { uri -> uri?.let(onImportCsvUri) }
 
     var expandGeneral by remember { mutableStateOf(true) }
+    var expandBudget by remember { mutableStateOf(false) }
     var expandAppearance by remember { mutableStateOf(false) }
     var expandBackup by remember { mutableStateOf(false) }
     var expandSecurity by remember { mutableStateOf(false) }
@@ -122,6 +139,26 @@ fun SettingsScreen(
                 onSetCurrency = onSetCurrency,
                 onSetEconomyUnit = onSetEconomyUnit,
                 onSetNumberStyle = onSetNumberStyle
+            )
+        }
+        item {
+            BudgetSettingsSection(
+                expanded = expandBudget,
+                onToggle = { expandBudget = !expandBudget },
+                context = context,
+                currencySymbol = profile.currencySymbol,
+                fuelLogs = fuelLogs,
+                expenseLogs = expenseLogs,
+                monthlyBudget = monthlyBudget,
+                fuelBudget = fuelBudget,
+                expensesBudget = expensesBudget,
+                subcategoryBudgets = subcategoryBudgets,
+                onSaveMonthlyBudget = onSaveMonthlyBudget,
+                onSaveFuelBudget = onSaveFuelBudget,
+                onSaveExpensesBudget = onSaveExpensesBudget,
+                onSaveSubcategoryBudget = onSaveSubcategoryBudget,
+                newVehiclePlan = newVehiclePlan,
+                onSaveNewVehiclePlan = onSaveNewVehiclePlan
             )
         }
         item {

@@ -389,51 +389,6 @@ fun DashboardScreen(
                         )
                     }
 
-                    HeroBudgetLine(
-                        budget = monthlyBudget,
-                        spentThisMonth = spentMonth,
-                        currency = cur,
-                        onEdit = { showBudgetDialog = true }
-                    )
-                    val thisMonthPrefix = remember { java.time.YearMonth.now().toString() }
-                    val catBudgetStatuses = remember(state.expenseLogs, categoryBudgets, thisMonthPrefix) {
-                        computeCategoryBudgets(state.expenseLogs, categoryBudgets, thisMonthPrefix)
-                    }
-                    if (catBudgetStatuses.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            catBudgetStatuses.forEach { st ->
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(st.category.label, style = MaterialTheme.typography.labelSmall, color = quiet)
-                                        Text(
-                                            stringResource(
-                                                R.string.budget_category_spent,
-                                                maskAmount(formatCurrency(st.spent, cur), hideAmounts),
-                                                maskAmount(formatCurrency(st.budget, cur), hideAmounts)
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (st.overBudget) sem.critical else fg
-                                        )
-                                    }
-                                    LinearProgressIndicator(
-                                        progress = { st.fraction.coerceIn(0f, 1f) },
-                                        modifier = Modifier.fillMaxWidth().height(5.dp),
-                                        color = if (st.overBudget) sem.critical else MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    androidx.compose.material3.TextButton(
-                        onClick = { showCategoryBudgetDialog = true },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 2.dp)
-                    ) {
-                        Text(stringResource(R.string.budget_set_category_budgets), style = MaterialTheme.typography.labelMedium)
-                    }
-
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
                     Row(

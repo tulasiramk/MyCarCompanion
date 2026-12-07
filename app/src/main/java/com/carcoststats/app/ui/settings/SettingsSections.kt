@@ -41,7 +41,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.text.input.KeyboardType
 import com.carcoststats.app.R
+import com.carcoststats.app.data.model.ExpenseCategory
+import com.carcoststats.app.data.model.ExpenseLog
+import com.carcoststats.app.data.model.FuelLog
+import com.carcoststats.app.domain.costs.NewVehicleBudgetPlan
+import com.carcoststats.app.domain.costs.computeBudgetOverview
+import com.carcoststats.app.domain.costs.planNewVehicleBudget
+import com.carcoststats.app.ui.common.formatCurrency
 import com.carcoststats.app.data.model.AppColorScheme
 import com.carcoststats.app.data.model.AppTextSize
 import com.carcoststats.app.data.model.AppThemeMode
@@ -607,4 +620,231 @@ internal fun AndroidAutoSettingsSection(
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(stringResource(R.string.auto_open_android_auto)) }
             }
+}
+
+@Composable
+internal fun BudgetSettingsSection(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    context: Context,
+    currencySymbol: String,
+    fuelLogs: List<FuelLog>,
+    expenseLogs: List<ExpenseLog>,
+    monthlyBudget: Double,
+    fuelBudget: Double,
+    expensesBudget: Double,
+    subcategoryBudgets: Map<ExpenseCategory, Double>,
+    onSaveMonthlyBudget: (Double) -> Unit,
+    onSaveFuelBudget: (Double) -> Unit,
+    onSaveExpensesBudget: (Double) -> Unit,
+    onSaveSubcategoryBudget: (ExpenseCategory, Double) -> Unit,
+    newVehiclePlan: NewVehicleBudgetPlan,
+    onSaveNewVehiclePlan: (NewVehicleBudgetPlan) -> Unit
+) {
+    val thisMonth = remember { java.time.YearMonth.now().toString() }
+    val overview = remember(fuelLogs, expenseLogs, monthlyBudget, fuelBudget, expensesBudget, subcategoryBudgets, thisMonth) {
+        computeBudgetOverview(fuelLogs, expenseLogs, monthlyBudget, fuelBudget, expensesBudget, subcategoryBudgets, thisMonth)
+    }
+    fun fmt(v: Double) = if (v > 0.0) (if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()) else ""
+
+    var totalText by remember(monthlyBudget) { mutableStateOf(fmt(monthlyBudget)) }
+    var fuelText by remember(fuelBudget) { mutableStateOf(fmt(fuelBudget)) }
+    var expText by remember(expensesBudget) { mutableStateOf(fmt(expensesBudget)) }
+    var subDrafts by remember(subcategoryBudgets) {
+        mutableStateOf(ExpenseCategory.entries.associateWith { fmt(subcategoryBudgets[it] ?: 0.0) })
+    }
+    var expandSubcategories by remember { mutableStateOf(false) }
+
+    var nvEnabled by remember(newVehiclePlan.enabled) { mutableStateOf(newVehiclePlan.enabled) }
+    var nvPrice by remember(newVehiclePlan.vehiclePrice) { mutableStateOf(fmt(newVehiclePlan.vehiclePrice)) }
+    var nvDown by remember(newVehiclePlan.downPayment) { mutableStateOf(fmt(newVehiclePlan.downPayment)) }
+    var nvEmi by remember(newVehiclePlan.monthlyEmi) { mutableStateOf(fmt(newVehiclePlan.monthlyEmi)) }
+    var nvFuel by remember(newVehiclePlan.monthlyFuel) { mutableStateOf(fmt(newVehiclePlan.monthlyFuel)) }
+    var nvExp by remember(newVehiclePlan.monthlyExpenses) { mutableStateOf(fmt(newVehiclePlan.monthlyExpenses)) }
+    var nvMonths by remember(newVehiclePlan.horizonMonths) { mutableStateOf(newVehiclePlan.horizonMonths.toString()) }
+
+    FolderCard(
+        title = stringResource(R.string.budget_settings_title),
+        subtitle = stringResource(R.string.budget_settings_subtitle),
+        expanded = expanded,
+        onToggle = onToggle
+    ) {
+        OutlinedTextField(
+            value = totalText,
+            onValueChange = { totalText = it.filter { c -> c.isDigit() || c == '.' } },
+            label = { Text(stringResource(R.string.budget_monthly_total_label, currencySymbol)) },
+            placeholder = { Text(stringResource(R.string.budget_none_placeholder)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        OutlinedTextField(
+            value = fuelText,
+            onValueChange = { fuelText = it.filter { c -> c.isDigit() || c == '.' } },
+            label = { Text(stringResource(R.string.budget_fuel_label, currencySymbol)) },
+            placeholder = { Text(stringResource(R.string.budget_none_placeholder)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (overview.fuelBudget > 0.0) {
+            Text(
+                stringResource(R.string.budget_category_spent, formatCurrency(overview.fuelSpent, currencySymbol), formatCurrency(overview.fuelBudget, currencySymbol)),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            LinearProgressIndicator(
+                progress = { overview.fuelFraction.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(5.dp)
+            )
+        }
+
+        OutlinedTextField(
+            value = expText,
+            onValueChange = { expText = it.filter { c -> c.isDigit() || c == '.' } },
+            label = { Text(stringResource(R.string.budget_expenses_label, currencySymbol)) },
+            placeholder = { Text(stringResource(R.string.budget_none_placeholder)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (overview.expensesBudget > 0.0) {
+            Text(
+                stringResource(R.string.budget_category_spent, formatCurrency(overview.expensesSpent, currencySymbol), formatCurrency(overview.expensesBudget, currencySymbol)),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            LinearProgressIndicator(
+                progress = { overview.expensesFraction.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(5.dp)
+            )
+        }
+
+        TextButton(onClick = { expandSubcategories = !expandSubcategories }) {
+            Text(stringResource(R.string.budget_expense_subcategories) + if (expandSubcategories) " ▲" else " ▼")
+        }
+        if (expandSubcategories) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                overview.subcategoryStatuses.forEach { st ->
+                    OutlinedTextField(
+                        value = subDrafts[st.category].orEmpty(),
+                        onValueChange = { v -> subDrafts = subDrafts + (st.category to v.filter { c -> c.isDigit() || c == '.' }) },
+                        label = { Text("${st.category.label} ($currencySymbol) • ${formatCurrency(st.spent, currencySymbol)}") },
+                        placeholder = { Text(stringResource(R.string.budget_none_placeholder)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        Button(
+            onClick = {
+                onSaveMonthlyBudget(totalText.toDoubleOrNull() ?: 0.0)
+                onSaveFuelBudget(fuelText.toDoubleOrNull() ?: 0.0)
+                onSaveExpensesBudget(expText.toDoubleOrNull() ?: 0.0)
+                ExpenseCategory.entries.forEach { cat ->
+                    onSaveSubcategoryBudget(cat, subDrafts[cat]?.toDoubleOrNull() ?: 0.0)
+                }
+                Toast.makeText(context, context.getString(R.string.budget_saved_toast), Toast.LENGTH_SHORT).show()
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(stringResource(R.string.common_save)) }
+
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.budget_new_vehicle_toggle), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.budget_new_vehicle_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = nvEnabled, onCheckedChange = { nvEnabled = it })
+        }
+
+        if (nvEnabled) {
+            val draftPlan = NewVehicleBudgetPlan(
+                enabled = true,
+                vehiclePrice = nvPrice.toDoubleOrNull() ?: 0.0,
+                downPayment = nvDown.toDoubleOrNull() ?: 0.0,
+                monthlyEmi = nvEmi.toDoubleOrNull() ?: 0.0,
+                monthlyFuel = nvFuel.toDoubleOrNull() ?: 0.0,
+                monthlyExpenses = nvExp.toDoubleOrNull() ?: 0.0,
+                horizonMonths = (nvMonths.toIntOrNull() ?: 12).coerceAtLeast(1)
+            )
+            val summary = planNewVehicleBudget(draftPlan)
+            OutlinedTextField(
+                value = nvPrice,
+                onValueChange = { nvPrice = it.filter { c -> c.isDigit() || c == '.' } },
+                label = { Text(stringResource(R.string.budget_nv_price, currencySymbol)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = nvDown,
+                onValueChange = { nvDown = it.filter { c -> c.isDigit() || c == '.' } },
+                label = { Text(stringResource(R.string.budget_nv_down_payment, currencySymbol)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = nvEmi,
+                onValueChange = { nvEmi = it.filter { c -> c.isDigit() || c == '.' } },
+                label = { Text(stringResource(R.string.budget_nv_emi, currencySymbol)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = nvFuel,
+                    onValueChange = { nvFuel = it.filter { c -> c.isDigit() || c == '.' } },
+                    label = { Text(stringResource(R.string.budget_nv_fuel, currencySymbol)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = nvExp,
+                    onValueChange = { nvExp = it.filter { c -> c.isDigit() || c == '.' } },
+                    label = { Text(stringResource(R.string.budget_nv_expenses, currencySymbol)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            OutlinedTextField(
+                value = nvMonths,
+                onValueChange = { nvMonths = it.filter(Char::isDigit) },
+                label = { Text(stringResource(R.string.budget_nv_horizon_months)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.budget_nv_monthly_ownership, formatCurrency(summary.monthlyOwnershipSpend, currencySymbol)), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.budget_nv_monthly_savings, formatCurrency(summary.monthlySavingsForDownPayment, currencySymbol)), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.budget_nv_total_target, formatCurrency(summary.totalMonthlyTarget, currencySymbol)), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+            }
+            OutlinedButton(
+                onClick = {
+                    onSaveNewVehiclePlan(draftPlan)
+                    Toast.makeText(context, context.getString(R.string.budget_nv_saved_toast), Toast.LENGTH_SHORT).show()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.common_save)) }
+        } else if (newVehiclePlan.enabled) {
+            OutlinedButton(
+                onClick = { onSaveNewVehiclePlan(newVehiclePlan.copy(enabled = false)) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.common_save)) }
+        }
+    }
 }

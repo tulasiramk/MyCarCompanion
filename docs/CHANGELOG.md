@@ -5,10 +5,10 @@
 Same application ID. No database version change.
 
 **Housekeeping**
-- Updated `README.md` for the 5-tab layout (`Home`, `Timeline`, `Fuel`, `Costs`, `More`) and added Compose UI smoke tests for the sort menu and collapsible filters in `UiSmokeTest`.
+- Updated `README.md` for the 5-tab layout (`Home`, `Timeline`, `Fuel`, `Expenses`, `More`) and added Compose UI smoke tests for the sort menu and collapsible filters in `UiSmokeTest`.
 
 **New features**
-- **Bulk select on Costs**: multi-select mode to delete (with undo), re-categorise, or link selected expenses to a trip.
+- **Bulk select on Expenses**: multi-select mode to delete (with undo), re-categorise, or link selected expenses to a trip.
 - **Per-category monthly budgets**: set monthly targets per `ExpenseCategory` and view progress bars on Home (`computeCategoryBudgets`).
 - **Separate reminder notification channels**: `service_reminders_urgent` (high importance) for overdue and today's items vs `service_reminders` for upcoming items.
 - **Quick "hide amounts" toggle on Home**: eye icon on the Home summary card masks monetary totals (`maskAmount`).
@@ -23,26 +23,26 @@ Same application ID. No database version change.
 
 **UX polish**
 - **Undo snackbar on every swipe/delete path**: added `UndoEvent` support to `MaintenanceViewModel.deleteMaintenanceRecord`, `VehicleViewModel.deleteDocument` and `TripsViewModel.deleteTrip`, plus long-press Edit / Delete menus on `FuelLogCard` and `ExpenseLogCard`.
-- **Richer empty states** (`EmptyStateView`): added icon + one-line explanation + primary action across Costs, Fuel, Trips, Documents and Reminders.
+- **Richer empty states** (`EmptyStateView`): added icon + one-line explanation + primary action across Expenses, Fuel, Trips, Documents and Reminders.
 - **Collapsible Settings sections**: split `SettingsScreen` into `SettingsSections.kt` (`General`, `Appearance`, `Depreciation defaults`, `Data & backup`, `Security`, `Android Auto`).
 - **Last-used vehicle first**: `orderVehiclesLastUsedFirst()` puts the active and recently used vehicles at the top of the vehicle switcher.
 - New test: `orderVehiclesLastUsedFirstPlacesActiveAndRecentFirst` in `ListSortTest`.
 
 **Needs-attention view & filtered CSV export**
 - **Unified Needs-attention screen** (`NeedsAttentionScreen` / `MoreDestination.ATTENTION`): groups reminders, maintenance due, document expiries and insurance renewals under Overdue, Due soon and Upcoming, reachable from the More hub's "View all" action.
-- **Filtered CSV export on Costs & Fuel** (`FilteredCsvExport`): exports only the currently visible entries (respecting search, date range, category and sort order), reusing `CsvImport.csvField` escaping and formula-defusing.
+- **Filtered CSV export on Expenses & Fuel** (`FilteredCsvExport`): exports only the currently visible entries (respecting search, date range, category and sort order), reusing `CsvImport.csvField` escaping and formula-defusing.
 - New tests: `FilteredCsvExportTest` and `groupAttentionBySeverityOrdersUrgencyAndOmitsEmpty` in `AttentionLogicTest`.
 
 **Navigation & More hub**
 - **Needs attention on More hub**: `MoreHubScreen` now shows `attentionItems()` at the top; tapping an item opens the matching screen.
-- **Origin-aware Back navigation**: `NavigationState` and `NavigationActions` track the origin stack so Back returns to where you came from (Home, Fuel/Costs/Timeline via the bell or Settings icon, or More hub).
+- **Origin-aware Back navigation**: `NavigationState` and `NavigationActions` track the origin stack so Back returns to where you came from (Home, Fuel/Expenses/Timeline via the bell or Settings icon, or More hub).
 - **Hub order & MRU speed-dial**: More hub items are ordered by use (Reminders & Maintenance, Documents, Trips, Garage, Value, Settings), and the Home/Timeline `+` speed-dial puts the most recently used action first.
 - New test: `NavigationActionsTest`.
 
 **Sorting & Filtering**
-- **Sort menu on Costs, Fuel and Timeline** (`SortOrder`, `CostSortOrder`, `FuelSortOrder`): sort by newest, oldest, highest cost or lowest cost, plus **By category** on Costs and **Price per litre** (or kWh/kg) on Fuel. Month headers only appear when sorted by date, and stay ordered under both newest-first and oldest-first.
+- **Sort menu on Expenses, Fuel and Timeline** (`SortOrder`, `CostSortOrder`, `FuelSortOrder`): sort by newest, oldest, highest cost or lowest cost, plus **By category** on Expenses and **Price per litre** (or kWh/kg) on Fuel. Month headers only appear when sorted by date, and stay ordered under both newest-first and oldest-first.
 - **Collapsible filters & top-bar search**: search collapses into a top-bar icon and date/category chips collapse into a Filters toggle so the first list entry stays visible on small phones; filter and sort choices persist across tab switches in each screen's ViewModel.
-- **Costs category chips**: replaced the category dropdown with horizontal chips sorted by total spend descending, showing entry counts.
+- **Expenses category chips**: replaced the category dropdown with horizontal chips sorted by total spend descending, showing entry counts.
 - New tests: `ListSortTest` and `timelineSortAndMonthGrouping` in `TimelineAndBillTest`.
 
 **Fixes**

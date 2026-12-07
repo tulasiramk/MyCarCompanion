@@ -418,7 +418,12 @@ fun AppNavGraph(
                             state = state,
                             onOpenAttention = actions::openAttention
                         )
-                        MoreDestination.SETTINGS -> SettingsScreen(
+                        MoreDestination.SETTINGS -> {
+                            val fuelBudgets by dashboardVm.fuelBudgets.collectAsState()
+                            val expensesBudgets by dashboardVm.expensesBudgets.collectAsState()
+                            val catBudgets by dashboardVm.categoryBudgets.collectAsState()
+                            val nvPlan by dashboardVm.newVehiclePlan.collectAsState()
+                            SettingsScreen(
                             profile = state.carProfile,
                             themeMode = themeMode,
                             colorScheme = colorScheme,
@@ -446,8 +451,21 @@ fun AppNavGraph(
                             autoBackupPassphraseSet = settingsVm.autoBackupPassphraseSet.collectAsState().value,
                             onSetAutoBackupPassphrase = settingsVm::setAutoBackupPassphrase,
                             globalDepreciation = globalDepreciation,
-                            onSaveGlobalDepreciation = depreciationVm::saveGlobalDepreciation
+                            onSaveGlobalDepreciation = depreciationVm::saveGlobalDepreciation,
+                            fuelLogs = state.fuelLogs.map { it.log },
+                            expenseLogs = state.expenseLogs,
+                            monthlyBudget = monthlyBudgets[state.activeVehicleId] ?: 0.0,
+                            fuelBudget = fuelBudgets[state.activeVehicleId] ?: 0.0,
+                            expensesBudget = expensesBudgets[state.activeVehicleId] ?: 0.0,
+                            subcategoryBudgets = catBudgets[state.activeVehicleId].orEmpty(),
+                            onSaveMonthlyBudget = { dashboardVm.setMonthlyBudget(state.activeVehicleId, it) },
+                            onSaveFuelBudget = { dashboardVm.setFuelBudget(state.activeVehicleId, it) },
+                            onSaveExpensesBudget = { dashboardVm.setExpensesBudget(state.activeVehicleId, it) },
+                            onSaveSubcategoryBudget = { cat, amt -> dashboardVm.setCategoryBudget(state.activeVehicleId, cat, amt) },
+                            newVehiclePlan = nvPlan,
+                            onSaveNewVehiclePlan = dashboardVm::saveNewVehiclePlan
                         )
+                        }
                     }
                 }
             }

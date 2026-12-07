@@ -10,6 +10,7 @@ import com.carcoststats.app.data.db.CarCostRepository
 import com.carcoststats.app.data.model.DateFormatOption
 import com.carcoststats.app.data.model.DateRange
 import com.carcoststats.app.data.model.ExpenseCategory
+import com.carcoststats.app.domain.costs.NewVehicleBudgetPlan
 import com.carcoststats.app.data.model.SortOrder
 import com.carcoststats.app.domain.costs.TimelineKind
 import com.carcoststats.app.platform.widget.QuickAddWidgetProvider
@@ -41,6 +42,15 @@ class DashboardViewModel(
 
     private val _categoryBudgets = MutableStateFlow(loadCategoryBudgets())
     val categoryBudgets: StateFlow<Map<Long, Map<ExpenseCategory, Double>>> = _categoryBudgets.asStateFlow()
+
+    private val _fuelBudgets = MutableStateFlow(loadPrefMap("fuel_budget_"))
+    val fuelBudgets: StateFlow<Map<Long, Double>> = _fuelBudgets.asStateFlow()
+
+    private val _expensesBudgets = MutableStateFlow(loadPrefMap("expenses_budget_"))
+    val expensesBudgets: StateFlow<Map<Long, Double>> = _expensesBudgets.asStateFlow()
+
+    private val _newVehiclePlan = MutableStateFlow(loadNewVehiclePlan())
+    val newVehiclePlan: StateFlow<NewVehicleBudgetPlan> = _newVehiclePlan.asStateFlow()
 
     private val _hideAmounts = MutableStateFlow(prefs.getBoolean("hide_amounts", false))
     val hideAmounts: StateFlow<Boolean> = _hideAmounts.asStateFlow()
@@ -99,7 +109,7 @@ class DashboardViewModel(
             }
         }
         viewModelScope.launch {
-            AppEventBus.restoreCompleted.collect { _monthlyBudgets.value = loadMonthlyBudgets(); _categoryBudgets.value = loadCategoryBudgets()
+            AppEventBus.restoreCompleted.collect { _monthlyBudgets.value = loadMonthlyBudgets(); _fuelBudgets.value = loadPrefMap("fuel_budget_"); _expensesBudgets.value = loadPrefMap("expenses_budget_"); _categoryBudgets.value = loadCategoryBudgets()
         runCatching { QuickAddWidgetProvider.refresh(appContext) } }
         }
         runCatching { Scheduler.ensureScheduled(appContext) }
@@ -156,6 +166,55 @@ class DashboardViewModel(
         if (amount > 0.0) prefs.edit().putString(key, amount.toString()).apply()
         else prefs.edit().remove(key).apply()
         _categoryBudgets.value = loadCategoryBudgets()
+    }
+
+    private fun loadPrefMap(prefix: String): Map<Long, Double> {
+        val out = mutableMapOf<Long, Double>()
+        prefs.all.forEach { (key, value) ->
+            if (key.startsWith(prefix)) {
+                val id = key.removePrefix(prefix).toLongOrNull()
+                val amount = (value as? String)?.toDoubleOrNull()
+                if (id != null && amount != null && amount > 0.0) out[id] = amount
+            }
+        }
+        return out
+    }
+
+    fun setFuelBudget(vehicleId: Long, amount: Double) {
+        val key = "fuel_budget_$vehicleId"
+        if (amount > 0.0) prefs.edit().putString(key, amount.toString()).apply()
+        else prefs.edit().remove(key).apply()
+        _fuelBudgets.value = loadPrefMap("fuel_budget_")
+    }
+
+    fun setExpensesBudget(vehicleId: Long, amount: Double) {
+        val key = "expenses_budget_$vehicleId"
+        if (amount > 0.0) prefs.edit().putString(key, amount.toString()).apply()
+        else prefs.edit().remove(key).apply()
+        _expensesBudgets.value = loadPrefMap("expenses_budget_")
+    }
+
+    private fun loadNewVehiclePlan(): NewVehicleBudgetPlan = NewVehicleBudgetPlan(
+        enabled = prefs.getBoolean("nv_budget_enabled", false),
+        vehiclePrice = prefs.getString("nv_budget_price", null)?.toDoubleOrNull() ?: 0.0,
+        downPayment = prefs.getString("nv_budget_down", null)?.toDoubleOrNull() ?: 0.0,
+        monthlyEmi = prefs.getString("nv_budget_emi", null)?.toDoubleOrNull() ?: 0.0,
+        monthlyFuel = prefs.getString("nv_budget_fuel", null)?.toDoubleOrNull() ?: 0.0,
+        monthlyExpenses = prefs.getString("nv_budget_expenses", null)?.toDoubleOrNull() ?: 0.0,
+        horizonMonths = prefs.getInt("nv_budget_months", 12).coerceAtLeast(1)
+    )
+
+    fun saveNewVehiclePlan(plan: NewVehicleBudgetPlan) {
+        prefs.edit()
+            .putBoolean("nv_budget_enabled", plan.enabled)
+            .putString("nv_budget_price", plan.vehiclePrice.toString())
+            .putString("nv_budget_down", plan.downPayment.toString())
+            .putString("nv_budget_emi", plan.monthlyEmi.toString())
+            .putString("nv_budget_fuel", plan.monthlyFuel.toString())
+            .putString("nv_budget_expenses", plan.monthlyExpenses.toString())
+            .putInt("nv_budget_months", plan.horizonMonths.coerceAtLeast(1))
+            .apply()
+        _newVehiclePlan.value = plan
     }
 
     fun toggleHideAmounts() {
