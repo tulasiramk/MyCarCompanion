@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.maintenance
 
+import com.carcoststats.app.R
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -42,7 +43,7 @@ class MaintenanceViewModel(
             repository.deleteMaintenanceRecord(record)
             AppEventBus.afterDataChange(appContext)
             AppEventBus.emitUndo(
-                UndoEvent("Service record deleted") {
+                UndoEvent(R.string.undo_service_deleted) {
                     repository.addMaintenanceRecord(record.copy(id = 0L, expenseId = 0L), linkedCost)
                     AppEventBus.afterDataChange(appContext)
                 }

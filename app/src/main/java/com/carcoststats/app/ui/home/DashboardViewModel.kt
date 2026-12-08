@@ -54,6 +54,7 @@ class DashboardViewModel(
 
     private val _hideAmounts = MutableStateFlow(prefs.getBoolean("hide_amounts", false))
     val hideAmounts: StateFlow<Boolean> = _hideAmounts.asStateFlow()
+    init { com.carcoststats.app.ui.common.AmountPrivacy.hidden = _hideAmounts.value }
 
     private val _setupCardDismissed = MutableStateFlow(prefs.getBoolean("setup_card_dismissed", false))
     val setupCardDismissed: StateFlow<Boolean> = _setupCardDismissed.asStateFlow()
@@ -221,6 +222,7 @@ class DashboardViewModel(
         val next = !_hideAmounts.value
         prefs.edit().putBoolean("hide_amounts", next).apply()
         _hideAmounts.value = next
+        com.carcoststats.app.ui.common.AmountPrivacy.hidden = next
     }
 
     fun dismissSetupCard() {

@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.vehicle
 
+import com.carcoststats.app.R
 import android.app.Application
 import android.content.Context
 import android.net.Uri
@@ -133,7 +134,7 @@ class VehicleViewModel(
             repository.deleteDocument(doc.id)
             AppEventBus.afterDataChange(appContext)
             AppEventBus.emitUndo(
-                UndoEvent("Document deleted") {
+                UndoEvent(R.string.undo_document_deleted) {
                     repository.addDocument(doc.copy(id = 0L))
                     AppEventBus.afterDataChange(appContext)
                 }

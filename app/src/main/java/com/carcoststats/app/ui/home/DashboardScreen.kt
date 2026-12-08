@@ -74,7 +74,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.FilledTonalButton
@@ -90,11 +93,9 @@ import com.carcoststats.app.domain.costs.attentionItems
 import com.carcoststats.app.domain.costs.fuelTrendInsights
 import com.carcoststats.app.domain.costs.inPreviousPeriod
 import com.carcoststats.app.domain.costs.percentChange
-import com.carcoststats.app.domain.costs.projectMonthSpend
 import com.carcoststats.app.domain.costs.setupChecklist
 import com.carcoststats.app.domain.costs.spentThisMonth
 import com.carcoststats.app.domain.trips.summarizeAllTrips
-import com.carcoststats.app.domain.costs.typicalMonthlySpend
 import com.carcoststats.app.data.model.DateFormatOption
 import com.carcoststats.app.data.model.DateRange
 import com.carcoststats.app.data.model.ExpenseCategory
@@ -130,12 +131,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import com.carcoststats.app.domain.costs.computeCategoryBudgets
-import com.carcoststats.app.ui.common.formatCurrency
+import com.carcoststats.app.ui.common.formatCurrencyMasked as formatCurrency
 import com.carcoststats.app.ui.common.maskAmount
-import com.carcoststats.app.ui.common.formatCurrencyDecimal
+import com.carcoststats.app.ui.common.formatCurrencyDecimalMasked as formatCurrencyDecimal
 import com.carcoststats.app.ui.common.formatDate
 import com.carcoststats.app.ui.common.formatKm
-import com.carcoststats.app.ui.common.formatPerKm
+import com.carcoststats.app.ui.common.formatPerKmMasked as formatPerKm
 import com.carcoststats.app.ui.fuel.FuelPriceChart
 import com.carcoststats.app.ui.fuel.MonthlyFuelChart
 import com.carcoststats.app.ui.fuel.VehicleFuelComparison
@@ -217,7 +218,6 @@ fun DashboardScreen(
     val spentMonth = remember(state.fuelLogs, state.expenseLogs) {
         spentThisMonth(state.fuelLogs.map { it.log.date to it.log.totalCost } + state.expenseLogs.map { it.date to it.cost })
     }
-    val typicalMonth = remember(stats.monthlyBreakdown) { typicalMonthlySpend(stats.monthlyBreakdown) }
     val ongoingTrip = remember(state.trips, state.tripLinks, state.fuelLogs, state.expenseLogs) {
         summarizeAllTrips(state.trips, state.tripLinks, state.fuelLogs.map { it.log }, state.expenseLogs)
             .firstOrNull { it.isOngoing }
@@ -395,9 +395,23 @@ fun DashboardScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        // Tap to set or change the monthly budget. Once a budget exists the spend reads "spent / budget".
+                        Column(modifier = Modifier.weight(1f).clickable { showBudgetDialog = true }) {
                             Text(stringResource(R.string.home_this_month), style = MaterialTheme.typography.labelSmall, color = quiet)
-                            Text(maskAmount(formatCurrency(spentMonth, cur), hideAmounts), style = MaterialTheme.typography.titleSmall, color = fg)
+                            Text(
+                                buildAnnotatedString {
+                                    append(formatCurrency(spentMonth, cur))
+                                    if (monthlyBudget > 0.0) {
+                                        withStyle(SpanStyle(color = quiet.copy(alpha = 0.6f), fontWeight = FontWeight.Normal)) {
+                                            append(" / " + formatCurrency(monthlyBudget, cur))
+                                        }
+                                    }
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = fg,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(stringResource(R.string.home_latest_odo), style = MaterialTheme.typography.labelSmall, color = quiet)
@@ -482,25 +496,16 @@ fun DashboardScreen(
 
         // Everything secondary sits behind one quiet row so Home stays short
         val showChecklist = showSetupCard && setup.any { !it.done }
-        item {
-            InsightsToggle(
-                count = trends.size + (if (showChecklist) 1 else 0) + (if (monthlyBudget <= 0.0) 1 else 0),
-                open = insightsOpen,
-                onToggle = { insightsOpen = !insightsOpen }
-            )
-        }
-        if (insightsOpen) {
-            // Budget detail (the hero shows the short version once a budget is set)
+        if (trends.isNotEmpty() || showChecklist) {
             item {
-                BudgetCard(
-                    budget = monthlyBudget,
-                    spentThisMonth = spentMonth,
-                    projectedMonth = projectMonthSpend(spentMonth),
-                    typicalMonth = typicalMonth,
-                    currency = cur,
-                    onEdit = { showBudgetDialog = true }
+                InsightsToggle(
+                    count = trends.size + (if (showChecklist) 1 else 0),
+                    open = insightsOpen,
+                    onToggle = { insightsOpen = !insightsOpen }
                 )
             }
+        }
+        if (insightsOpen) {
             if (trends.isNotEmpty()) {
                 item { FuelInsightsCard(insights = trends, currency = cur) }
             }

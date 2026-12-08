@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.expenses
 
+import com.carcoststats.app.R
 import android.app.Application
 import android.content.Context
 import android.net.Uri
@@ -202,7 +203,7 @@ class ExpensesViewModel(
             AppEventBus.afterDataChange(appContext)
             if (removed != null) {
                 AppEventBus.emitUndo(
-                    UndoEvent("Expense deleted") {
+                    UndoEvent(R.string.undo_expense_deleted) {
                         repository.addExpenseLog(removed)
                         AppEventBus.afterDataChange(appContext)
                     }
@@ -219,7 +220,7 @@ class ExpensesViewModel(
             AppEventBus.afterDataChange(appContext)
             if (removed.isNotEmpty()) {
                 AppEventBus.emitUndo(
-                    UndoEvent("${removed.size} expense(s) deleted") {
+                    UndoEvent(pluralRes = R.plurals.undo_expenses_deleted, count = removed.size) {
                         removed.forEach { repository.addExpenseLog(it) }
                         AppEventBus.afterDataChange(appContext)
                     }
@@ -243,6 +244,13 @@ class ExpensesViewModel(
                 )
             }
             AppEventBus.afterDataChange(appContext)
+            // Re-categorising clears the catalogue item, so offer a way back to the originals.
+            AppEventBus.emitUndo(
+                UndoEvent(pluralRes = R.plurals.undo_expenses_recategorized, count = targets.size) {
+                    targets.forEach { repository.updateExpenseLog(it) }
+                    AppEventBus.afterDataChange(appContext)
+                }
+            )
         }
     }
 

@@ -131,11 +131,12 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.roundToInt
-import com.carcoststats.app.ui.common.formatCurrency
-import com.carcoststats.app.ui.common.formatCurrencyDecimal
+import com.carcoststats.app.ui.common.AmountPrivacy
+import com.carcoststats.app.ui.common.formatCurrencyMasked as formatCurrency
+import com.carcoststats.app.ui.common.formatCurrencyDecimalMasked as formatCurrencyDecimal
 import com.carcoststats.app.ui.common.formatDate
 import com.carcoststats.app.ui.common.formatKm
-import com.carcoststats.app.ui.common.formatPerKm
+import com.carcoststats.app.ui.common.formatPerKmMasked as formatPerKm
 import com.carcoststats.app.ui.fuel.FuelPriceChart
 import com.carcoststats.app.ui.fuel.MonthlyFuelChart
 import com.carcoststats.app.ui.fuel.VehicleFuelComparison
@@ -283,7 +284,7 @@ internal fun MonthlyChart(
         months.maxOf { it.totalCost }.coerceAtLeast(1.0)
     }
     val chartHeight = 130f
-    val talkBackDesc = remember(months, maxTotal, cur) {
+    val talkBackDesc = remember(months, maxTotal, cur, AmountPrivacy.hidden) {
         val latest = months.lastOrNull()?.let { formatCurrency(it.totalCost, cur) } ?: "--"
         describeMonthlySpendChart(months, formatCurrency(maxTotal, cur), latest)
     }
@@ -578,7 +579,7 @@ internal fun CategoryCard(
             val sel = slices.firstOrNull { it.label == selected }
             val arcs = remember(slices) { buildDonutArcs(slices.map { it.label to it.amount }) }
             val colorByLabel = remember(slices) { slices.associate { it.label to it.color } }
-            val donutDesc = remember(range, arcs, total, cur) {
+            val donutDesc = remember(range, arcs, total, cur, AmountPrivacy.hidden) {
                 describeCategoryDonut(range.label, arcs, formatCurrency(total, cur))
             }
 

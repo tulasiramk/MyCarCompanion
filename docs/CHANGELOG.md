@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.9.5 (versionCode 20)
+
+Same application ID. No database version change.
+
+**Home**
+- **Monthly budget moved into the hero card.** The separate budget card with its progress bar is gone. "This month" now reads *spent / budget* with the budget in faint text; tap it to set or change the budget. Without a budget it shows just the spend.
+- **Hide amounts now covers all of Home**, not only the summary card: tiles, charts, insights and their TalkBack descriptions show dots while hidden. Exports, PDFs, notifications and the widget are never masked.
+
+**Security**
+- **Scheduled-backup passphrase is encrypted at rest** with an Android Keystore AES-256-GCM key (`PassphraseVault`, `AesGcmBox`). Existing plain-text passphrases are migrated automatically on first use. If the passphrase cannot be stored or read, nothing is written in plain text and no unencrypted backup is produced; the user is told to set it again.
+
+**Fixes**
+- Undo messages are localised (`UndoEvent` now carries string resources) and the bulk delete message uses plurals.
+- **Bulk re-categorise can be undone** from the snackbar (it clears the catalogue item, so the original entries are restored).
+- Remaining hardcoded English in the pre-trip button, cost catalogue and insurance-claim field moved to `strings.xml` (English + Hindi).
+- Removed the unused "set a budget" nudge from the Home insights count; the insights toggle is hidden when it would be empty.
+
+**Localisation**
+- Translated the remaining 90 Hindi strings (`garage_*`, `costs_*`, `settings_*`). `StringResourceParityTest` now fails when any Hindi string that has English words in its source is left untranslated.
+- Removed 8 strings left unused by the budget card removal.
+
+**Trips**
+- **Bulk "Link to trip" asks before moving.** If some selected expenses already belong to another trip, a confirmation explains that linking moves them (`countExpensesLinkedElsewhere`).
+
+**Cleanup**
+- Removed the unused `HeroBudgetLine` progress-bar composable.
+
+**Tests**: `AesGcmBoxTest`, `AmountPrivacyTest`, `LinkedElsewhereTest`.
+
 ## 1.9.4 (versionCode 19)
 
 Same application ID. No database version change.
@@ -9,7 +38,7 @@ Same application ID. No database version change.
 
 **New features**
 - **Bulk select on Expenses**: multi-select mode to delete (with undo), re-categorise, or link selected expenses to a trip.
-- **Per-category monthly budgets**: set monthly targets per `ExpenseCategory` and view progress bars on Home (`computeCategoryBudgets`).
+- **Per-category monthly budgets**: set monthly targets per `ExpenseCategory` and see them in Settings (`computeCategoryBudgets`).
 - **Separate reminder notification channels**: `service_reminders_urgent` (high importance) for overdue and today's items vs `service_reminders` for upcoming items.
 - **Quick "hide amounts" toggle on Home**: eye icon on the Home summary card masks monetary totals (`maskAmount`).
 - **Combined all-vehicles totals on Home**: when 2+ active vehicles exist, Home shows combined fuel, other costs, and total spend (`computeAllVehiclesTotals`).

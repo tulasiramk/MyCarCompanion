@@ -45,3 +45,10 @@ enum class TripItemType { FUEL, EXPENSE }
 
 /** Links an existing fuel or expense entry to a trip. An entry belongs to at most one trip. */
 data class TripLink(val tripId: Long, val type: TripItemType, val itemId: Long)
+
+/**
+ * How many of [expenseIds] already belong to a trip other than [targetTripId]. Linking those would
+ * move them, so the UI asks for confirmation first. An entry belongs to at most one trip.
+ */
+fun countExpensesLinkedElsewhere(links: List<TripLink>, expenseIds: Set<Long>, targetTripId: Long): Int =
+    links.count { it.type == TripItemType.EXPENSE && it.itemId in expenseIds && it.tripId != targetTripId }

@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.reminders
 
+import com.carcoststats.app.R
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -88,7 +89,7 @@ class RemindersViewModel(
             AppEventBus.afterDataChange(appContext)
             if (removed != null) {
                 AppEventBus.emitUndo(
-                    UndoEvent("Reminder deleted") {
+                    UndoEvent(R.string.undo_reminder_deleted) {
                         repository.addReminder(removed)
                         AppEventBus.afterDataChange(appContext)
                     }

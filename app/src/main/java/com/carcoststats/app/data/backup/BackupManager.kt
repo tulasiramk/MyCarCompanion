@@ -1,5 +1,6 @@
 package com.carcoststats.app.data.backup
 
+import com.carcoststats.app.platform.security.PassphraseVault
 import android.content.Context
 import android.net.Uri
 import com.carcoststats.app.platform.work.Scheduler
@@ -26,15 +27,47 @@ object BackupManager {
     const val KEY_LAST_SUCCESS = "auto_backup_last_success"
     const val KEY_LAST_ERROR = "auto_backup_last_error"
     const val KEY_DIRTY_SEQ = "auto_backup_dirty_seq"
+    /** Pre-1.9.5 builds kept the passphrase as plain text under this key; it is migrated and removed. */
     const val KEY_AUTO_PASSPHRASE = "auto_backup_passphrase"
+    /** Passphrase sealed with an Android Keystore key (see PassphraseVault). */
+    const val KEY_AUTO_PASSPHRASE_ENC = "auto_backup_passphrase_enc"
 
-    fun getAutoBackupPassphrase(context: Context): String? =
-        prefs(context).getString(KEY_AUTO_PASSPHRASE, null)?.takeIf { it.isNotEmpty() }
+    /** True when a scheduled-backup passphrase is configured, even if it cannot be read right now. */
+    fun hasAutoBackupPassphrase(context: Context): Boolean {
+        val p = prefs(context)
+        return !p.getString(KEY_AUTO_PASSPHRASE_ENC, null).isNullOrEmpty() ||
+            !p.getString(KEY_AUTO_PASSPHRASE, null).isNullOrEmpty()
+    }
 
-    fun setAutoBackupPassphrase(context: Context, passphrase: String?) {
+    /**
+     * The decrypted passphrase, or null if none is set or the Keystore key is gone. Callers that
+     * need to tell those apart use [hasAutoBackupPassphrase]. Never falls back to plain text.
+     */
+    fun getAutoBackupPassphrase(context: Context): String? {
+        migrateLegacyPassphrase(context)
+        val sealed = prefs(context).getString(KEY_AUTO_PASSPHRASE_ENC, null)?.takeIf { it.isNotEmpty() } ?: return null
+        return PassphraseVault.decrypt(sealed)
+    }
+
+    /** Returns false when the passphrase could not be stored securely; nothing is saved in that case. */
+    fun setAutoBackupPassphrase(context: Context, passphrase: String?): Boolean {
         val clean = passphrase?.takeIf { it.isNotEmpty() }
-        if (clean != null) prefs(context).edit().putString(KEY_AUTO_PASSPHRASE, clean).apply()
-        else prefs(context).edit().remove(KEY_AUTO_PASSPHRASE).apply()
+        val edit = prefs(context).edit()
+        if (clean == null) {
+            edit.remove(KEY_AUTO_PASSPHRASE).remove(KEY_AUTO_PASSPHRASE_ENC).apply()
+            PassphraseVault.deleteKey()
+            return true
+        }
+        val sealed = PassphraseVault.encrypt(clean) ?: return false
+        edit.putString(KEY_AUTO_PASSPHRASE_ENC, sealed).remove(KEY_AUTO_PASSPHRASE).apply()
+        return true
+    }
+
+    private fun migrateLegacyPassphrase(context: Context) {
+        val p = prefs(context)
+        val legacy = p.getString(KEY_AUTO_PASSPHRASE, null)?.takeIf { it.isNotEmpty() } ?: return
+        val sealed = PassphraseVault.encrypt(legacy) ?: return   // keep the old value rather than lose the setting
+        p.edit().putString(KEY_AUTO_PASSPHRASE_ENC, sealed).remove(KEY_AUTO_PASSPHRASE).apply()
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

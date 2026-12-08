@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.fuel
 
+import com.carcoststats.app.R
 import android.app.Application
 import android.content.Context
 import android.net.Uri
@@ -114,7 +115,7 @@ class FuelViewModel(
             AppEventBus.afterDataChange(appContext)
             if (removed != null) {
                 AppEventBus.emitUndo(
-                    UndoEvent(if (removed.isKwh) "Charge entry deleted" else "Fuel entry deleted") {
+                    UndoEvent(if (removed.isKwh) R.string.undo_charge_deleted else R.string.undo_fuel_deleted) {
                         repository.addFuelLog(removed)
                         AppEventBus.afterDataChange(appContext)
                     }

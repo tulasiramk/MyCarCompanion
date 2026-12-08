@@ -67,8 +67,8 @@ import com.carcoststats.app.ui.theme.SemanticTone
 import com.carcoststats.app.ui.theme.StatusBadge
 import com.carcoststats.app.ui.theme.TealSecondary
 import com.carcoststats.app.ui.theme.semanticColors
-import com.carcoststats.app.ui.common.formatCurrency
-import com.carcoststats.app.ui.common.formatCurrencyDecimal
+import com.carcoststats.app.ui.common.formatCurrencyMasked as formatCurrency
+import com.carcoststats.app.ui.common.formatCurrencyDecimalMasked as formatCurrencyDecimal
 
 // Cards shown on the Home (Stats) screen between the summary and the charts. Each one only
 // appears when it has something useful to say.
@@ -208,85 +208,6 @@ fun OngoingTripCard(
                     modifier = Modifier.weight(1f)
                 )
                 Switch(checked = autoAdd, onCheckedChange = onAutoAddChange)
-            }
-        }
-    }
-}
-
-/** This month's spend against an optional monthly budget, plus a typical-month reference. */
-@Composable
-fun BudgetCard(
-    budget: Double,
-    spentThisMonth: Double,
-    projectedMonth: Double?,
-    typicalMonth: Double?,
-    currency: String,
-    onEdit: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    FlatCard(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.clickable(onClick = onEdit).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            if (budget <= 0.0) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.home_this_month), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            buildString {
-                                append(stringResource(R.string.home_spent, formatCurrency(spentThisMonth, currency)))
-                                if (typicalMonth != null) append(" \u2022 " + stringResource(R.string.home_typical_month, formatCurrency(typicalMonth, currency)))
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    TextButton(onClick = onEdit) { Text(stringResource(R.string.home_set_budget)) }
-                }
-            } else {
-                val status = BudgetStatus(budget, spentThisMonth)
-                val color = when (status.level) {
-                    BudgetLevel.OK -> MaterialTheme.colorScheme.primary
-                    BudgetLevel.NEAR -> AmberAccent
-                    BudgetLevel.OVER -> CoralRepair
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.home_monthly_budget), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        stringResource(R.string.home_of_budget, formatCurrency(spentThisMonth, currency), formatCurrency(budget, currency)),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(status.fraction.toFloat().coerceIn(0.02f, 1f))
-                            .background(color, RoundedCornerShape(4.dp))
-                    )
-                }
-                val remaining = status.remaining
-                Text(
-                    if (remaining >= 0) stringResource(R.string.home_left_this_month, formatCurrency(remaining, currency))
-                    else stringResource(R.string.home_over_budget_by, formatCurrency(-remaining, currency)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (status.level == BudgetLevel.OVER) CoralRepair else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (projectedMonth != null) {
-                    Text(
-                        stringResource(R.string.home_pace_estimate, formatCurrency(projectedMonth, currency)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
         }
     }
@@ -446,46 +367,7 @@ fun FuelInsightsCard(
 }
 
 
-/** One thin budget line for the hero card: spent of budget with a slim progress bar. Tap to edit. */
-@Composable
-fun HeroBudgetLine(
-    budget: Double,
-    spentThisMonth: Double,
-    currency: String,
-    onEdit: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    if (budget <= 0.0) return
-    val status = BudgetStatus(budget, spentThisMonth)
-    val color = when (status.level) {
-        BudgetLevel.OK -> MaterialTheme.colorScheme.primary
-        BudgetLevel.NEAR -> AmberAccent
-        BudgetLevel.OVER -> CoralRepair
-    }
-    Column(
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onEdit).padding(vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.home_this_month), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                if (status.remaining >= 0) stringResource(R.string.home_left_of_budget, formatCurrency(status.remaining, currency), formatCurrency(budget, currency))
-                else stringResource(R.string.home_over_budget_by, formatCurrency(-status.remaining, currency)),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (status.level == BudgetLevel.OVER) CoralRepair else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Box(
-            modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            Box(
-                modifier = Modifier.fillMaxHeight().fillMaxWidth(status.fraction.toFloat().coerceIn(0.02f, 1f)).background(color, RoundedCornerShape(2.dp))
-            )
-        }
-    }
-}
-
-/** Single quiet row that opens or closes the secondary Home cards (budget details, insights, checklist). */
+/** Single quiet row that opens or closes the secondary Home cards (insights, checklist). */
 @Composable
 fun InsightsToggle(
     count: Int,

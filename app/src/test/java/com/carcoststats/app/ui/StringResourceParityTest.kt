@@ -47,13 +47,17 @@ class StringResourceParityTest {
     }
 
     @Test
-    fun hindiTripStringsAreTranslated() {
+    fun everyHindiStringWithEnglishWordsIsTranslated() {
+        val en = entries(resFile("values"))
         val hi = entries(resFile("values-hi"))
         val devanagari = Regex("""[\u0900-\u097F]""")
+        val placeholdersAndEscapes = Regex("""%\d+\$[sd]|\\.|&\w+;""")
+        val latinWord = Regex("""[A-Za-z]{3,}""")
         val untranslated = hi.filter { (key, value) ->
-            key.startsWith("trips_") && !devanagari.containsMatchIn(value)
+            val source = en[key] ?: return@filter false
+            latinWord.containsMatchIn(source.replace(placeholdersAndEscapes, "")) && !devanagari.containsMatchIn(value)
         }.keys
-        assertTrue("Untranslated trips_* keys in values-hi: $untranslated", untranslated.isEmpty())
+        assertTrue("Untranslated keys in values-hi: $untranslated", untranslated.isEmpty())
     }
 
     @Test

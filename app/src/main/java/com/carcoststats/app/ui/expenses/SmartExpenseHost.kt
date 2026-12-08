@@ -323,7 +323,7 @@ private fun BillLineRowWithHints(
                     FilterChip(selected = false, onClick = { pick(c) }, label = { Text(chipLabel, maxLines = 1) })
                 }
             }
-            TextButton(onClick = onBrowse) { Text("Browse all categories") }
+            TextButton(onClick = onBrowse) { Text(stringResource(R.string.catalogue_browse_all)) }
         }
 
         line.choice?.let { c ->
@@ -641,7 +641,7 @@ private fun SmartExpenseSheet(
                     OutlinedTextField(
                         value = draft.insuranceClaim,
                         onValueChange = { v -> onDraft(draft.copy(insuranceClaim = amountFilter(draft.insuranceClaim, v))); error = null },
-                        label = { Text("Insurance claim paid by insurer ($currencySymbol)") },
+                        label = { Text(stringResource(R.string.costs_insurance_claim_paid_by_insurer_amount, currencySymbol)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()

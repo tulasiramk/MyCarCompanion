@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.common
 
+import com.carcoststats.app.R
 import android.content.Context
 import com.carcoststats.app.data.backup.BackupManager
 import com.carcoststats.app.platform.widget.QuickAddWidgetProvider
@@ -12,7 +13,12 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Shown as a snackbar after a delete; [undo] puts the entry back. */
-data class UndoEvent(val message: String, val undo: suspend () -> Unit)
+data class UndoEvent(
+    @androidx.annotation.StringRes val messageRes: Int = 0,
+    @androidx.annotation.PluralsRes val pluralRes: Int = 0,
+    val count: Int = 0,
+    val undo: suspend () -> Unit
+)
 
 /** Lightweight shared event & status bus across feature ViewModels. */
 object AppEventBus {

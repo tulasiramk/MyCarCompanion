@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.trips
 
+import com.carcoststats.app.R
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
@@ -46,7 +47,7 @@ class TripsViewModel(
             AppEventBus.afterDataChange(appContext)
             if (removed != null) {
                 AppEventBus.emitUndo(
-                    UndoEvent("Trip deleted") {
+                    UndoEvent(R.string.undo_trip_deleted) {
                         repository.addTrip(removed.copy(id = 0L))
                         AppEventBus.afterDataChange(appContext)
                     }

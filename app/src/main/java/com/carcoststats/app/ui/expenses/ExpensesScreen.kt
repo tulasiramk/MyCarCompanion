@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.carcoststats.app.R
@@ -56,6 +57,7 @@ import com.carcoststats.app.data.db.ExpenseMigration
 import com.carcoststats.app.data.catalogue.NewExpense
 import com.carcoststats.app.data.catalogue.TRIP_PERSONAL_LABEL
 import com.carcoststats.app.data.trips.Trip
+import com.carcoststats.app.data.trips.countExpensesLinkedElsewhere
 import com.carcoststats.app.data.catalogue.expenseGroupLabel
 import com.carcoststats.app.data.catalogue.insuranceEndDateForEdit
 import com.carcoststats.app.data.model.DateFormatOption
@@ -131,6 +133,7 @@ fun ExpensesScreen(
     var showBulkDeleteConfirm by remember { mutableStateOf(false) }
     var showBulkCategoryDialog by remember { mutableStateOf(false) }
     var showBulkTripDialog by remember { mutableStateOf(false) }
+    var pendingMoveTrip by remember { mutableStateOf<Trip?>(null) }
     // Things entered before, offered as one-tap suggestions in the add dialog
     val recentTitles = remember(state.expenseLogs) {
         state.expenseLogs.groupBy { it.category }
@@ -577,10 +580,15 @@ fun ExpensesScreen(
                         state.trips.forEach { trip ->
                             TextButton(
                                 onClick = {
-                                    onBulkLinkTrip(selectedIds, trip.id)
-                                    showBulkTripDialog = false
-                                    selectionMode = false
-                                    selectedIds = emptySet()
+                                    if (countExpensesLinkedElsewhere(state.tripLinks, selectedIds, trip.id) > 0) {
+                                        // Some are already in another trip: ask before moving them.
+                                        pendingMoveTrip = trip
+                                    } else {
+                                        onBulkLinkTrip(selectedIds, trip.id)
+                                        showBulkTripDialog = false
+                                        selectionMode = false
+                                        selectedIds = emptySet()
+                                    }
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -593,6 +601,27 @@ fun ExpensesScreen(
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { showBulkTripDialog = false }) { Text(stringResource(R.string.common_cancel)) }
+            }
+        )
+    }
+
+    pendingMoveTrip?.let { trip ->
+        val movedCount = countExpensesLinkedElsewhere(state.tripLinks, selectedIds, trip.id)
+        AlertDialog(
+            onDismissRequest = { pendingMoveTrip = null },
+            title = { Text(stringResource(R.string.costs_link_trip_move_title)) },
+            text = { Text(pluralStringResource(R.plurals.costs_link_trip_move_body, movedCount, movedCount, trip.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onBulkLinkTrip(selectedIds, trip.id)
+                    pendingMoveTrip = null
+                    showBulkTripDialog = false
+                    selectionMode = false
+                    selectedIds = emptySet()
+                }) { Text(stringResource(R.string.costs_link_trip_move_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingMoveTrip = null }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }

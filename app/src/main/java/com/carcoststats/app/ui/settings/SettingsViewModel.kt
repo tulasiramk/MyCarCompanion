@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.settings
 
+import com.carcoststats.app.R
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -58,12 +59,13 @@ class SettingsViewModel(
     private val _autoBackupUri = MutableStateFlow(prefs.getString(BackupManager.KEY_URI, null))
     val autoBackupUri: StateFlow<String?> = _autoBackupUri.asStateFlow()
 
-    private val _autoBackupPassphraseSet = MutableStateFlow(BackupManager.getAutoBackupPassphrase(appContext) != null)
+    private val _autoBackupPassphraseSet = MutableStateFlow(BackupManager.hasAutoBackupPassphrase(appContext))
     val autoBackupPassphraseSet: StateFlow<Boolean> = _autoBackupPassphraseSet.asStateFlow()
 
     fun setAutoBackupPassphrase(passphrase: String?) {
-        BackupManager.setAutoBackupPassphrase(appContext, passphrase)
-        _autoBackupPassphraseSet.value = BackupManager.getAutoBackupPassphrase(appContext) != null
+        val saved = BackupManager.setAutoBackupPassphrase(appContext, passphrase)
+        if (!saved) _backupStatus.value = appContext.getString(R.string.settings_auto_encrypt_failed)
+        _autoBackupPassphraseSet.value = BackupManager.hasAutoBackupPassphrase(appContext)
         if (_autoBackupEnabled.value && _autoBackupUri.value != null) {
             BackupManager.onDataChanged(appContext)
         }

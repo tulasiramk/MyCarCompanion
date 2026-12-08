@@ -174,7 +174,7 @@ internal fun TripFormDialog(
                     )
                 }
                 if (initial == null) {
-                    androidx.compose.material3.TextButton(onClick = { showChecklist = true }) { Text("Pre-trip checklist") }
+                    androidx.compose.material3.TextButton(onClick = { showChecklist = true }) { Text(stringResource(R.string.trips_pre_trip_checklist)) }
                 }
                 if (showChecklist) PreTripChecklistDialog(onDismiss = { showChecklist = false })
             }

@@ -297,7 +297,7 @@ fun CostCataloguePickerSheet(
     pendingPurposeItem?.let { item ->
         AlertDialog(
             onDismissRequest = { pendingPurposeItem = null },
-            title = { Text("Purpose of \"${item.name}\"") },
+            title = { Text(stringResource(R.string.catalogue_purpose_title, item.name)) },
             text = {
                 Text(
                     "Is this replacing/repairing existing vehicle equipment (Running Cost) or installing an additional upgrade/accessory (Ownership Cost)?"
@@ -532,7 +532,7 @@ private fun CustomCatalogueItemDialog(
             }) { Text(stringResource(R.string.costs_use_item)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
         }
     )
 }

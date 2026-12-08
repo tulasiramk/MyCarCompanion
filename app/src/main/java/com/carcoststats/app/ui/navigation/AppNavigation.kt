@@ -164,7 +164,11 @@ fun AppNavigation(
     LaunchedEffect(Unit) {
         dashboardVm.undoEvents.collect { event ->
             val result = snackbarHostState.showSnackbar(
-                message = event.message,
+                message = if (event.pluralRes != 0) {
+                    context.resources.getQuantityString(event.pluralRes, event.count, event.count)
+                } else {
+                    context.getString(event.messageRes)
+                },
                 actionLabel = context.getString(R.string.nav_undo),
                 duration = SnackbarDuration.Long
             )
