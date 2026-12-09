@@ -62,6 +62,8 @@ import com.carcoststats.app.domain.fuel.PricePoint
 import com.carcoststats.app.domain.fuel.VehicleFuelSummary
 import com.carcoststats.app.ui.common.formatCurrency
 import com.carcoststats.app.ui.common.formatCurrencyDecimal
+import com.carcoststats.app.ui.common.formatCurrencyDecimalMasked
+import com.carcoststats.app.ui.common.formatCurrencyMasked
 import com.carcoststats.app.ui.common.formatDate
 import com.carcoststats.app.ui.theme.AmberAccent
 import com.carcoststats.app.ui.theme.FlatCard
@@ -80,8 +82,11 @@ private fun fuelMonthLabel(key: String): String = runCatching {
 fun MonthlyFuelChart(
     months: List<MonthlyFuel>,
     cur: String,
-    allFuelLogs: List<FuelLog> = emptyList()
+    allFuelLogs: List<FuelLog> = emptyList(),
+    maskAmounts: Boolean = false
 ) {
+    val fmtCurrency = if (maskAmounts) ::formatCurrencyMasked else ::formatCurrency
+    val fmtDecimal = if (maskAmounts) ::formatCurrencyDecimalMasked else ::formatCurrencyDecimal
     var selected by remember(months) { mutableIntStateOf(-1) }
     var compareYoY by remember { mutableStateOf(false) }
     val isEv = DisplayUnits.fuelType.isElectric
@@ -93,8 +98,8 @@ fun MonthlyFuelChart(
     } else {
         months.maxOf { it.cost }.coerceAtLeast(1.0)
     }
-    val talkBackDesc = remember(months, isEv, maxCost, cur) {
-        describeMonthlyFuelChart(months, isEv, formatCurrency(maxCost, cur))
+    val talkBackDesc = remember(months, isEv, maxCost, cur, maskAmounts) {
+        describeMonthlyFuelChart(months, isEv, fmtCurrency(maxCost, cur))
     }
 
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
@@ -129,16 +134,16 @@ fun MonthlyFuelChart(
                     Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                         Text(
                             if (compareYoY && selYoy != null) {
-                                stringResource(R.string.fuel_chart_yoy_month, fuelMonthLabel(sel.month), formatCurrency(sel.cost, cur), formatCurrency(selYoy.previousAmount, cur))
+                                stringResource(R.string.fuel_chart_yoy_month, fuelMonthLabel(sel.month), fmtCurrency(sel.cost, cur), fmtCurrency(selYoy.previousAmount, cur))
                             } else {
-                                "${fuelMonthLabel(sel.month)}: ${formatCurrency(sel.cost, cur)}"
+                                "${fuelMonthLabel(sel.month)}: ${fmtCurrency(sel.cost, cur)}"
                             },
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            "${formatQuantity(sel.liters)} • ${pluralStringResource(if (isEv) R.plurals.fuel_chart_charges_count else R.plurals.fuel_chart_fills_count, sel.fills, sel.fills)} • avg ${formatCurrencyDecimal(sel.avgPricePerLiter, cur)}$priceUnitSuffix",
+                            "${formatQuantity(sel.liters)} • ${pluralStringResource(if (isEv) R.plurals.fuel_chart_charges_count else R.plurals.fuel_chart_fills_count, sel.fills, sel.fills)} • avg ${fmtDecimal(sel.avgPricePerLiter, cur)}$priceUnitSuffix",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -233,8 +238,8 @@ fun MonthlyFuelChart(
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(stringResource(R.string.home_mid_val, formatCurrency(maxCost / 2, cur)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(R.string.home_max_val, formatCurrency(maxCost, cur)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.home_mid_val, fmtCurrency(maxCost / 2, cur)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.home_max_val, fmtCurrency(maxCost, cur)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -251,7 +256,13 @@ private fun ChartLegendChip(color: Color, label: String) {
 
 /** Price per litre/kWh over time. Tap or drag to inspect an entry with a tooltip. */
 @Composable
-fun FuelPriceChart(points: List<PricePoint>, cur: String, dateFormat: DateFormatOption) {
+fun FuelPriceChart(
+    points: List<PricePoint>,
+    cur: String,
+    dateFormat: DateFormatOption,
+    maskAmounts: Boolean = false
+) {
+    val fmtDecimal = if (maskAmounts) ::formatCurrencyDecimalMasked else ::formatCurrencyDecimal
     var selected by remember(points) { mutableIntStateOf(points.size - 1) }
     val n = points.size
     val minV = points.minOf { it.pricePerLiter }
@@ -260,13 +271,13 @@ fun FuelPriceChart(points: List<PricePoint>, cur: String, dateFormat: DateFormat
     val isEv = DisplayUnits.fuelType.isElectric
     val si = selected.coerceIn(0, (n - 1).coerceAtLeast(0))
     val p = points[si]
-    val talkBackDesc = remember(points, isEv, minV, maxV, cur) {
+    val talkBackDesc = remember(points, isEv, minV, maxV, cur, maskAmounts) {
         describePriceChart(
             points = points,
             isElectric = isEv,
-            formattedMin = "${formatCurrencyDecimal(minV, cur)}$priceUnitSuffix",
-            formattedMax = "${formatCurrencyDecimal(maxV, cur)}$priceUnitSuffix",
-            formattedLatest = "${formatCurrencyDecimal(points.last().pricePerLiter, cur)}$priceUnitSuffix"
+            formattedMin = "${fmtDecimal(minV, cur)}$priceUnitSuffix",
+            formattedMax = "${fmtDecimal(maxV, cur)}$priceUnitSuffix",
+            formattedLatest = "${fmtDecimal(points.last().pricePerLiter, cur)}$priceUnitSuffix"
         )
     }
 
@@ -278,7 +289,7 @@ fun FuelPriceChart(points: List<PricePoint>, cur: String, dateFormat: DateFormat
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text(
-                    "${formatDate(p.date, dateFormat)} • ${formatCurrencyDecimal(p.pricePerLiter, cur)}$priceUnitSuffix",
+                    "${formatDate(p.date, dateFormat)} • ${fmtDecimal(p.pricePerLiter, cur)}$priceUnitSuffix",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     fontWeight = FontWeight.SemiBold,
@@ -287,8 +298,8 @@ fun FuelPriceChart(points: List<PricePoint>, cur: String, dateFormat: DateFormat
             }
             val gridColor = MaterialTheme.colorScheme.outlineVariant
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(stringResource(R.string.home_min_val, "${formatCurrencyDecimal(minV, cur)}$priceUnitSuffix"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(R.string.home_max_val, "${formatCurrencyDecimal(maxV, cur)}$priceUnitSuffix"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.home_min_val, "${fmtDecimal(minV, cur)}$priceUnitSuffix"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.home_max_val, "${fmtDecimal(maxV, cur)}$priceUnitSuffix"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Canvas(
                 modifier = Modifier.fillMaxWidth().height(110.dp)
@@ -332,7 +343,9 @@ fun FuelPriceChart(points: List<PricePoint>, cur: String, dateFormat: DateFormat
 
 /** Side-by-side fuel/charging figures for every vehicle (shown only when there are two or more). */
 @Composable
-fun VehicleFuelComparison(summaries: List<VehicleFuelSummary>, cur: String) {
+fun VehicleFuelComparison(summaries: List<VehicleFuelSummary>, cur: String, maskAmounts: Boolean = false) {
+    val fmtCurrency = if (maskAmounts) ::formatCurrencyMasked else ::formatCurrency
+    val fmtDecimal = if (maskAmounts) ::formatCurrencyDecimalMasked else ::formatCurrencyDecimal
     FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.fuel_vehicle_comparison), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -345,14 +358,15 @@ fun VehicleFuelComparison(summaries: List<VehicleFuelSummary>, cur: String) {
                         buildString {
                             append(v.kmPerLiter?.let { formatEconomy(it, fuelType = v.fuelType) } ?: "$vUnit --")
                             append(" • ")
-                            append(v.costPerKm?.let { "${formatCurrencyDecimal(it, cur)}/km" } ?: "cost/km --")
+                            append(v.costPerKm?.let { "${fmtDecimal(it, cur)}/km" } ?: "cost/km --")
                             append(" • ")
-                            append(if (v.avgPricePerLiter > 0) "${formatCurrencyDecimal(v.avgPricePerLiter, cur)}$vPriceSuffix" else "price --")
+                            append(if (v.avgPricePerLiter > 0) "${fmtDecimal(v.avgPricePerLiter, cur)}$vPriceSuffix" else "price --")
                         },
                         style = MaterialTheme.typography.bodySmall
                     )
+                    val fillsCount = pluralStringResource(if (v.fuelType.isElectric) R.plurals.fuel_chart_charges_count else R.plurals.fuel_chart_fills_count, v.fills, v.fills)
                     Text(
-                        "${formatCurrency(v.avgMonthlySpend, cur)}/month • ${formatCurrency(v.totalCost, cur)} total • ${v.fills} ${if (v.fuelType.isElectric) "charges" else "fill-ups"}",
+                        "${fmtCurrency(v.avgMonthlySpend, cur)}/month • ${fmtCurrency(v.totalCost, cur)} total • $fillsCount",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

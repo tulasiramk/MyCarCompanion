@@ -275,20 +275,31 @@ fun ExpensesScreen(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            stringResource(R.string.costs_selected_count, selectedIds.size),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = {
-                                selectedIds = if (selectedIds.size == filtered.size) emptySet() else filtered.map { it.id }.toSet()
-                            }) { Text(stringResource(R.string.costs_select_all)) }
+                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                stringResource(R.string.costs_selected_count, selectedIds.size),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = {
+                                    selectedIds = if (selectedIds.size == filtered.size) emptySet() else filtered.map { it.id }.toSet()
+                                }) { Text(stringResource(R.string.costs_select_all)) }
+                                IconButton(onClick = { selectionMode = false; selectedIds = emptySet() }) {
+                                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_cancel))
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             TextButton(
                                 enabled = selectedIds.isNotEmpty(),
                                 onClick = { showBulkCategoryDialog = true }
@@ -301,9 +312,6 @@ fun ExpensesScreen(
                                 enabled = selectedIds.isNotEmpty(),
                                 onClick = { showBulkDeleteConfirm = true }
                             ) { Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.common_delete), tint = MaterialTheme.colorScheme.error) }
-                            IconButton(onClick = { selectionMode = false; selectedIds = emptySet() }) {
-                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_cancel))
-                            }
                         }
                     }
                 }

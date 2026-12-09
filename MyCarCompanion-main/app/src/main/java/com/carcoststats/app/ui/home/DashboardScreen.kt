@@ -102,6 +102,7 @@ import com.carcoststats.app.data.model.ExpenseCategory
 import com.carcoststats.app.data.model.MonthlyCostSummary
 import com.carcoststats.app.data.reminders.ReminderStage
 import com.carcoststats.app.domain.fuel.fillsWithoutOdometer
+import com.carcoststats.app.data.catalogue.AccountingClassification
 import com.carcoststats.app.domain.costs.VehicleCostCalculator
 import com.carcoststats.app.domain.costs.VehicleCostOptions
 import com.carcoststats.app.domain.costs.VehicleCostStandard
@@ -185,8 +186,14 @@ fun DashboardScreen(
     val periodFuel = remember(state.fuelLogs, range) {
         state.fuelLogs.map { it.log }.filter { inDateRange(it.date, range) }
     }
-    val periodExpenses = remember(state.expenseLogs, range) {
-        state.expenseLogs.filter { inDateRange(it.date, range) }
+    val reportableExpenses = remember(state.expenseLogs, costOptions) {
+        state.expenseLogs.filter {
+            val cls = VehicleCostCalculator.classifyExpense(it, costOptions)
+            cls == AccountingClassification.RUNNING_COST || cls == AccountingClassification.OWNERSHIP_COST
+        }
+    }
+    val periodExpenses = remember(reportableExpenses, range) {
+        reportableExpenses.filter { inDateRange(it.date, range) }
     }
     val fuelTotal = remember(periodFuel) { periodFuel.sumOf { it.totalCost } }
     val otherTotal = remember(periodExpenses) { periodExpenses.sumOf { it.cost } }
@@ -209,15 +216,15 @@ fun DashboardScreen(
         buildSlices(periodFuel.map { EntryLine(it.date, it.station.ifBlank { DisplayUnits.fuelType.fillName }, it.totalCost) }, periodExpenses, fuelLabel = DisplayUnits.fuelType.tabLabel)
     }
 
-    val previousTotal = remember(state.fuelLogs, state.expenseLogs, range) {
+    val previousTotal = remember(state.fuelLogs, reportableExpenses, range) {
         state.fuelLogs.filter { inPreviousPeriod(it.log.date, range) }.sumOf { it.log.totalCost } +
-            state.expenseLogs.filter { inPreviousPeriod(it.date, range) }.sumOf { it.cost }
+            reportableExpenses.filter { inPreviousPeriod(it.date, range) }.sumOf { it.cost }
     }
     val periodChange = if (range == DateRange.ALL) null else percentChange(periodTotal, previousTotal)
 
     val attention = remember(state) { state.attentionItems() }
-    val spentMonth = remember(state.fuelLogs, state.expenseLogs) {
-        spentThisMonth(state.fuelLogs.map { it.log.date to it.log.totalCost } + state.expenseLogs.map { it.date to it.cost })
+    val spentMonth = remember(state.fuelLogs, reportableExpenses) {
+        spentThisMonth(state.fuelLogs.map { it.log.date to it.log.totalCost } + reportableExpenses.map { it.date to it.cost })
     }
     val ongoingTrip = remember(state.trips, state.tripLinks, state.fuelLogs, state.expenseLogs) {
         summarizeAllTrips(state.trips, state.tripLinks, state.fuelLogs.map { it.log }, state.expenseLogs)
@@ -330,12 +337,16 @@ fun DashboardScreen(
                                 overdueCount > 0 -> StatusBadge(
                                     text = stringResource(R.string.home_overdue_count, overdueCount),
                                     tone = SemanticTone.CRITICAL,
-                                    modifier = Modifier.clickable { onOpenAttention(attention.first().kind) }
+                                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
+                                        onOpenAttention(attention.firstOrNull { it.severity == AttentionSeverity.OVERDUE }?.kind ?: attention.first().kind)
+                                    }
                                 )
                                 dueSoonCount > 0 -> StatusBadge(
                                     text = stringResource(R.string.home_due_soon_count, dueSoonCount),
                                     tone = SemanticTone.WARNING,
-                                    modifier = Modifier.clickable { onOpenAttention(attention.first().kind) }
+                                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
+                                        onOpenAttention(attention.firstOrNull { it.severity == AttentionSeverity.DUE_SOON }?.kind ?: attention.first().kind)
+                                    }
                                 )
                                 else -> StatusBadge(text = stringResource(R.string.home_up_to_date), tone = SemanticTone.HEALTHY)
                             }
@@ -612,9 +623,9 @@ fun DashboardScreen(
                             )
                         }
                     }
-                    if (monthly.size >= 2) item { MonthlyFuelChart(monthly, cur, rawFuel) }
-                    if (prices.size >= 2) item { FuelPriceChart(prices, cur, dateFormat) }
-                    if (state.vehicleFuelSummaries.size > 1) item { VehicleFuelComparison(state.vehicleFuelSummaries, cur) }
+                    if (monthly.size >= 2) item { MonthlyFuelChart(monthly, cur, rawFuel, maskAmounts = hideAmounts) }
+                    if (prices.size >= 2) item { FuelPriceChart(prices, cur, dateFormat, maskAmounts = hideAmounts) }
+                    if (state.vehicleFuelSummaries.size > 1) item { VehicleFuelComparison(state.vehicleFuelSummaries, cur, maskAmounts = hideAmounts) }
                 }
                 if (points.size >= 2) {
                     item { EconomyChart(points, dateFormat) }
@@ -628,7 +639,8 @@ fun DashboardScreen(
                     }
                 }
                 item {
-                    ExpandCard(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_charging_totals else R.string.home_fuel_totals), "${state.fuelLogs.size} ${if (DisplayUnits.fuelType.isElectric) "charges" else "fill-ups"} • ${formatQuantity(stats.totalFuelLiters, 0)}") {
+                    val fuelCountLabel = pluralStringResource(if (DisplayUnits.fuelType.isElectric) R.plurals.fuel_chart_charges_count else R.plurals.fuel_chart_fills_count, state.fuelLogs.size, state.fuelLogs.size)
+                    ExpandCard(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_charging_totals else R.string.home_fuel_totals), "$fuelCountLabel • ${formatQuantity(stats.totalFuelLiters, 0)}") {
                         KeyValue(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_total_charging_spent else R.string.home_total_fuel_spent), formatCurrency(stats.totalFuelCost, cur), bold = true)
                         KeyValue(stringResource(R.string.home_total_unit, DisplayUnits.fuelType.quantityUnit), formatQuantity(stats.totalFuelLiters, 1))
                         KeyValue(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_energy_cost_per_km else R.string.home_fuel_cost_per_km), formatCurrencyDecimal(stats.fuelCostPerKm, cur))
@@ -647,9 +659,11 @@ fun DashboardScreen(
                         stats.latestPricePerLiter?.let { KeyValue(stringResource(R.string.home_latest_price_unit, priceUnitSuffix), formatCurrencyDecimal(it, cur)) }
                     }
                 }
-                val healthIssues = com.carcoststats.app.domain.health.analyzeDataHealth(
-                    state.fuelLogs.map { it.log }, state.expenseLogs, java.time.LocalDate.now()
-                )
+                val healthIssues = remember(state.fuelLogs, state.expenseLogs) {
+                    com.carcoststats.app.domain.health.analyzeDataHealth(
+                        state.fuelLogs.map { it.log }, state.expenseLogs, java.time.LocalDate.now()
+                    )
+                }
                 if (healthIssues.isNotEmpty()) {
                     item {
                         ExpandCard(

@@ -8,7 +8,6 @@ import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,7 +27,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.carcoststats.app.platform.app.CarApp
-import com.carcoststats.app.R
 import com.carcoststats.app.platform.security.AppLock
 import com.carcoststats.app.ui.navigation.AppNavigation
 import com.carcoststats.app.ui.navigation.AppRoutes
@@ -44,9 +42,16 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         )
-        locked = AppLock.isEnabled(this) && AppLock.canAuthenticate(this)
+        val lockEligible = AppLock.isEnabled(this) && AppLock.canAuthenticate(this)
+        locked = if (savedInstanceState != null) {
+            savedInstanceState.getBoolean(STATE_LOCKED, lockEligible) && lockEligible
+        } else {
+            lockEligible
+        }
+        lastStopElapsed = savedInstanceState?.getLong(STATE_LAST_STOP_ELAPSED, 0L) ?: 0L
         pendingAction = intent?.getStringExtra(EXTRA_QUICK_ACTION)
 
         setContent {
@@ -105,6 +110,12 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_LOCKED, locked)
+        outState.putLong(STATE_LAST_STOP_ELAPSED, lastStopElapsed)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -158,6 +169,8 @@ class MainActivity : FragmentActivity() {
     }
 
     companion object {
+        private const val STATE_LOCKED = "app_locked"
+        private const val STATE_LAST_STOP_ELAPSED = "last_stop_elapsed"
         const val EXTRA_QUICK_ACTION = AppRoutes.EXTRA_QUICK_ACTION
         const val ACTION_ADD_FUEL = AppRoutes.ACTION_ADD_FUEL
         const val ACTION_ADD_EXPENSE = AppRoutes.ACTION_ADD_EXPENSE

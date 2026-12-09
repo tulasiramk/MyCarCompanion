@@ -88,6 +88,7 @@ import com.carcoststats.app.ui.reminders.RemindersScreen
 import com.carcoststats.app.ui.reminders.RemindersViewModel
 import com.carcoststats.app.ui.settings.SettingsScreen
 import com.carcoststats.app.ui.settings.SettingsViewModel
+import com.carcoststats.app.ui.theme.AppRadius
 import com.carcoststats.app.ui.theme.AppSpacing
 import com.carcoststats.app.ui.theme.FlatCard
 import com.carcoststats.app.ui.theme.MaxContentWidth
@@ -526,7 +527,7 @@ internal fun MoreHubScreen(
                     }
                 }
             }
-            items(attention, key = { "att-${it.kind.name}-${it.title}-${it.detail}" }) { item ->
+            items(attention.take(3), key = { "att-${it.kind.name}-${it.title}-${it.detail}" }) { item ->
                 val tone = when (item.severity) {
                     AttentionSeverity.OVERDUE -> SemanticTone.CRITICAL
                     AttentionSeverity.DUE_SOON -> SemanticTone.WARNING
@@ -537,7 +538,7 @@ internal fun MoreHubScreen(
                     AttentionSeverity.DUE_SOON -> stringResource(R.string.home_due_soon)
                     AttentionSeverity.UPCOMING -> stringResource(R.string.timeline_upcoming)
                 }
-                FlatCard(modifier = Modifier.fillMaxWidth().clickable { onOpenAttention(item.kind) }) {
+                FlatCard(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(AppRadius.Card)).clickable { onOpenAttention(item.kind) }) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -568,6 +569,7 @@ internal fun MoreHubScreen(
                     FlatCard(
                         modifier = Modifier
                             .weight(1f)
+                            .clip(RoundedCornerShape(AppRadius.Card))
                             .clickable { onSelect(item.dest) }
                     ) {
                         Column(

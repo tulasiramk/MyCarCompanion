@@ -197,7 +197,10 @@ internal fun StatTile(
 ) {
     FlatCard(
         shape = RoundedCornerShape(AppRadius.Card),
-        modifier = modifier.semantics(mergeDescendants = true) {}.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        modifier = modifier
+            .clip(RoundedCornerShape(AppRadius.Card))
+            .semantics(mergeDescendants = true) {}
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
