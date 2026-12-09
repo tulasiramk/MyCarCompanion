@@ -1105,4 +1105,37 @@
         <item quantity="other">चुने गए खर्चों में से %1$d पहले से दूसरी यात्राओं में हैं। लिंक करने पर वे \"%2$s\" में चले जाएँगे।</item>
     </plurals>
     <string name="costs_link_trip_move_confirm">ले जाएँ और लिंक करें</string>
+    <!-- UI/UX v2.0 redesign & localization polish -->
+    <string name="nav_tools_hub">गैरेज व टूल</string>
+    <string name="nav_quick_fuel_sub">ईंधन, माइलेज व रसीद दर्ज करें</string>
+    <string name="nav_quick_charge_sub">चार्जिंग, kWh व बैटरी दर्ज करें</string>
+    <string name="nav_quick_expense_sub">सर्विस, टोल, पुर्ज़े व बिल</string>
+    <string name="nav_quick_trip_sub">रूट, ईंधन व साझा खर्च ट्रैक करें</string>
+    <string name="fuel_tab_history">इतिहास</string>
+    <string name="fuel_tab_analytics">चार्ट</string>
+    <string name="fuel_odo_delta">पिछले से +%1$d किमी</string>
+    <string name="onboarding_step_label">चरण %1$d / 2</string>
+    <string name="onboarding_fuel_type_label">ईंधन प्रकार</string>
+    <string name="onboarding_add_purchase_optional">खरीद लागत जोड़ें (वैकल्पिक)</string>
+    <string name="onboarding_hide_purchase_optional">खरीद लागत छिपाएँ</string>
+    <string name="onboarding_restore_card_title">क्या आपके पास पहले से बैकअप है?</string>
+    <string name="costs_edit_bill_title">बिल संपादित करें</string>
+    <string name="costs_add_cost_title">खर्च जोड़ें</string>
+    <string name="costs_what_for_hint">किसके लिए? (टोल, सर्विस, पार्किंग…)</string>
+    <string name="costs_item_numbered">आइटम %1$d</string>
+    <string name="costs_add_item_btn">+ आइटम जोड़ें</string>
+    <string name="costs_bill_total">कुल बिल: %1$s</string>
+    <string name="costs_hide_notes">नोट्स छिपाएँ</string>
+    <string name="costs_hide_notes_claim">नोट्स व दावा छिपाएँ</string>
+    <string name="costs_add_notes_opt">नोट्स जोड़ें (वैकल्पिक)</string>
+    <string name="costs_add_notes_claim_opt">नोट्स या बीमा दावा जोड़ें (वैकल्पिक)</string>
+    <string name="costs_save_bill_count">बिल सहेजें (%1$d आइटम)</string>
+    <string name="costs_save_changes">बदलाव सहेजें</string>
+    <string name="costs_save_items_count">%1$d आइटम सहेजें</string>
+    <string name="costs_no_catalogue_match_other">कैटलॉग में मिलान नहीं मिला। इसे \"%1$s\" के रूप में अन्य में सहेजा जाएगा; आप बाद में समीक्षा आवश्यक से सुधार सकते हैं।</string>
+    <string name="costs_no_catalogue_match_auto">कैटलॉग में मिलान नहीं मिला। इसे \"%1$s\" के रूप में सहेजा जाएगा।</string>
+    <string name="costs_trip_spending_hint">यात्रा खर्च • वाहन लागत में नहीं गिना जाता</string>
+    <string name="garage_save_all_changes">अनसहेजे बदलाव सहेजें</string>
+    <string name="garage_unsaved_hint">गैरेज में अनसहेजे बदलाव हैं</string>
+    <string name="home_attention_resolve">खोलें</string>
 </resources>
