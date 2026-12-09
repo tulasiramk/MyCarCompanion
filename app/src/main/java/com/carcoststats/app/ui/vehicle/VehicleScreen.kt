@@ -7,6 +7,7 @@ import com.carcoststats.app.ui.vehicle.components.*
 
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -160,10 +161,15 @@ fun VehicleScreen(
 
     val liveProfile = buildCurrentProfile()
     val cur = liveProfile.currencySymbol
+    val hasUnsavedChanges = liveProfile != profile.copy(
+        name = profile.name.ifBlank { context.getString(R.string.vehicle_default_name) },
+        insuranceTermValue = profile.insuranceTermValue.coerceAtLeast(1)
+    )
 
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = if (hasUnsavedChanges) 88.dp else 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // At a glance: the key facts, so the folders below only need opening to edit
@@ -718,6 +724,43 @@ fun VehicleScreen(
             }
         }
 
+    }
+
+    AnimatedVisibility(
+        visible = hasUnsavedChanges,
+        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            tonalElevation = 4.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    stringResource(R.string.garage_unsaved_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                )
+                Button(
+                    onClick = {
+                        onSaveProfile(liveProfile)
+                        savedBanner = true
+                        Toast.makeText(context, context.getString(R.string.vehicle_details_saved), Toast.LENGTH_SHORT).show()
+                    }
+                ) {
+                    Text(stringResource(R.string.garage_save_all_changes))
+                }
+            }
+        }
+    }
     }
 
     if (showAddVehicleDialog) {
