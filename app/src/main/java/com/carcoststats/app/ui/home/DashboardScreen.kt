@@ -171,6 +171,7 @@ fun DashboardScreen(
     onOpenTrips: () -> Unit = {},
     onSetupStep: (SetupStep) -> Unit = {},
     onOpenBackupSettings: () -> Unit = {},
+    onOpenFuelTab: (() -> Unit)? = null,
     costOptions: VehicleCostOptions = VehicleCostOptions(),
     modifier: Modifier = Modifier
 ) {
@@ -395,7 +396,7 @@ fun DashboardScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // Tap to set or change the monthly budget. Once a budget exists the spend reads "spent / budget".
+                        // Tap to set or change the monthly budget. Once a budget exists the spend reads "spent / budget" + compact pacing bar.
                         Column(modifier = Modifier.weight(1f).clickable { showBudgetDialog = true }) {
                             Text(stringResource(R.string.home_this_month), style = MaterialTheme.typography.labelSmall, color = quiet)
                             Text(
@@ -412,6 +413,29 @@ fun DashboardScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (monthlyBudget > 0.0) {
+                                val pct = (spentMonth / monthlyBudget).toFloat().coerceIn(0f, 1f)
+                                val barColor = when {
+                                    spentMonth >= monthlyBudget -> sem.critical
+                                    spentMonth >= monthlyBudget * 0.8 -> sem.warning
+                                    else -> MaterialTheme.colorScheme.primary
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.85f)
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .fillMaxWidth(pct.coerceAtLeast(0.03f))
+                                            .background(barColor, RoundedCornerShape(2.dp))
+                                    )
+                                }
+                            }
                         }
                         Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(stringResource(R.string.home_latest_odo), style = MaterialTheme.typography.labelSmall, color = quiet)
@@ -465,7 +489,9 @@ fun DashboardScreen(
             val tileFg = MaterialTheme.colorScheme.onSurface
             val showTcoPerKm = periodSummary.depreciation > 0
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile(DisplayUnits.fuelType.tabLabel, formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 0 }
+                StatTile(DisplayUnits.fuelType.tabLabel, formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) {
+                    if (onOpenFuelTab != null) onOpenFuelTab() else tab = 0
+                }
                 StatTile(stringResource(R.string.home_service_and_other), formatCurrency(otherTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 1 }
                 if (showTcoPerKm) {
                     StatTile(VehicleCostStandard.TCO_PER_KM, formatPerKm(periodSummary.tcoPerKm, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 2 }

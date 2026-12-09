@@ -159,6 +159,13 @@ fun NeedsAttentionCard(
                         text = severityLabel(item.severity),
                         tone = severityTone(item.severity)
                     )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        Icons.Default.ChevronRight,
+                        contentDescription = stringResource(R.string.home_attention_resolve),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
             if (items.size > shown.size) {
