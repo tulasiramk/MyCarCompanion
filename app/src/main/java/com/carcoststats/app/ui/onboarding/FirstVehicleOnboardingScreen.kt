@@ -3,8 +3,11 @@ package com.carcoststats.app.ui.onboarding
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -55,8 +58,10 @@ fun FirstVehicleOnboardingScreen(
     var name by remember { mutableStateOf("") }
     var regNo by remember { mutableStateOf("") }
     var make by remember { mutableStateOf("") }
+    var fuelType by remember { mutableStateOf(FuelType.PETROL) }
     var purchaseDate by remember { mutableStateOf(LocalDate.now().toString()) }
     var initialOdo by remember { mutableStateOf("0") }
+    var showPurchaseCosts by remember { mutableStateOf(false) }
     var exShowroom by remember { mutableStateOf("") }
     var regTax by remember { mutableStateOf("") }
     var insurance by remember { mutableStateOf("") }
@@ -93,6 +98,39 @@ fun FirstVehicleOnboardingScreen(
 
         item {
             FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.onboarding_restore_card_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { openBackupLauncher.launch(arrayOf("application/json", "*/*")) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(stringResource(R.string.onboarding_restore_backup), maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { showPasteHistory = true },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                if (pendingHistoryLogs.isEmpty()) stringResource(R.string.onboarding_paste_history)
+                                else pluralStringResource(R.plurals.onboarding_history_ready, pendingHistoryLogs.size, pendingHistoryLogs.size),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    backupStatus?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+
+        item {
+            FlatCard(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.onboarding_vehicle_details), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
@@ -103,6 +141,19 @@ fun FirstVehicleOnboardingScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     com.carcoststats.app.ui.common.MakePicker(make = make, vehicleName = name, onMakeChange = { make = it })
+                    Text(stringResource(R.string.onboarding_fuel_type_label), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FuelType.entries.forEach { ft ->
+                            FilterChip(
+                                selected = fuelType == ft,
+                                onClick = { fuelType = ft },
+                                label = { Text(ft.label) }
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = regNo,
                         onValueChange = { regNo = it },
@@ -128,43 +179,57 @@ fun FirstVehicleOnboardingScreen(
                         )
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    Text(stringResource(R.string.onboarding_purchase_cost_optional), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = exShowroom,
-                            onValueChange = { exShowroom = it },
-                            label = { Text(stringResource(R.string.onboarding_ex_showroom_label)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = regTax,
-                            onValueChange = { regTax = it },
-                            label = { Text(stringResource(R.string.onboarding_reg_tax_label)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
+                    TextButton(
+                        onClick = { showPurchaseCosts = !showPurchaseCosts },
+                        contentPadding = PaddingValues(horizontal = 0.dp)
+                    ) {
+                        Text(
+                            stringResource(
+                                if (showPurchaseCosts) R.string.onboarding_hide_purchase_optional
+                                else R.string.onboarding_add_purchase_optional
+                            )
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = insurance,
-                            onValueChange = { insurance = it },
-                            label = { Text(stringResource(R.string.onboarding_initial_insurance_label)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = accessories,
-                            onValueChange = { accessories = it },
-                            label = { Text(stringResource(R.string.onboarding_accessories_label)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
+                    AnimatedVisibility(visible = showPurchaseCosts) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(stringResource(R.string.onboarding_purchase_cost_optional), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = exShowroom,
+                                    onValueChange = { exShowroom = it },
+                                    label = { Text(stringResource(R.string.onboarding_ex_showroom_label)) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = regTax,
+                                    onValueChange = { regTax = it },
+                                    label = { Text(stringResource(R.string.onboarding_reg_tax_label)) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = insurance,
+                                    onValueChange = { insurance = it },
+                                    label = { Text(stringResource(R.string.onboarding_initial_insurance_label)) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = accessories,
+                                    onValueChange = { accessories = it },
+                                    label = { Text(stringResource(R.string.onboarding_accessories_label)) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
                     }
 
                     errorMsg?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -179,6 +244,7 @@ fun FirstVehicleOnboardingScreen(
                                         name = name.trim(),
                                         registrationNumber = regNo.trim(),
                                         make = make,
+                                        fuelType = fuelType,
                                         purchaseDate = purchaseDate.trim(),
                                         initialOdometerKm = initialOdo.toIntOrNull() ?: 0,
                                         exShowroomPrice = exShowroom.toDoubleOrNull() ?: 0.0,
@@ -199,37 +265,17 @@ fun FirstVehicleOnboardingScreen(
         }
 
         item {
-          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(
-                onClick = { showPasteHistory = true },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    if (pendingHistoryLogs.isEmpty()) stringResource(R.string.onboarding_paste_history)
-                    else pluralStringResource(R.plurals.onboarding_history_ready, pendingHistoryLogs.size, pendingHistoryLogs.size)
-                )
-            }
-            OutlinedButton(
-                onClick = { openBackupLauncher.launch(arrayOf("application/json", "*/*")) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.onboarding_restore_backup))
-            }
             Text(
                 stringResource(R.string.onboarding_restore_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            backupStatus?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            }
-          }
         }
     }
 
     if (showPasteHistory) {
         PasteHistoryDialog(
-            fuelType = FuelType.PETROL,
+            fuelType = fuelType,
             existingLogs = emptyList(),
             avgPrice = 0.0,
             currencySymbol = com.carcoststats.app.data.model.DisplayUnits.currency,
