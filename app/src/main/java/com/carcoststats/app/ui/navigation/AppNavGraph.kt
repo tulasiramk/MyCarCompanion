@@ -13,14 +13,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
@@ -37,6 +40,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -160,6 +164,7 @@ fun AppNavGraph(
                         onOpenTrips = { actions.openMore(MoreDestination.TRIPS) },
                         onSetupStep = actions::openSetupStep,
                         onOpenBackupSettings = { actions.openMore(MoreDestination.SETTINGS) },
+                        onOpenFuelTab = { actions.selectTab(AppTab.FUEL) },
                         costOptions = vehicleVm.getCostOptions(state.activeVehicleId)
                     )
                     }
@@ -554,36 +559,56 @@ internal fun MoreHubScreen(
                 }
             }
         }
-        items(items, key = { it.dest.name }) { item ->
-            FlatCard(modifier = Modifier.fillMaxWidth().clickable { onSelect(item.dest) }) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Box(
+        items(items.chunked(2), key = { row -> row.joinToString("-") { it.dest.name } }) { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.CardSpacing)
+            ) {
+                rowItems.forEach { item ->
+                    FlatCard(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
+                            .weight(1f)
+                            .clickable { onSelect(item.dest) }
                     ) {
-                        Icon(
-                            item.icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    item.icon,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    item.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    item.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(item.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                }
+                if (rowItems.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -606,25 +631,59 @@ internal fun SpeedDialFab(
     }
     if (open) {
         ModalBottomSheet(onDismissRequest = onToggle) {
-            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
-                val fuelLabel = stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_tab_charge else R.string.nav_fuel_fillup)
-                val fuelIcon = if (DisplayUnits.fuelType.isElectric) Icons.Default.EvStation else Icons.Default.LocalGasStation
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    stringResource(R.string.nav_quick_add),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+                val isElectric = DisplayUnits.fuelType.isElectric
+                val fuelLabel = stringResource(if (isElectric) R.string.home_tab_charge else R.string.nav_fuel_fillup)
+                val fuelSub = stringResource(if (isElectric) R.string.nav_quick_charge_sub else R.string.nav_quick_fuel_sub)
+                val fuelIcon = if (isElectric) Icons.Default.EvStation else Icons.Default.LocalGasStation
                 val expenseLabel = stringResource(R.string.nav_expense)
+                val expenseSub = stringResource(R.string.nav_quick_expense_sub)
                 val tripLabel = stringResource(R.string.nav_trip)
+                val tripSub = stringResource(R.string.nav_quick_trip_sub)
                 orderedSpeedDialActions(lastAction).map { kind ->
                     when (kind) {
-                        SpeedDialAction.FUEL -> Triple(fuelLabel, fuelIcon, onFuel)
-                        SpeedDialAction.EXPENSE -> Triple(expenseLabel, Icons.Default.Build, onExpense)
-                        SpeedDialAction.TRIP -> Triple(tripLabel, Icons.Default.DirectionsCar, onTrip)
+                        SpeedDialAction.FUEL -> Triple(fuelLabel to fuelSub, fuelIcon, onFuel)
+                        SpeedDialAction.EXPENSE -> Triple(expenseLabel to expenseSub, Icons.Default.Build, onExpense)
+                        SpeedDialAction.TRIP -> Triple(tripLabel to tripSub, Icons.Default.DirectionsCar, onTrip)
                     }
-                }.forEach { (label, icon, action) ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable(onClick = action).padding(horizontal = 24.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                }.forEach { (labels, icon, action) ->
+                    Surface(
+                        onClick = action,
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Text(label, style = MaterialTheme.typography.bodyLarge)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(labels.first, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                Text(labels.second, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
             }

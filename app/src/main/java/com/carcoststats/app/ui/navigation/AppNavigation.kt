@@ -460,8 +460,10 @@ fun AppNavigation(
                                         )
                                     }
                                 }
-                                IconButton(onClick = { actions.openMore(MoreDestination.SETTINGS) }) {
-                                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.nav_reports_settings))
+                                if (!(navState.currentTab == AppTab.MORE && navState.moreDestination == MoreDestination.SETTINGS)) {
+                                    IconButton(onClick = { actions.openMore(MoreDestination.SETTINGS) }) {
+                                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.nav_reports_settings))
+                                    }
                                 }
                             },
                             colors = topBarColors
