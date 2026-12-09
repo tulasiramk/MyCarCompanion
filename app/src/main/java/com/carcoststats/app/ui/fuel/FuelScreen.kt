@@ -2,7 +2,15 @@ package com.carcoststats.app.ui.fuel
 
 import androidx.compose.material.icons.filled.EvStation
 import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.carcoststats.app.domain.fuel.fuelCostPerKm
+import com.carcoststats.app.domain.fuel.monthlyFuelSpend
+import com.carcoststats.app.domain.fuel.priceTrend
+import com.carcoststats.app.ui.home.components.EconPoint
+import com.carcoststats.app.ui.home.components.EconomyChart
+import com.carcoststats.app.ui.home.components.StatTile
 import com.carcoststats.app.ui.theme.EmptyStateView
+import com.carcoststats.app.ui.theme.SegmentedTabs
 import com.carcoststats.app.ui.theme.SwipeToDeleteRow
 import com.carcoststats.app.data.model.priceUnitSuffix
 import com.carcoststats.app.data.model.formatQuantity
@@ -117,6 +125,7 @@ fun FuelScreen(
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showPasteDialog by remember { mutableStateOf(false) }
     var importResultBanner by remember { mutableStateOf<String?>(null) }
+    var fuelSubTab by rememberSaveable { mutableIntStateOf(0) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val cur = state.carProfile.currencySymbol
     LaunchedEffect(autoOpenAdd) {
@@ -247,49 +256,70 @@ fun FuelScreen(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-            LogFilterBar(
-                query = query,
-                onQueryChange = onQueryChange,
-                range = range,
-                onRangeChange = onRangeChange,
-                placeholder = stringResource(R.string.fuel_search_placeholder),
-                searchExpanded = searchExpanded,
-                filtersExpanded = filtersExpanded,
-                onToggleFilters = onToggleFilters,
-                activeFilterCount = if (range != DateRange.ALL) 1 else 0,
-                sortControl = {
-                    SortMenuButton(
-                        options = FuelSortOrder.entries,
-                        selected = sortOrder,
-                        labelOf = { it.displayLabel() },
-                        onSelect = onSortOrderChange
-                    )
-                }
+            SegmentedTabs(
+                titles = listOf(stringResource(R.string.fuel_tab_history), stringResource(R.string.fuel_tab_analytics)),
+                selectedIndex = fuelSubTab,
+                onSelect = { fuelSubTab = it }
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            if (visibleLogs.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    EmptyStateView(
-                        icon = if (DisplayUnits.fuelType.isElectric) Icons.Default.EvStation else Icons.Default.LocalGasStation,
-                        message = if (state.fuelLogs.isEmpty()) stringResource(R.string.fuel_empty_none, DisplayUnits.fuelType.fillName.lowercase()) else stringResource(R.string.fuel_empty_filtered),
-                        actionLabel = if (state.fuelLogs.isEmpty()) stringResource(R.string.fuel_add_first, DisplayUnits.fuelType.fillName.lowercase()) else null,
-                        onAction = if (state.fuelLogs.isEmpty()) { { showAddDialog = true } } else null,
-                        secondaryActionLabel = if (state.fuelLogs.isEmpty()) stringResource(R.string.fuel_paste_title) else null,
-                        onSecondaryAction = if (state.fuelLogs.isEmpty()) { { showPasteDialog = true } } else null
-                    )
-                }
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 84.dp)
-                ) {
-                    if (sortOrder.isDateSorted) {
-                        visibleLogs.groupBy { it.log.date.take(7) }.forEach { (month, entries) ->
-                            item(key = "month-$month") {
-                                MonthHeader(month, entries.sumOf { it.log.totalCost }, entries.size, cur)
+            if (fuelSubTab == 0) {
+                LogFilterBar(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    range = range,
+                    onRangeChange = onRangeChange,
+                    placeholder = stringResource(R.string.fuel_search_placeholder),
+                    searchExpanded = searchExpanded,
+                    filtersExpanded = filtersExpanded,
+                    onToggleFilters = onToggleFilters,
+                    activeFilterCount = if (range != DateRange.ALL) 1 else 0,
+                    sortControl = {
+                        SortMenuButton(
+                            options = FuelSortOrder.entries,
+                            selected = sortOrder,
+                            labelOf = { it.displayLabel() },
+                            onSelect = onSortOrderChange
+                        )
+                    }
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (visibleLogs.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        EmptyStateView(
+                            icon = if (DisplayUnits.fuelType.isElectric) Icons.Default.EvStation else Icons.Default.LocalGasStation,
+                            message = if (state.fuelLogs.isEmpty()) stringResource(R.string.fuel_empty_none, DisplayUnits.fuelType.fillName.lowercase()) else stringResource(R.string.fuel_empty_filtered),
+                            actionLabel = if (state.fuelLogs.isEmpty()) stringResource(R.string.fuel_add_first, DisplayUnits.fuelType.fillName.lowercase()) else null,
+                            onAction = if (state.fuelLogs.isEmpty()) { { showAddDialog = true } } else null,
+                            secondaryActionLabel = if (state.fuelLogs.isEmpty()) stringResource(R.string.fuel_paste_title) else null,
+                            onSecondaryAction = if (state.fuelLogs.isEmpty()) { { showPasteDialog = true } } else null
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = 84.dp)
+                    ) {
+                        if (sortOrder.isDateSorted) {
+                            visibleLogs.groupBy { it.log.date.take(7) }.forEach { (month, entries) ->
+                                item(key = "month-$month") {
+                                    MonthHeader(month, entries.sumOf { it.log.totalCost }, entries.size, cur)
+                                }
+                                items(entries, key = { it.log.id }) { item ->
+                                    SwipeToDeleteRow(onRequestDelete = { pendingDeleteLog = item.log }) {
+                                        FuelLogCard(
+                                            item = item,
+                                            cur = cur,
+                                            dateFormat = dateFormat,
+                                            onEdit = { editingLog = item.log },
+                                            onRequestDelete = { pendingDeleteLog = item.log }
+                                        )
+                                    }
+                                }
                             }
-                            items(entries, key = { it.log.id }) { item ->
+                        } else {
+                            items(visibleLogs, key = { it.log.id }) { item ->
                                 SwipeToDeleteRow(onRequestDelete = { pendingDeleteLog = item.log }) {
                                     FuelLogCard(
                                         item = item,
@@ -301,18 +331,61 @@ fun FuelScreen(
                                 }
                             }
                         }
-                    } else {
-                        items(visibleLogs, key = { it.log.id }) { item ->
-                            SwipeToDeleteRow(onRequestDelete = { pendingDeleteLog = item.log }) {
-                                FuelLogCard(
-                                    item = item,
-                                    cur = cur,
-                                    dateFormat = dateFormat,
-                                    onEdit = { editingLog = item.log },
-                                    onRequestDelete = { pendingDeleteLog = item.log }
+                    }
+                }
+            } else {
+                val points = remember(state.fuelLogs) {
+                    state.fuelLogs.mapNotNull { item ->
+                        item.economyKmPerLiter?.let { EconPoint(item.log.date, it, item.fillsInSpan) }
+                    }.take(20).reversed()
+                }
+                val costPerKm = remember(allFuelLogs) { fuelCostPerKm(allFuelLogs) }
+                val monthly = remember(allFuelLogs) { monthlyFuelSpend(allFuelLogs).takeLast(12) }
+                val prices = remember(allFuelLogs) { priceTrend(allFuelLogs).takeLast(30) }
+                if (allFuelLogs.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        EmptyStateView(
+                            icon = if (DisplayUnits.fuelType.isElectric) Icons.Default.EvStation else Icons.Default.LocalGasStation,
+                            message = stringResource(R.string.fuel_empty_none, DisplayUnits.fuelType.fillName.lowercase()),
+                            actionLabel = stringResource(R.string.fuel_add_first, DisplayUnits.fuelType.fillName.lowercase()),
+                            onAction = { showAddDialog = true }
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(bottom = 84.dp)
+                    ) {
+                        item {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val bg = MaterialTheme.colorScheme.surfaceVariant
+                                val fg = MaterialTheme.colorScheme.onSurfaceVariant
+                                StatTile(
+                                    stringResource(R.string.home_cost_per_km),
+                                    costPerKm?.let { formatCurrencyDecimal(it, cur) } ?: "--",
+                                    bg, fg, Modifier.weight(1f)
+                                )
+                                StatTile(
+                                    stringResource(R.string.home_avg_per_month),
+                                    if (monthly.isNotEmpty()) formatCurrency(monthly.map { it.cost }.average(), cur) else "--",
+                                    bg, fg, Modifier.weight(1f)
                                 )
                             }
                         }
+                        if (points.size >= 2) {
+                            item { EconomyChart(points, dateFormat) }
+                        } else {
+                            item {
+                                Text(
+                                    stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_need_two_charges else R.string.home_need_two_fills),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (monthly.size >= 2) item { MonthlyFuelChart(monthly, cur, allFuelLogs) }
+                        if (prices.size >= 2) item { FuelPriceChart(prices, cur, dateFormat) }
+                        if (state.vehicleFuelSummaries.size > 1) item { VehicleFuelComparison(state.vehicleFuelSummaries, cur) }
                     }
                 }
             }
@@ -448,12 +521,6 @@ private fun FuelLogCard(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            formatCurrency(log.totalCost, cur),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
                         if (log.receiptUri.isNotBlank()) {
                             AttachmentActionButton(
                                 onClick = {
@@ -465,6 +532,29 @@ private fun FuelLogCard(
                                 },
                                 contentDescription = stringResource(if (DisplayUnits.fuelType.isElectric) R.string.fuel_open_charge_receipt else R.string.fuel_open_fuel_receipt)
                             )
+                        }
+                        Text(
+                            formatCurrency(log.totalCost, cur),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Box {
+                            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(40.dp)) {
+                                Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.fuel_more_options))
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.common_edit)) },
+                                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                    onClick = { menuOpen = false; onEdit() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error) },
+                                    leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                    onClick = { menuOpen = false; onRequestDelete() }
+                                )
+                            }
                         }
                     }
                     item.economyKmPerLiter?.let { econ ->
@@ -535,51 +625,7 @@ private fun FuelLogCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-
-            // Separated View/Edit (left) and Delete (right) to prevent accidental deletes
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (hasManagedReceipt) {
-                        TextButton(onClick = { ReceiptStore.openReceipt(context, log.receiptUri) }) {
-                            Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.fuel_receipt_btn))
-                        }
-                    }
-                    TextButton(onClick = onEdit) {
-                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.common_edit))
-                    }
-                }
-                TextButton(
-                    onClick = onRequestDelete,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.common_delete))
-                }
-            }
         }
-        }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.common_edit)) },
-                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                onClick = { menuOpen = false; onEdit() }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.common_delete)) },
-                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                onClick = { menuOpen = false; onRequestDelete() }
-            )
         }
     }
 }
@@ -653,6 +699,22 @@ internal fun AddEditFuelDialog(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold
             )
+            ReceiptField(value = receiptUri, onValueChange = { receiptUri = it })
+            ReceiptScanPanel(
+                receiptPath = receiptUri, dateFormat = dateFormat, currencySymbol = currencySymbol,
+                onUseMerchant = { station = it },
+                onUseDate = { date = it },
+                onUseAmount = { a ->
+                    costText = String.format(java.util.Locale.US, "%.2f", a)
+                    val l = litersText.toDoubleOrNull()
+                    if (l != null && l > 0) pricePerLText = String.format(java.util.Locale.US, "%.2f", a / l)
+                },
+                onUseLiters = { l ->
+                    litersText = String.format(java.util.Locale.US, "%.2f", l)
+                    val c = costText.toDoubleOrNull()
+                    if (c != null && c > 0 && l > 0) pricePerLText = String.format(java.util.Locale.US, "%.2f", c / l)
+                }
+            )
             // Amount-first style consistent with Costs Quick Add
             OutlinedTextField(
                 value = costText,
@@ -722,11 +784,16 @@ internal fun AddEditFuelDialog(
                     modifier = Modifier.weight(1f)
                 )
             }
+            val enteredOdo = odoText.trim().toIntOrNull()
+            val odoDelta = if (existing == null && lastOdometer > 0 && enteredOdo != null && enteredOdo > lastOdometer) {
+                enteredOdo - lastOdometer
+            } else null
             OutlinedTextField(
                 value = odoText,
                 onValueChange = { odoText = it.filter(Char::isDigit) },
                 label = { Text(stringResource(R.string.fuel_odometer_km_label)) },
-                supportingText = liveWarnings.odometerWarning?.let { w -> { Text(w, color = AmberAccent) } },
+                supportingText = liveWarnings.odometerWarning?.let { w -> { Text(w, color = AmberAccent) } }
+                    ?: odoDelta?.let { d -> { Text(stringResource(R.string.fuel_odo_delta, d), color = TealSecondary) } },
                 placeholder = { if (existing == null && lastOdometer > 0) Text(stringResource(R.string.fuel_last_odo_hint, lastOdometer)) },
                 shape = RoundedCornerShape(AppRadius.Input),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -827,22 +894,6 @@ internal fun AddEditFuelDialog(
                         }
                     }
                 }
-                ReceiptField(value = receiptUri, onValueChange = { receiptUri = it })
-                ReceiptScanPanel(
-                    receiptPath = receiptUri, dateFormat = dateFormat, currencySymbol = currencySymbol,
-                    onUseMerchant = { station = it },
-                    onUseDate = { date = it },
-                    onUseAmount = { a ->
-                        costText = String.format(java.util.Locale.US, "%.2f", a)
-                        val l = litersText.toDoubleOrNull()
-                        if (l != null && l > 0) pricePerLText = String.format(java.util.Locale.US, "%.2f", a / l)
-                    },
-                    onUseLiters = { l ->
-                        litersText = String.format(java.util.Locale.US, "%.2f", l)
-                        val c = costText.toDoubleOrNull()
-                        if (c != null && c > 0 && l > 0) pricePerLText = String.format(java.util.Locale.US, "%.2f", c / l)
-                    }
-                )
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
