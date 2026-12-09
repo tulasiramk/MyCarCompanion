@@ -1105,4 +1105,37 @@
         <item quantity="other">%1$d of the selected expenses already belong to other trips. Linking moves them to \"%2$s\".</item>
     </plurals>
     <string name="costs_link_trip_move_confirm">Move and link</string>
+    <!-- Defaults for strings previously present only in values-hi -->
+    <string name="costs_add_cost_title">Add cost</string>
+    <string name="costs_add_item_btn">+ Add item</string>
+    <string name="costs_add_notes_claim_opt">Add notes or insurance claim (optional)</string>
+    <string name="costs_add_notes_opt">Add notes (optional)</string>
+    <string name="costs_bill_total">Bill total: %1$s</string>
+    <string name="costs_edit_bill_title">Edit bill</string>
+    <string name="costs_hide_notes">Hide notes</string>
+    <string name="costs_hide_notes_claim">Hide notes &amp; claim</string>
+    <string name="costs_item_numbered">Item %1$d</string>
+    <string name="costs_no_catalogue_match_auto">No catalogue match found. It will be saved as \"%1$s\".</string>
+    <string name="costs_no_catalogue_match_other">No catalogue match found. It will be saved as \"%1$s\" under Other; you can fix it later from Needs review.</string>
+    <string name="costs_save_bill_count">Save bill (%1$d items)</string>
+    <string name="costs_save_changes">Save changes</string>
+    <string name="costs_save_items_count">Save %1$d items</string>
+    <string name="costs_trip_spending_hint">Trip spending • not counted in vehicle cost</string>
+    <string name="costs_what_for_hint">What for? (toll, service, parking…)</string>
+    <string name="fuel_odo_delta">+%1$d km since last</string>
+    <string name="fuel_tab_analytics">Charts</string>
+    <string name="fuel_tab_history">History</string>
+    <string name="garage_save_all_changes">Save unsaved changes</string>
+    <string name="garage_unsaved_hint">You have unsaved changes in the garage</string>
+    <string name="home_attention_resolve">Open</string>
+    <string name="nav_quick_charge_sub">Log charging, kWh and battery</string>
+    <string name="nav_quick_expense_sub">Service, tolls, parts and bills</string>
+    <string name="nav_quick_fuel_sub">Log fuel, mileage and receipt</string>
+    <string name="nav_quick_trip_sub">Track route, fuel and shared costs</string>
+    <string name="nav_tools_hub">Garage &amp; tools</string>
+    <string name="onboarding_add_purchase_optional">Add purchase cost (optional)</string>
+    <string name="onboarding_fuel_type_label">Fuel type</string>
+    <string name="onboarding_hide_purchase_optional">Hide purchase cost</string>
+    <string name="onboarding_restore_card_title">Already have a backup?</string>
+    <string name="onboarding_step_label">Step %1$d of 2</string>
 </resources>
