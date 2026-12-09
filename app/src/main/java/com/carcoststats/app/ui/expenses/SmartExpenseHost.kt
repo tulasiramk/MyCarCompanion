@@ -3,6 +3,7 @@ package com.carcoststats.app.ui.expenses
 import com.carcoststats.app.R
 import com.carcoststats.app.domain.fuel.validateExpenseEntryInline
 import com.carcoststats.app.ui.theme.AmberAccent
+import com.carcoststats.app.ui.theme.TealSecondary
 import androidx.compose.ui.res.stringResource
 
 import android.content.Context
@@ -307,8 +308,11 @@ private fun BillLineRowWithHints(
                 }
                 if (suggestions.isEmpty()) {
                     Text(
-                        "No match in the catalogue. It will be saved as \u201C${line.text.trim()}\u201D" +
-                            if (EntrySuggest.fallbackForText(line.text) == null) " under Other; you can fix it later from Needs review." else ".",
+                        if (EntrySuggest.fallbackForText(line.text) == null) {
+                            stringResource(R.string.costs_no_catalogue_match_other, line.text.trim())
+                        } else {
+                            stringResource(R.string.costs_no_catalogue_match_auto, line.text.trim())
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -332,7 +336,7 @@ private fun BillLineRowWithHints(
                 when {
                     c.item != null -> "${c.catalogueMainCategory} \u203A ${c.catalogueSubcategory}" +
                         (acc?.let { " \u2022 ${it.shortLabel}" } ?: "")
-                    acc == AccountingClassification.EXCLUDED_NON_VEHICLE -> "Trip spending \u2022 not counted as a vehicle cost"
+                    acc == AccountingClassification.EXCLUDED_NON_VEHICLE -> stringResource(R.string.costs_trip_spending_hint)
                     else -> c.category.label
                 },
                 style = MaterialTheme.typography.bodySmall,
@@ -467,7 +471,7 @@ private fun SmartExpenseSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    if (isEditingBill) "Edit bill" else "Add cost",
+                    stringResource(if (isEditingBill) R.string.costs_edit_bill_title else R.string.costs_add_cost_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -499,10 +503,19 @@ private fun SmartExpenseSheet(
                 }
             }
 
+            // Photo of the bill first so OCR can populate amount, date and vendor before typing
+            ReceiptField(value = draft.receiptUri, onValueChange = { onDraft(draft.copy(receiptUri = it)) })
+            ReceiptScanPanel(
+                receiptPath = draft.receiptUri, dateFormat = dateFormat, currencySymbol = currencySymbol,
+                onUseMerchant = { onDraft(draft.copy(vendor = it)) },
+                onUseDate = { onDraft(draft.copy(date = it)) },
+                onUseAmount = { amt -> setLine(0, draft.lines[0].copy(amount = formatMoneyInput(amt))) }
+            )
+
             // 1. Item 1: 75% What for + 25% Amount
             BillLineRowWithHints(
                 line = draft.lines[0],
-                whatForLabel = "What for? (toll, service, parking...)",
+                whatForLabel = stringResource(R.string.costs_what_for_hint),
                 currencySymbol = currencySymbol,
                 customItems = customItems,
                 quickChoices = quickChoices,
@@ -511,12 +524,17 @@ private fun SmartExpenseSheet(
                 onBrowse = { onBrowse(0) }
             )
 
-            // 2. Odometer directly below first item
+            // 2. Odometer directly below first item (with live delta vs last known odometer)
+            val enteredOdo = draft.odometer.trim().toIntOrNull()
+            val odoDelta = if (!isEditingBill && fallbackOdometer > 0 && enteredOdo != null && enteredOdo > fallbackOdometer) {
+                enteredOdo - fallbackOdometer
+            } else null
             OutlinedTextField(
                 value = draft.odometer,
                 onValueChange = { v -> onDraft(draft.copy(odometer = v.filter(Char::isDigit))); error = null },
                 label = { Text(stringResource(R.string.fuel_odometer_km_label)) },
-                supportingText = liveWarnings.odometerWarning?.let { w -> { Text(w, color = AmberAccent) } },
+                supportingText = liveWarnings.odometerWarning?.let { w -> { Text(w, color = AmberAccent) } }
+                    ?: odoDelta?.let { d -> { Text(stringResource(R.string.fuel_odo_delta, d), color = TealSecondary) } },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 modifier = Modifier.fillMaxWidth()
@@ -528,7 +546,7 @@ private fun SmartExpenseSheet(
                 HorizontalDivider()
                 BillLineRowWithHints(
                     line = line,
-                    whatForLabel = "Item ${i + 1}",
+                    whatForLabel = stringResource(R.string.costs_item_numbered, i + 1),
                     currencySymbol = currencySymbol,
                     customItems = customItems,
                     quickChoices = quickChoices,
@@ -544,11 +562,11 @@ private fun SmartExpenseSheet(
             androidx.compose.material3.OutlinedButton(
                 onClick = { onDraft(draft.copy(lines = draft.lines + BillLine())); error = null }
             ) {
-                Text("+ Add item")
+                Text(stringResource(R.string.costs_add_item_btn))
             }
             if (draft.lines.size > 1) {
                 Text(
-                    "Bill total: ${formatCurrency(billTotal, currencySymbol)}",
+                    stringResource(R.string.costs_bill_total, formatCurrency(billTotal, currencySymbol)),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -570,7 +588,7 @@ private fun SmartExpenseSheet(
                 DatePickerField(
                     value = draft.date,
                     onValueChange = { onDraft(draft.copy(date = it)) },
-                    label = if (hasInsurance) "Start date" else "Date",
+                    label = stringResource(if (hasInsurance) R.string.expense_start_date else R.string.common_date),
                     dateFormat = dateFormat,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -588,15 +606,6 @@ private fun SmartExpenseSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-
-            // Photo of the bill, with the optional scan that can fill in vendor, date and amount
-            ReceiptField(value = draft.receiptUri, onValueChange = { onDraft(draft.copy(receiptUri = it)) })
-            ReceiptScanPanel(
-                receiptPath = draft.receiptUri, dateFormat = dateFormat, currencySymbol = currencySymbol,
-                onUseMerchant = { onDraft(draft.copy(vendor = it)) },
-                onUseDate = { onDraft(draft.copy(date = it)) },
-                onUseAmount = { amt -> setLine(0, draft.lines[0].copy(amount = formatMoneyInput(amt))) }
-            )
 
             OutlinedTextField(
                 value = draft.vendor,
@@ -626,8 +635,14 @@ private fun SmartExpenseSheet(
 
             TextButton(onClick = { showExtras = !showExtras }) {
                 Text(
-                    if (showExtras) "Hide notes${if (hasClaimable) " & claim" else ""}"
-                    else "Add notes${if (hasClaimable) " or insurance claim" else ""} (optional)"
+                    stringResource(
+                        when {
+                            showExtras && hasClaimable -> R.string.costs_hide_notes_claim
+                            showExtras -> R.string.costs_hide_notes
+                            hasClaimable -> R.string.costs_add_notes_claim_opt
+                            else -> R.string.costs_add_notes_opt
+                        }
+                    )
                 )
             }
             if (showExtras) {
@@ -657,10 +672,10 @@ private fun SmartExpenseSheet(
             ) {
                 Text(
                     when {
-                        isEditingBill && draft.lines.size > 1 -> "Save bill (${draft.lines.size} items)"
-                        isEditingBill -> "Save changes"
-                        draft.lines.size > 1 -> "Save ${draft.lines.size} items"
-                        else -> "Save"
+                        isEditingBill && draft.lines.size > 1 -> stringResource(R.string.costs_save_bill_count, draft.lines.size)
+                        isEditingBill -> stringResource(R.string.costs_save_changes)
+                        draft.lines.size > 1 -> stringResource(R.string.costs_save_items_count, draft.lines.size)
+                        else -> stringResource(R.string.common_save)
                     }
                 )
             }
