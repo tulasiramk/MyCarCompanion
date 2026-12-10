@@ -182,7 +182,7 @@ fun AppNavGraph(
                         TimelineScreen(
                         state = state,
                         dateFormat = dateFormat,
-                        onOpenBill = { billId -> navState.billEditId = billId },
+                        onOpenBill = { billId -> navState.expenseRequest = ExpenseRequest.EditBill(billId) },
                         onOpenAttention = actions::openAttention,
                         onDuplicate = { e ->
                             val todayStr = LocalDate.now().toString()
@@ -275,10 +275,14 @@ fun AppNavGraph(
                         onUpdateFuel = fuelVm::updateFuelLog,
                         onDeleteFuel = fuelVm::deleteFuelLog,
                         onImportFuelLogs = fuelVm::importPastedFuelLogs,
-                        autoOpenAdd = navState.autoOpenFuel,
-                        onAutoOpenHandled = { navState.autoOpenFuel = false },
-                        editRequestId = navState.fuelEditRequest,
-                        onEditRequestHandled = { navState.fuelEditRequest = 0L },
+                        autoOpenAdd = navState.fuelRequest == FuelRequest.AddInTab,
+                        onAutoOpenHandled = {
+                            if (navState.fuelRequest == FuelRequest.AddInTab) navState.fuelRequest = FuelRequest.None
+                        },
+                        editRequestId = (navState.fuelRequest as? FuelRequest.Edit)?.id ?: 0L,
+                        onEditRequestHandled = {
+                            if (navState.fuelRequest is FuelRequest.Edit) navState.fuelRequest = FuelRequest.None
+                        },
                         query = fuelQuery,
                         onQueryChange = fuelVm::setQuery,
                         range = fuelRange,
@@ -303,15 +307,19 @@ fun AppNavGraph(
                         dateFormat = dateFormat,
                         onAddExpense = expensesVm::addExpenses,
                         defaultTripId = activeTripId(state.trips, autoTripId),
-                        editRequestId = navState.expenseEditRequest,
-                        onEditRequestHandled = { navState.expenseEditRequest = 0L },
+                        editRequestId = (navState.expenseRequest as? ExpenseRequest.Edit)?.id ?: 0L,
+                        onEditRequestHandled = {
+                            if (navState.expenseRequest is ExpenseRequest.Edit) navState.expenseRequest = ExpenseRequest.None
+                        },
                         onUpdateExpense = expensesVm::updateExpenseLog,
                         onDeleteExpense = expensesVm::deleteExpenseLog,
                         onBulkDelete = expensesVm::bulkDeleteExpenses,
                         onBulkRecategorize = expensesVm::bulkRecategorizeExpenses,
                         onBulkLinkTrip = expensesVm::bulkLinkExpensesToTrip,
-                        autoOpenAdd = navState.autoOpenExpense,
-                        onAutoOpenHandled = { navState.autoOpenExpense = false },
+                        autoOpenAdd = navState.expenseRequest == ExpenseRequest.AddInTab,
+                        onAutoOpenHandled = {
+                            if (navState.expenseRequest == ExpenseRequest.AddInTab) navState.expenseRequest = ExpenseRequest.None
+                        },
                         query = expQuery,
                         onQueryChange = expensesVm::setQuery,
                         range = expRange,
@@ -354,8 +362,10 @@ fun AppNavGraph(
                                     onUpdateReminder = remindersVm::updateReminder,
                                     onCompleteReminder = remindersVm::completeReminder,
                                     onDeleteReminder = remindersVm::deleteReminder,
-                                    autoOpenAdd = navState.autoOpenReminder,
-                                    onAutoOpenHandled = { navState.autoOpenReminder = false },
+                                    autoOpenAdd = navState.addRequest == AddRequest.Reminder,
+                                    onAutoOpenHandled = {
+                                        if (navState.addRequest == AddRequest.Reminder) navState.addRequest = AddRequest.None
+                                    },
                                     modifier = Modifier.weight(1f)
                                 )
                             } else {
@@ -370,8 +380,10 @@ fun AppNavGraph(
                                     onDeleteCategory = maintenanceVm::deleteMaintenanceCategory,
                                     onSetInterval = maintenanceVm::setMaintenanceInterval,
                                     onResetInterval = maintenanceVm::resetMaintenanceInterval,
-                                    autoOpenAdd = navState.autoOpenMaintenance,
-                                    onAutoOpenHandled = { navState.autoOpenMaintenance = false },
+                                    autoOpenAdd = navState.addRequest == AddRequest.Maintenance,
+                                    onAutoOpenHandled = {
+                                        if (navState.addRequest == AddRequest.Maintenance) navState.addRequest = AddRequest.None
+                                    },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -387,8 +399,10 @@ fun AppNavGraph(
                             onOpenTripHandled = { navState.tripOpenRequest = 0L },
                             onLinkItems = tripsVm::linkToTrip,
                             onUnlink = tripsVm::unlinkFromTrip,
-                            autoOpenAdd = navState.autoOpenTrip,
-                            onAutoOpenHandled = { navState.autoOpenTrip = false },
+                            autoOpenAdd = navState.addRequest == AddRequest.Trip,
+                            onAutoOpenHandled = {
+                                if (navState.addRequest == AddRequest.Trip) navState.addRequest = AddRequest.None
+                            },
                             onDetailOpenChange = { navState.tripDetailOpen = it }
                         )
                         MoreDestination.VEHICLE -> VehicleScreen(
@@ -409,8 +423,10 @@ fun AppNavGraph(
                                 onMessageShown = vehicleVm::clearDocumentMessage,
                                 onSave = vehicleVm::saveDocument,
                                 onDelete = vehicleVm::deleteDocument,
-                                autoOpenAdd = navState.autoOpenDocument,
-                                onAutoOpenHandled = { navState.autoOpenDocument = false }
+                                autoOpenAdd = navState.addRequest == AddRequest.Document,
+                                onAutoOpenHandled = {
+                                    if (navState.addRequest == AddRequest.Document) navState.addRequest = AddRequest.None
+                                }
                             )
                         }
                         MoreDestination.VALUE -> DepreciationScreen(

@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.vehicle
 
+import com.carcoststats.app.ui.common.localizedLabel
 import com.carcoststats.app.R
 import androidx.compose.ui.res.stringResource
 
@@ -257,7 +258,7 @@ fun VehicleScreen(
                         FilterChip(
                             selected = fuelType == type,
                             onClick = { fuelType = type; savedBanner = false },
-                            label = { Text(type.label) }
+                            label = { Text(type.localizedLabel()) }
                         )
                     }
                 }

@@ -1,7 +1,7 @@
 package com.carcoststats.app.ui.expenses.receipts
 
+import com.carcoststats.app.ui.common.LocalFuelWords
 import com.carcoststats.app.data.model.formatQuantity
-import com.carcoststats.app.data.model.DisplayUnits
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -128,7 +128,7 @@ fun ReceiptScanPanel(
                     }
                 }
                 if (onUseLiters != null && s.liters.isNotEmpty()) {
-                    SuggestionRow(DisplayUnits.fuelType.quantityName) {
+                    SuggestionRow(LocalFuelWords.current.quantityName) {
                         s.liters.forEach { l ->
                             FilterChip(selected = "l:$l" in used, onClick = { onUseLiters(l); used = used + "l:$l" }, label = { Text(formatQuantity(l, 2)) })
                         }

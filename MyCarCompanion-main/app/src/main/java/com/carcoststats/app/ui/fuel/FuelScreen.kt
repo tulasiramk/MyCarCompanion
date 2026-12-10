@@ -1,5 +1,7 @@
 package com.carcoststats.app.ui.fuel
 
+import com.carcoststats.app.ui.common.rememberValidationText
+import com.carcoststats.app.ui.common.LocalFuelWords
 import androidx.compose.material.icons.filled.EvStation
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -172,7 +174,7 @@ fun FuelScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text(stringResource(R.string.fuel_total_label, DisplayUnits.fuelType.tabLabel), style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.fuel_total_label, LocalFuelWords.current.tabLabel), style = MaterialTheme.typography.labelSmall)
                         Text(formatCurrency(state.stats.totalFuelCost, cur), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     }
                     Column {
@@ -247,8 +249,8 @@ fun FuelScreen(
                     forecast?.let { f ->
                         val cost = if (f.estimatedCost > 0) stringResource(R.string.fuel_forecast_about, formatCurrency(f.estimatedCost, cur)) else ""
                         Text(
-                            if (f.daysLeft >= 0) pluralStringResource(R.plurals.fuel_forecast_next, f.daysLeft, DisplayUnits.fuelType.fillName.lowercase(), formatDate(f.nextDate.toString(), dateFormat), f.daysLeft, cost)
-                            else stringResource(R.string.fuel_forecast_due, DisplayUnits.fuelType.fillName.lowercase(), f.avgIntervalDays.toInt(), cost),
+                            if (f.daysLeft >= 0) pluralStringResource(R.plurals.fuel_forecast_next, f.daysLeft, LocalFuelWords.current.fillName.lowercase(), formatDate(f.nextDate.toString(), dateFormat), f.daysLeft, cost)
+                            else stringResource(R.string.fuel_forecast_due, LocalFuelWords.current.fillName.lowercase(), f.avgIntervalDays.toInt(), cost),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -289,8 +291,8 @@ fun FuelScreen(
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         EmptyStateView(
                             icon = if (DisplayUnits.fuelType.isElectric) Icons.Default.EvStation else Icons.Default.LocalGasStation,
-                            message = if (state.fuelLogs.isEmpty()) stringResource(R.string.fuel_empty_none, DisplayUnits.fuelType.fillName.lowercase()) else stringResource(R.string.fuel_empty_filtered),
-                            actionLabel = if (state.fuelLogs.isEmpty()) stringResource(R.string.fuel_add_first, DisplayUnits.fuelType.fillName.lowercase()) else null,
+                            message = if (state.fuelLogs.isEmpty()) stringResource(R.string.fuel_empty_none, LocalFuelWords.current.fillName.lowercase()) else stringResource(R.string.fuel_empty_filtered),
+                            actionLabel = if (state.fuelLogs.isEmpty()) stringResource(R.string.fuel_add_first, LocalFuelWords.current.fillName.lowercase()) else null,
                             onAction = if (state.fuelLogs.isEmpty()) { { showAddDialog = true } } else null,
                             secondaryActionLabel = if (state.fuelLogs.isEmpty()) stringResource(R.string.fuel_paste_title) else null,
                             onSecondaryAction = if (state.fuelLogs.isEmpty()) { { showPasteDialog = true } } else null
@@ -346,8 +348,8 @@ fun FuelScreen(
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         EmptyStateView(
                             icon = if (DisplayUnits.fuelType.isElectric) Icons.Default.EvStation else Icons.Default.LocalGasStation,
-                            message = stringResource(R.string.fuel_empty_none, DisplayUnits.fuelType.fillName.lowercase()),
-                            actionLabel = stringResource(R.string.fuel_add_first, DisplayUnits.fuelType.fillName.lowercase()),
+                            message = stringResource(R.string.fuel_empty_none, LocalFuelWords.current.fillName.lowercase()),
+                            actionLabel = stringResource(R.string.fuel_add_first, LocalFuelWords.current.fillName.lowercase()),
                             onAction = { showAddDialog = true }
                         )
                     }
@@ -454,7 +456,7 @@ fun FuelScreen(
     pendingDeleteLog?.let { logToDelete ->
         AlertDialog(
             onDismissRequest = { pendingDeleteLog = null },
-            title = { Text(stringResource(R.string.fuel_delete_title, DisplayUnits.fuelType.fillName)) },
+            title = { Text(stringResource(R.string.fuel_delete_title, LocalFuelWords.current.fillName)) },
             text = {
                 Text(stringResource(R.string.fuel_delete_confirm, formatCurrency(logToDelete.totalCost, cur), formatDate(logToDelete.date, dateFormat)))
             },
@@ -664,7 +666,8 @@ internal fun AddEditFuelDialog(
     var missedBefore by remember { mutableStateOf(existing?.missedBefore ?: false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var shownWarnings by remember { mutableStateOf<List<String>>(emptyList()) }
-    val liveWarnings = remember(date, odoText, litersText, costText, allLogs, avgPrice, kmPerDay, existing) {
+    val validationText = rememberValidationText()
+    val liveWarnings = remember(date, odoText, litersText, costText, allLogs, avgPrice, kmPerDay, existing, validationText) {
         val others = allLogs.filter { it.id != existing?.id }
         validateFuelEntryInline(
             others = others,
@@ -673,7 +676,8 @@ internal fun AddEditFuelDialog(
             quantity = litersText.trim().toDoubleOrNull(),
             totalCost = costText.trim().toDoubleOrNull(),
             avgPricePerUnit = avgPrice,
-            avgKmPerDay = kmPerDay
+            avgKmPerDay = kmPerDay,
+            text = validationText
         )
     }
 
@@ -695,7 +699,7 @@ internal fun AddEditFuelDialog(
             val fuelToday = remember { LocalDate.now().toString() }
             val fuelYesterday = remember { LocalDate.now().minusDays(1).toString() }
             Text(
-                stringResource(if (existing == null) R.string.fuel_log_title else R.string.fuel_edit_title, DisplayUnits.fuelType.fillName),
+                stringResource(if (existing == null) R.string.fuel_log_title else R.string.fuel_edit_title, LocalFuelWords.current.fillName),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold
             )
@@ -755,7 +759,7 @@ internal fun AddEditFuelDialog(
                             }
                         }
                     },
-                    label = { Text(DisplayUnits.fuelType.quantityName) },
+                    label = { Text(LocalFuelWords.current.quantityName) },
                     shape = RoundedCornerShape(AppRadius.Input),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,

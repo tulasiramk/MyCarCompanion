@@ -59,6 +59,31 @@ import com.carcoststats.app.domain.fuel.vehicleFuelSummary
 import com.carcoststats.app.domain.maintenance.averageKmPerDay
 import com.carcoststats.app.domain.maintenance.maintenanceExpenseCategory
 
+/** Parts of the data load that may fail on their own without blocking the rest of the screen. */
+enum class DataSection {
+    MAINTENANCE_RECORDS, MAINTENANCE_CATEGORIES, MAINTENANCE_INTERVALS,
+    TRIPS, TRIP_LINKS, DEPRECIATION, DOCUMENTS, FUEL_SUMMARIES, ALL_VEHICLES_TOTALS, VEHICLE_META
+}
+
+/**
+ * Runs one optional part of a refresh. On failure the section is recorded in [failed] and [default] is
+ * returned, so the UI can warn that data may be missing instead of silently showing an empty list.
+ * Cancellation is rethrown: swallowing it would keep a cancelled refresh running.
+ */
+internal inline fun <T> guardedLoad(
+    section: DataSection,
+    failed: MutableSet<DataSection>,
+    default: T,
+    block: () -> T
+): T = try {
+    block()
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: Exception) {
+    failed += section
+    default
+}
+
 data class VehicleSummaryMeta(
     val odometerKm: Int = 0,
     val overdueCount: Int = 0
@@ -91,7 +116,9 @@ data class CarCostDataState(
     val vehicleFuelSummaries: List<VehicleFuelSummary> = emptyList(),
     /** Latest odometer and overdue count per vehicle for the vehicle switcher dropdown. */
     val vehicleMeta: Map<Long, VehicleSummaryMeta> = emptyMap(),
-    val allVehiclesTotals: AllVehiclesTotals? = null
+    val allVehiclesTotals: AllVehiclesTotals? = null,
+    /** Optional sections that failed to load in the last refresh; their data may be missing from the screen. */
+    val loadWarnings: Set<DataSection> = emptySet()
 ) {
     /** Highest odometer seen anywhere for the active vehicle, including service records. */
     val odometerKm: Int
@@ -128,12 +155,19 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
             ?: vehicles.first()
         currentVehicleId = active.id
 
+        val failed = linkedSetOf<DataSection>()
+        fun <T> safe(section: DataSection, default: T, block: () -> T): T = guardedLoad(section, failed, default, block)
+
         val rawFuel = dbHelper.getFuelLogsForVehicle(active.id)
         val expenses = dbHelper.getExpenseLogsForVehicle(active.id)
         val reminders = dbHelper.getRemindersForVehicle(active.id)
-        val maintRecords = safe(emptyList()) { dbHelper.getMaintenanceRecords(active.id) }
-        val trips = safe(emptyList()) { dbHelper.getTrips(active.id) }
-        val savedDepreciation = safe(null) { dbHelper.getDepreciation(active.id) }
+        val maintRecords = safe(DataSection.MAINTENANCE_RECORDS, emptyList()) { dbHelper.getMaintenanceRecords(active.id) }
+        val trips = safe(DataSection.TRIPS, emptyList()) { dbHelper.getTrips(active.id) }
+        val savedDepreciation = safe(DataSection.DEPRECIATION, null) { dbHelper.getDepreciation(active.id) }
+
+        // Each other vehicle's rows are read at most once per refresh, however many sections need them.
+        val fuelOf = PerRefreshCache { id: Long -> dbHelper.getFuelLogsForVehicle(id) }.seed(active.id, rawFuel)
+        val expensesOf = PerRefreshCache { id: Long -> dbHelper.getExpenseLogsForVehicle(id) }.seed(active.id, expenses)
 
         val fuelWithEconomy = computeFuelEconomy(rawFuel)
         val stats = statsCalculator.computeStats(active, fuelWithEconomy, expenses, maintRecords, savedDepreciation, trips)
@@ -142,23 +176,27 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
             maintRecords.map { it.date to it.odometerKm }
         val activeVehicles = vehicles.filter { !it.isArchived }
         val fuelSummaries = if (activeVehicles.size > 1) {
-            safe(emptyList()) { activeVehicles.map { v -> vehicleFuelSummary(v.id, v.name, dbHelper.getFuelLogsForVehicle(v.id), v.fuelType) } }
+            safe(DataSection.FUEL_SUMMARIES, emptyList()) { activeVehicles.map { v -> vehicleFuelSummary(v.id, v.name, fuelOf(v.id), v.fuelType) } }
         } else emptyList()
-        val maintCats = safe(emptyList()) { dbHelper.getMaintenanceCategories() }
-        val activeMaintIntervals = safe(emptyList()) { dbHelper.getMaintenanceIntervals(active.id) }
-        val activeDocs = safe(emptyList()) { dbHelper.getDocuments(active.id) + dbHelper.getDocuments(0L) }
+        val maintCats = safe(DataSection.MAINTENANCE_CATEGORIES, emptyList()) { dbHelper.getMaintenanceCategories() }
+        val activeMaintIntervals = safe(DataSection.MAINTENANCE_INTERVALS, emptyList()) { dbHelper.getMaintenanceIntervals(active.id) }
+        val activeDocs = safe(DataSection.DOCUMENTS, emptyList()) { dbHelper.getDocuments(active.id) + dbHelper.getDocuments(0L) }
         val metaVehicles = (activeVehicles + active).distinctBy { it.id }
-        val vehicleMeta = statsCalculator.buildVehicleMeta(
-            metaVehicles, active, rawFuel, expenses, reminders, maintRecords, maintCats, activeMaintIntervals, activeDocs
-        )
+        val vehicleMeta = safe(DataSection.VEHICLE_META, emptyMap()) {
+            statsCalculator.buildVehicleMeta(
+                metaVehicles, active, rawFuel, expenses, reminders, maintRecords, maintCats, activeMaintIntervals, activeDocs,
+                fuelOf = { fuelOf(it) },
+                expensesOf = { expensesOf(it) }
+            )
+        }
         val allVehiclesTotals = if (activeVehicles.size > 1) {
-            safe(null) {
+            safe(DataSection.ALL_VEHICLES_TOTALS, null) {
                 val fCosts = mutableListOf<Double>()
                 val eCosts = mutableListOf<Double>()
                 val dists = mutableListOf<Int>()
                 activeVehicles.forEach { v ->
-                    val vFuel = if (v.id == active.id) rawFuel else dbHelper.getFuelLogsForVehicle(v.id)
-                    val vExp = if (v.id == active.id) expenses else dbHelper.getExpenseLogsForVehicle(v.id)
+                    val vFuel = fuelOf(v.id)
+                    val vExp = expensesOf(v.id)
                     fCosts += vFuel.sumOf { it.totalCost }
                     eCosts += vExp.sumOf { it.cost }
                     val maxOdo = maxOf(
@@ -171,6 +209,8 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
                 computeAllVehiclesTotals(activeVehicles.size, fCosts, eCosts, dists)
             }
         } else null
+
+        val tripLinks = safe(DataSection.TRIP_LINKS, emptyList()) { dbHelper.getTripLinks(active.id) }
 
         _state.value = CarCostDataState(
             isLoaded = true,
@@ -187,17 +227,16 @@ class CarCostRepository(private val dbHelper: CarCostDatabaseHelper, private val
             maintenanceRecords = maintRecords,
             kmPerDay = averageKmPerDay(readings),
             trips = trips,
-            tripLinks = safe(emptyList()) { dbHelper.getTripLinks(active.id) },
+            tripLinks = tripLinks,
             documents = activeDocs,
             depreciation = if (prefs != null) resolveDepreciationAssumptions(savedDepreciation, DepreciationPreferences.load(prefs), active.isUsedPurchase) else (savedDepreciation ?: DepreciationAssumptions()),
             hasCustomDepreciation = savedDepreciation != null,
             vehicleFuelSummaries = fuelSummaries,
             vehicleMeta = vehicleMeta,
-            allVehiclesTotals = allVehiclesTotals
+            allVehiclesTotals = allVehiclesTotals,
+            loadWarnings = failed.toSet()
         )
     } }
-
-    private fun <T> safe(default: T, block: () -> T): T = runCatching(block).getOrDefault(default)
 
     suspend fun switchVehicle(vehicleId: Long) {
         refresh(vehicleId)

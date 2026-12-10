@@ -85,15 +85,15 @@ class NavigationActions(private val state: NavigationState) {
             SetupStep.FIRST_FUEL -> {
                 state.backStack.clear()
                 state.currentTab = AppTab.FUEL
-                state.autoOpenFuel = true
+                state.fuelRequest = FuelRequest.AddInTab
             }
             SetupStep.DOCUMENTS -> {
                 openMore(MoreDestination.DOCUMENTS)
-                state.autoOpenDocument = true
+                state.addRequest = AddRequest.Document
             }
             SetupStep.REMINDERS -> {
                 openReminders()
-                state.autoOpenReminder = true
+                state.addRequest = AddRequest.Reminder
             }
             SetupStep.BACKUP -> openMore(MoreDestination.SETTINGS)
         }
@@ -103,12 +103,12 @@ class NavigationActions(private val state: NavigationState) {
         when (entry.kind) {
             TimelineKind.FUEL -> {
                 state.backStack.clear()
-                state.fuelEditRequest = entry.id
+                state.fuelRequest = FuelRequest.Edit(entry.id)
                 state.currentTab = AppTab.FUEL
             }
             TimelineKind.COST -> {
                 state.backStack.clear()
-                state.expenseEditRequest = entry.id
+                state.expenseRequest = ExpenseRequest.Edit(entry.id)
                 state.currentTab = AppTab.COSTS
             }
             TimelineKind.TRIP -> {
@@ -127,14 +127,56 @@ class NavigationActions(private val state: NavigationState) {
             AppRoutes.ACTION_ADD_FUEL -> {
                 state.backStack.clear()
                 state.currentTab = AppTab.FUEL
-                state.autoOpenFuel = true
+                state.fuelRequest = FuelRequest.AddInTab
             }
             AppRoutes.ACTION_ADD_EXPENSE -> {
                 state.backStack.clear()
                 state.currentTab = AppTab.COSTS
-                state.autoOpenExpense = true
+                state.expenseRequest = ExpenseRequest.AddInTab
             }
             AppRoutes.ACTION_OPEN_REMINDERS -> openReminders()
+        }
+    }
+
+    /**
+     * Applies a typed [AppRoute] to the existing state (migration bridge). Deep links, widgets and the
+     * future NavController all enter through here, so each screen can move to real destinations one at
+     * a time without changing its callers. Entry routes with id 0 mean "new".
+     */
+    fun navigate(route: AppRoute) {
+        when (route) {
+            DashboardRoute, TimelineRoute, FuelRoute, CostsRoute, MoreRoute ->
+                selectTab(checkNotNull(route.tabOrNull()))
+            MaintenanceRoute, TripsRoute, GarageRoute, DocumentsRoute,
+            ValueRoute, AttentionRoute, SettingsRoute ->
+                openMore(checkNotNull(route.moreDestinationOrNull()))
+            is FuelEntryRoute -> {
+                state.speedDialOpen = false
+                if (route.id == 0L) {
+                    state.fuelRequest = FuelRequest.AddOverlay
+                } else {
+                    state.backStack.clear()
+                    state.fuelRequest = FuelRequest.Edit(route.id)
+                    state.currentTab = AppTab.FUEL
+                }
+            }
+            is ExpenseEntryRoute -> {
+                state.speedDialOpen = false
+                when {
+                    route.billId.isNotBlank() -> state.expenseRequest = ExpenseRequest.EditBill(route.billId)
+                    route.id != 0L -> {
+                        state.backStack.clear()
+                        state.expenseRequest = ExpenseRequest.Edit(route.id)
+                        state.currentTab = AppTab.COSTS
+                    }
+                    else -> state.expenseRequest = ExpenseRequest.AddOverlay
+                }
+            }
+            is TripDetailRoute -> {
+                state.tripOpenRequest = route.id
+                openMore(MoreDestination.TRIPS)
+            }
+            AddSheetRoute -> state.speedDialOpen = true
         }
     }
 

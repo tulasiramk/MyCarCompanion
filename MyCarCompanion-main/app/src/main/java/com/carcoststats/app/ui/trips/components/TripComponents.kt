@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.trips.components
 
+import com.carcoststats.app.ui.common.LocalFuelWords
 import com.carcoststats.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
@@ -229,14 +230,14 @@ internal fun TripDetail(
                         summary.carpoolRecoveredPercent?.let { Text(stringResource(R.string.trips_carpool_covered, it.toInt()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     summary.costPerDay?.let { Text(pluralStringResource(R.plurals.trips_cost_per_day, summary.durationDays ?: 0, formatCurrency(it, cur), summary.durationDays ?: 0), style = MaterialTheme.typography.bodySmall) }
-                    if (summary.fuelLiters > 0) Text("${com.carcoststats.app.data.model.DisplayUnits.fuelType.tabLabel}: ${formatQuantity(summary.fuelLiters)}", style = MaterialTheme.typography.bodySmall)
+                    if (summary.fuelLiters > 0) Text("${LocalFuelWords.current.tabLabel}: ${formatQuantity(summary.fuelLiters)}", style = MaterialTheme.typography.bodySmall)
                     if (trip.notes.isNotBlank()) Text(trip.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         item {
             val parts = listOf(
-                Triple(com.carcoststats.app.data.model.DisplayUnits.fuelType.tabLabel, summary.fuelCost, CategoryColors.Maintenance),
+                Triple(LocalFuelWords.current.tabLabel, summary.fuelCost, CategoryColors.Maintenance),
                 Triple(stringResource(R.string.trips_cat_toll), summary.tollCost, CategoryColors.Toll),
                 Triple(stringResource(R.string.trips_cat_parking), summary.parkingCost, CategoryColors.Parking),
                 Triple(stringResource(R.string.trips_cat_food), summary.foodCost, CategoryColors.Food),

@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.home.components
 
+import com.carcoststats.app.ui.common.LocalFuelWords
 import com.carcoststats.app.data.model.priceUnitSuffix
 import com.carcoststats.app.data.model.formatQuantity
 import com.carcoststats.app.data.model.DisplayUnits
@@ -335,7 +336,7 @@ internal fun MonthlyChart(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            "${DisplayUnits.fuelType.tabLabel} ${formatCurrency(selMonth.fuelCost, cur)} • Service & other ${formatCurrency(selMonth.maintenanceCost, cur)}",
+                            "${LocalFuelWords.current.tabLabel} ${formatCurrency(selMonth.fuelCost, cur)} • Service & other ${formatCurrency(selMonth.maintenanceCost, cur)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -463,7 +464,7 @@ internal fun MonthlyChart(
                     LegendDot(TealSecondary, activeYoy.currentLabel)
                     LegendDot(AmberAccent, activeYoy.previousLabel)
                 } else {
-                    LegendDot(TealSecondary, DisplayUnits.fuelType.tabLabel)
+                    LegendDot(TealSecondary, LocalFuelWords.current.tabLabel)
                     LegendDot(AmberAccent, stringResource(R.string.home_service_and_other))
                 }
             }
@@ -663,7 +664,7 @@ internal fun CategoryCard(
                     }
                     if (sel.entries.size > 6) {
                         Text(
-                            stringResource(R.string.home_more_in_tab, sel.entries.size - 6, if (sel.label == "Fuel" || sel.label == "Charge") DisplayUnits.fuelType.tabLabel else stringResource(R.string.home_service_tab)),
+                            stringResource(R.string.home_more_in_tab, sel.entries.size - 6, if (sel.label == LocalFuelWords.current.tabLabel) sel.label else stringResource(R.string.home_service_tab)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -26,11 +26,12 @@ private fun checkOdometerJump(
     entryDate: String,
     prevOdometerKm: Int?,
     prevDateStr: String?,
-    avgKmPerDay: Double?
+    avgKmPerDay: Double?,
+    text: ValidationText
 ): String? {
     if (odometerKm <= 0 || prevOdometerKm == null) return null
     if (odometerKm < prevOdometerKm) {
-        return "Odometer ($odometerKm km) is lower than previous entry ($prevOdometerKm km)."
+        return text.odometerLower(odometerKm, prevOdometerKm)
     }
     val deltaKm = odometerKm - prevOdometerKm
     val days = if (prevDateStr != null && isValidIsoDate(entryDate) && isValidIsoDate(prevDateStr)) {
@@ -41,7 +42,7 @@ private fun checkOdometerJump(
     val dailyRate = (avgKmPerDay ?: 80.0).coerceAtLeast(10.0)
     val maxExpected = maxOf(dailyRate * days * 3.0, 1500.0)
     if (deltaKm > maxExpected) {
-        return "Odometer jump (+$deltaKm km in $days day(s)) is much higher than your ~${dailyRate.toInt()} km/day average."
+        return text.odometerJump(deltaKm, days, dailyRate.toInt())
     }
     return null
 }
@@ -58,11 +59,12 @@ fun validateFuelEntryInline(
     avgPricePerUnit: Double,
     avgKmPerDay: Double? = null,
     fuelType: FuelType = DisplayUnits.fuelType,
-    today: LocalDate = LocalDate.now()
+    today: LocalDate = LocalDate.now(),
+    text: ValidationText = EnglishValidationText
 ): EntryInlineWarnings {
     val cleanDate = date.trim()
     val dateWarning = if (isValidIsoDate(cleanDate) && LocalDate.parse(cleanDate).isAfter(today)) {
-        "This date is in the future."
+        text.futureDate()
     } else null
 
     val byOrder = compareBy<FuelLog>({ it.date }, { it.odometerKm })
@@ -76,16 +78,16 @@ fun validateFuelEntryInline(
         val next = if (isValidIsoDate(cleanDate)) {
             others.filter { it.odometerKm > 0 && it.date > cleanDate }.minWithOrNull(byOrder)
         } else null
-        checkOdometerJump(odometerKm, cleanDate, prev?.odometerKm, prev?.date, avgKmPerDay)
+        checkOdometerJump(odometerKm, cleanDate, prev?.odometerKm, prev?.date, avgKmPerDay, text)
             ?: if (next != null && odometerKm > next.odometerKm) {
-                "Odometer ($odometerKm km) is higher than a later entry (${next.odometerKm} km)."
+                text.odometerHigherThanLater(odometerKm, next.odometerKm)
             } else null
     } else null
 
     val priceWarning = if (quantity != null && quantity > 0.0 && totalCost != null && totalCost > 0.0 && avgPricePerUnit > 0.0) {
         val unitPrice = totalCost / quantity
         if (unitPrice < avgPricePerUnit * 0.6 || unitPrice > avgPricePerUnit * 1.6) {
-            "Price/${fuelType.quantityUnit} (${String.format(Locale.US, "%.2f", unitPrice)}) is far from your average (${String.format(Locale.US, "%.2f", avgPricePerUnit)})."
+            text.priceFarFromAverage(fuelType.quantityUnit, String.format(Locale.US, "%.2f", unitPrice), String.format(Locale.US, "%.2f", avgPricePerUnit))
         } else null
     } else null
 
@@ -93,7 +95,7 @@ fun validateFuelEntryInline(
         val isDup = others.any {
             it.date == cleanDate && it.odometerKm == odometerKm && abs(it.totalCost - totalCost) < 0.01
         }
-        if (isDup) "A ${fuelType.fillName.lowercase()} with the same date, odometer, and amount already exists." else null
+        if (isDup) text.duplicateFuel(fuelType) else null
     } else null
 
     return EntryInlineWarnings(
@@ -113,11 +115,12 @@ fun validateExpenseEntryInline(
     odometerKm: Int?,
     totalBillAmount: Double?,
     avgKmPerDay: Double? = null,
-    today: LocalDate = LocalDate.now()
+    today: LocalDate = LocalDate.now(),
+    text: ValidationText = EnglishValidationText
 ): EntryInlineWarnings {
     val cleanDate = date.trim()
     val dateWarning = if (isValidIsoDate(cleanDate) && LocalDate.parse(cleanDate).isAfter(today)) {
-        "This date is in the future."
+        text.futureDate()
     } else null
 
     val byOrder = compareBy<ExpenseLog>({ it.date }, { it.odometerKm })
@@ -128,14 +131,14 @@ fun validateExpenseEntryInline(
     }
 
     val odoWarning = if (odometerKm != null && odometerKm > 0) {
-        checkOdometerJump(odometerKm, cleanDate, prev?.odometerKm, prev?.date, avgKmPerDay)
+        checkOdometerJump(odometerKm, cleanDate, prev?.odometerKm, prev?.date, avgKmPerDay, text)
     } else null
 
     val duplicateWarning = if (isValidIsoDate(cleanDate) && odometerKm != null && odometerKm > 0 && totalBillAmount != null && totalBillAmount > 0.0) {
         val isDup = others.any {
             it.date == cleanDate && it.odometerKm == odometerKm && abs(it.billAmount - totalBillAmount) < 0.01
         }
-        if (isDup) "An expense with the same date, odometer, and amount already exists." else null
+        if (isDup) text.duplicateExpense() else null
     } else null
 
     return EntryInlineWarnings(

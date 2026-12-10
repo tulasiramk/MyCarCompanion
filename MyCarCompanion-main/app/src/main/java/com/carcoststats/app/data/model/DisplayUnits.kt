@@ -16,6 +16,9 @@ enum class EconomyUnit(val label: String) {
 /**
  * What powers a vehicle. Quantities are stored in the same column whatever the fuel (litres, kg or kWh),
  * so this only changes the words and units shown. [fixedEconomyUnit] is used as is, with no conversion.
+ *
+ * [label], [quantityName], [fillName], [tabLabel] and [logSectionTitle] are English fallbacks. Screens read the
+ * localized words from `LocalFuelWords` (ui/common/FuelWords.kt) instead.
  */
 enum class FuelType(
     val label: String,

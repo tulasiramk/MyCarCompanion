@@ -1,5 +1,8 @@
 package com.carcoststats.app.ui.navigation
 
+import com.carcoststats.app.ui.common.rememberFuelWords
+import com.carcoststats.app.ui.common.LocalFuelWords
+import androidx.compose.runtime.CompositionLocalProvider
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -177,6 +180,16 @@ fun AppNavigation(
         }
     }
 
+    // A section that failed to load would otherwise look like empty data; tell the person once per distinct failure set.
+    LaunchedEffect(state.loadWarnings) {
+        if (state.loadWarnings.isNotEmpty()) {
+            snackbarHostState.showSnackbar(
+                message = context.getString(R.string.nav_data_partial),
+                duration = SnackbarDuration.Long
+            )
+        }
+    }
+
     LaunchedEffect(state.hasVehicles, locked) {
         if (state.hasVehicles && !locked && Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
@@ -197,6 +210,7 @@ fun AppNavigation(
     }
 
     CarCostStatsTheme(darkTheme = useDarkTheme, colorScheme = colorScheme, textSize = textSize) {
+    CompositionLocalProvider(LocalFuelWords provides rememberFuelWords(state.carProfile.fuelType)) {
         val navState = rememberNavigationState()
         val actions = remember(navState) { NavigationActions(navState) }
 
@@ -204,17 +218,18 @@ fun AppNavigation(
             actions.navigateBack()
         }
 
-        if (navState.homeExpenseOpen && state.hasVehicles) {
+        if (navState.expenseRequest == ExpenseRequest.AddOverlay && state.hasVehicles) {
             ExpenseEntryHost(
                 state = state,
                 dateFormat = dateFormat,
                 defaultTripId = activeTripId(state.trips, autoTripId),
-                onAdd = { expensesVm.addExpenses(it); navState.homeExpenseOpen = false },
-                onDismiss = { navState.homeExpenseOpen = false }
+                onAdd = { expensesVm.addExpenses(it); navState.expenseRequest = ExpenseRequest.None },
+                onDismiss = { navState.expenseRequest = ExpenseRequest.None }
             )
         }
-        if (navState.billEditId.isNotBlank() && state.hasVehicles) {
-            val billLogs = state.expenseLogs.filter { it.billId == navState.billEditId }
+        val editingBillId = (navState.expenseRequest as? ExpenseRequest.EditBill)?.billId.orEmpty()
+        if (editingBillId.isNotBlank() && state.hasVehicles) {
+            val billLogs = state.expenseLogs.filter { it.billId == editingBillId }
             if (billLogs.isNotEmpty()) {
                 ExpenseEntryHost(
                     state = state,
@@ -223,15 +238,15 @@ fun AppNavigation(
                     existingBill = billLogs,
                     onAdd = { updated ->
                         expensesVm.saveBillChanges(billLogs.map { it.id }, updated)
-                        navState.billEditId = ""
+                        navState.expenseRequest = ExpenseRequest.None
                     },
-                    onDismiss = { navState.billEditId = "" }
+                    onDismiss = { navState.expenseRequest = ExpenseRequest.None }
                 )
             } else {
-                navState.billEditId = ""
+                navState.expenseRequest = ExpenseRequest.None
             }
         }
-        if (navState.homeFuelOpen && state.hasVehicles) {
+        if (navState.fuelRequest == FuelRequest.AddOverlay && state.hasVehicles) {
             var fuelTripId by remember { mutableStateOf(activeTripId(state.trips, autoTripId)) }
             AddEditFuelDialog(
                 existing = null,
@@ -241,10 +256,10 @@ fun AppNavigation(
                 allLogs = state.fuelLogs.map { it.log },
                 avgPrice = state.stats.avgPricePerLiter,
                 kmPerDay = state.kmPerDay,
-                onDismiss = { navState.homeFuelOpen = false },
+                onDismiss = { navState.fuelRequest = FuelRequest.None },
                 onSave = { log ->
                     fuelVm.addFuelEntry(log, fuelTripId)
-                    navState.homeFuelOpen = false
+                    navState.fuelRequest = FuelRequest.None
                 },
                 trips = state.trips,
                 tripId = fuelTripId,
@@ -473,16 +488,16 @@ fun AppNavigation(
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     floatingActionButton = {
                         val fabSpec: Pair<String, () -> Unit>? = when (navState.currentTab) {
-                            AppTab.FUEL -> stringResource(if (DisplayUnits.fuelType.isElectric) R.string.nav_add_charge else R.string.nav_add_fuel_log) to { navState.autoOpenFuel = true }
-                            AppTab.COSTS -> stringResource(R.string.nav_add_cost) to { navState.autoOpenExpense = true }
+                            AppTab.FUEL -> stringResource(if (DisplayUnits.fuelType.isElectric) R.string.nav_add_charge else R.string.nav_add_fuel_log) to { navState.fuelRequest = FuelRequest.AddInTab }
+                            AppTab.COSTS -> stringResource(R.string.nav_add_cost) to { navState.expenseRequest = ExpenseRequest.AddInTab }
                             AppTab.MORE -> when (navState.moreDestination) {
                                 MoreDestination.MAINTENANCE -> if (navState.remindersSection == 0) {
-                                    stringResource(R.string.nav_add_reminder) to { navState.autoOpenReminder = true }
+                                    stringResource(R.string.nav_add_reminder) to { navState.addRequest = AddRequest.Reminder }
                                 } else {
-                                    stringResource(R.string.nav_log_service) to { navState.autoOpenMaintenance = true }
+                                    stringResource(R.string.nav_log_service) to { navState.addRequest = AddRequest.Maintenance }
                                 }
-                                MoreDestination.TRIPS -> if (!navState.tripDetailOpen) stringResource(R.string.nav_new_trip) to { navState.autoOpenTrip = true } else null
-                                MoreDestination.DOCUMENTS -> stringResource(R.string.nav_add_document) to { navState.autoOpenDocument = true }
+                                MoreDestination.TRIPS -> if (!navState.tripDetailOpen) stringResource(R.string.nav_new_trip) to { navState.addRequest = AddRequest.Trip } else null
+                                MoreDestination.DOCUMENTS -> stringResource(R.string.nav_add_document) to { navState.addRequest = AddRequest.Document }
                                 else -> null
                             }
                             AppTab.DASHBOARD, AppTab.TIMELINE -> null
@@ -495,17 +510,17 @@ fun AppNavigation(
                                 onFuel = {
                                     dashboardVm.recordSpeedDialAction(SpeedDialAction.FUEL)
                                     navState.speedDialOpen = false
-                                    navState.homeFuelOpen = true
+                                    navState.fuelRequest = FuelRequest.AddOverlay
                                 },
                                 onExpense = {
                                     dashboardVm.recordSpeedDialAction(SpeedDialAction.EXPENSE)
                                     navState.speedDialOpen = false
-                                    navState.homeExpenseOpen = true
+                                    navState.expenseRequest = ExpenseRequest.AddOverlay
                                 },
                                 onTrip = {
                                     dashboardVm.recordSpeedDialAction(SpeedDialAction.TRIP)
                                     actions.openMore(MoreDestination.TRIPS)
-                                    navState.autoOpenTrip = true
+                                    navState.addRequest = AddRequest.Trip
                                 }
                             )
                         }
@@ -589,5 +604,6 @@ fun AppNavigation(
                 }
             }
         }
+    }
     }
 }

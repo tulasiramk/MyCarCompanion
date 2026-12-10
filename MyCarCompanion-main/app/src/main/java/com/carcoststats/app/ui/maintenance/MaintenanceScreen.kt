@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.maintenance
 
+import com.carcoststats.app.ui.common.localizedLabel
 import com.carcoststats.app.R
 import androidx.compose.ui.res.stringResource
 
@@ -428,7 +429,7 @@ private fun CategoryManagerDialog(
                             Text(intervalText(km, months), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (suggested != null) {
                                 Text(
-                                    stringResource(R.string.maint_suggested_with_age, state.carProfile.fuelType.label, ageYears, intervalText(suggested.intervalKm, suggested.intervalMonths)),
+                                    stringResource(R.string.maint_suggested_with_age, state.carProfile.fuelType.localizedLabel(), ageYears, intervalText(suggested.intervalKm, suggested.intervalMonths)),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )

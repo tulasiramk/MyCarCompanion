@@ -187,11 +187,13 @@ internal class StatsCalculator(
         maintRecords: List<MaintenanceRecord>,
         maintCats: List<MaintenanceCategory>,
         activeMaintIntervals: List<MaintenanceInterval>,
-        activeDocs: List<VehicleDocument>
-    ): Map<Long, VehicleSummaryMeta> = runCatching {
+        activeDocs: List<VehicleDocument>,
+        fuelOf: (Long) -> List<com.carcoststats.app.data.model.FuelLog> = { dbHelper.getFuelLogsForVehicle(it) },
+        expensesOf: (Long) -> List<ExpenseLog> = { dbHelper.getExpenseLogsForVehicle(it) }
+    ): Map<Long, VehicleSummaryMeta> =
         vehicles.associate { v ->
-            val vFuel = if (v.id == active.id) rawFuel else dbHelper.getFuelLogsForVehicle(v.id)
-            val vExp = if (v.id == active.id) expenses else dbHelper.getExpenseLogsForVehicle(v.id)
+            val vFuel = if (v.id == active.id) rawFuel else fuelOf(v.id)
+            val vExp = if (v.id == active.id) expenses else expensesOf(v.id)
             val vRem = if (v.id == active.id) reminders else dbHelper.getRemindersForVehicle(v.id)
             val vMaint = if (v.id == active.id) maintRecords else runCatching { dbHelper.getMaintenanceRecords(v.id) }.getOrDefault(emptyList())
             val vIntervals = if (v.id == active.id) activeMaintIntervals else runCatching { dbHelper.getMaintenanceIntervals(v.id) }.getOrDefault(emptyList())
@@ -217,5 +219,4 @@ internal class StatsCalculator(
             ).count { it.severity == AttentionSeverity.OVERDUE }
             v.id to VehicleSummaryMeta(odometerKm = maxOdo, overdueCount = overdue)
         }
-    }.getOrDefault(emptyMap())
 }

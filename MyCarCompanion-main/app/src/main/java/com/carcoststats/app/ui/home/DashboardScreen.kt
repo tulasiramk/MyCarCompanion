@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.home
 
+import com.carcoststats.app.ui.common.LocalFuelWords
 import com.carcoststats.app.ui.home.components.*
 
 import com.carcoststats.app.data.model.priceUnitSuffix
@@ -212,8 +213,9 @@ fun DashboardScreen(
         )
     }
 
-    val slices = remember(periodFuel, periodExpenses) {
-        buildSlices(periodFuel.map { EntryLine(it.date, it.station.ifBlank { DisplayUnits.fuelType.fillName }, it.totalCost) }, periodExpenses, fuelLabel = DisplayUnits.fuelType.tabLabel)
+    val fuelWords = LocalFuelWords.current
+    val slices = remember(periodFuel, periodExpenses, fuelWords) {
+        buildSlices(periodFuel.map { EntryLine(it.date, it.station.ifBlank { fuelWords.fillName }, it.totalCost) }, periodExpenses, fuelLabel = fuelWords.tabLabel)
     }
 
     val previousTotal = remember(state.fuelLogs, reportableExpenses, range) {
@@ -500,7 +502,7 @@ fun DashboardScreen(
             val tileFg = MaterialTheme.colorScheme.onSurface
             val showTcoPerKm = periodSummary.depreciation > 0
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatTile(DisplayUnits.fuelType.tabLabel, formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) {
+                StatTile(LocalFuelWords.current.tabLabel, formatCurrency(fuelTotal, cur), tileBg, tileFg, Modifier.weight(1f)) {
                     if (onOpenFuelTab != null) onOpenFuelTab() else tab = 0
                 }
                 StatTile(stringResource(R.string.home_service_and_other), formatCurrency(otherTotal, cur), tileBg, tileFg, Modifier.weight(1f)) { tab = 1 }
@@ -573,7 +575,7 @@ fun DashboardScreen(
                         ExpandCard(stringResource(R.string.home_yearly_summary), pluralStringResource(R.plurals.home_years_of_spending, stats.yearlyBreakdown.size, stats.yearlyBreakdown.size)) {
                             stats.yearlyBreakdown.forEach { y ->
                                 KeyValue(
-                                    stringResource(R.string.home_yearly_line, y.year, DisplayUnits.fuelType.tabLabel.lowercase(), formatCurrency(y.fuelCost, cur), formatCurrency(y.otherCost, cur)),
+                                    stringResource(R.string.home_yearly_line, y.year, LocalFuelWords.current.tabLabel.lowercase(), formatCurrency(y.fuelCost, cur), formatCurrency(y.otherCost, cur)),
                                     formatCurrency(y.totalCost, cur),
                                     bold = true
                                 )
@@ -650,7 +652,7 @@ fun DashboardScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (state.fuelLogs.isNotEmpty()) {
-                            KeyValue(stringResource(R.string.home_avg_per_entry, DisplayUnits.fuelType.fillName.lowercase()), formatCurrency(stats.totalFuelCost / state.fuelLogs.size, cur))
+                            KeyValue(stringResource(R.string.home_avg_per_entry, LocalFuelWords.current.fillName.lowercase()), formatCurrency(stats.totalFuelCost / state.fuelLogs.size, cur))
                         }
                         if (points.isNotEmpty()) {
                             KeyValue(stringResource(if (DisplayUnits.fuelType.isElectric) R.string.home_best_charge else R.string.home_best_tank), formatEconomy(points.maxOf { it.value }, 1))

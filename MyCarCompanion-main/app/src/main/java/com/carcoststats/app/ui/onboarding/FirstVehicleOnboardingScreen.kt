@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.onboarding
 
+import com.carcoststats.app.ui.common.localizedLabel
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -150,7 +151,7 @@ fun FirstVehicleOnboardingScreen(
                             FilterChip(
                                 selected = fuelType == ft,
                                 onClick = { fuelType = ft },
-                                label = { Text(ft.label) }
+                                label = { Text(ft.localizedLabel()) }
                             )
                         }
                     }

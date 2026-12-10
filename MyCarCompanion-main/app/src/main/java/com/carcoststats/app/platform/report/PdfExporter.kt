@@ -1,5 +1,6 @@
 package com.carcoststats.app.platform.report
 
+import com.carcoststats.app.ui.common.FuelWords
 import androidx.annotation.StringRes
 import com.carcoststats.app.R
 import com.carcoststats.app.data.model.DisplayUnits
@@ -101,12 +102,13 @@ object PdfExporter {
             b.kv(strings.get(R.string.pdf_depreciation), formatCurrency(costSummary.depreciation, cur))
         }
         val ft = state.carProfile.fuelType
+        val fw = FuelWords.of(ft) { strings.get(it) }
         if (s.averageFuelEconomyKmPerL > 0) b.kv(strings.get(if (ft.isElectric) R.string.pdf_avg_efficiency else R.string.pdf_avg_fuel_economy), formatEconomy(s.averageFuelEconomyKmPerL, 2, fuelType = ft))
         if (s.avgPricePerLiter > 0) b.kv(strings.get(if (ft.isElectric) R.string.pdf_avg_energy_price else R.string.pdf_avg_fuel_price), "${formatCurrencyDecimal(s.avgPricePerLiter, cur)}/${ft.quantityUnit}")
         b.gap(10f)
 
         val catRows = buildList {
-            if (fuelTotal > 0) add(ft.tabLabel to fuelTotal)
+            if (fuelTotal > 0) add(fw.tabLabel to fuelTotal)
             ExpenseCategory.entries.forEach { cat ->
                 val sum = periodExpenses.filter { it.category == cat }.sumOf { it.cost }
                 if (sum > 0) add(cat.label to sum)
@@ -186,9 +188,9 @@ object PdfExporter {
         }
 
         if (periodFuel.isNotEmpty()) {
-            b.line("${ft.logSectionTitle} (${periodFuel.size})", b.heading, 18f)
+            b.line("${fw.logSectionTitle} (${periodFuel.size})", b.heading, 18f)
             val xs = listOf(36f, 100f, 170f, 235f, 310f, 380f)
-            b.row(listOf(strings.get(R.string.pdf_col_date), strings.get(R.string.pdf_col_odometer), if (ft.isElectric) "kWh" else ft.quantityName.substringBefore(" "), strings.get(R.string.pdf_col_cost), ft.fixedEconomyUnit ?: economyUnitLabel, strings.get(R.string.pdf_col_station)), xs, b.bold)
+            b.row(listOf(strings.get(R.string.pdf_col_date), strings.get(R.string.pdf_col_odometer), if (ft.isElectric) "kWh" else fw.quantityName.substringBefore(" "), strings.get(R.string.pdf_col_cost), ft.fixedEconomyUnit ?: economyUnitLabel, strings.get(R.string.pdf_col_station)), xs, b.bold)
             periodFuel.forEach { item ->
                 val l = item.log
                 b.row(

@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.expenses
 
+import com.carcoststats.app.ui.common.rememberValidationText
 import com.carcoststats.app.R
 import com.carcoststats.app.domain.fuel.validateExpenseEntryInline
 import com.carcoststats.app.ui.theme.AmberAccent
@@ -426,14 +427,16 @@ private fun SmartExpenseSheet(
     val hasClaimable = resolvedChoices.any { it?.category?.claimable == true }
     val insuranceEnd = draft.insuranceEnd.ifBlank { EntrySuggest.defaultInsuranceEnd(draft.date) }
     val billTotal = draft.lines.sumOf { it.amount.trim().toDoubleOrNull() ?: 0.0 }
-    val liveWarnings = remember(draft.date, draft.odometer, billTotal, allExpenses, kmPerDay, existingBillId) {
+    val validationText = rememberValidationText()
+    val liveWarnings = remember(draft.date, draft.odometer, billTotal, allExpenses, kmPerDay, existingBillId, validationText) {
         val others = if (existingBillId.isNotBlank()) allExpenses.filter { it.billId != existingBillId } else allExpenses
         validateExpenseEntryInline(
             others = others,
             date = draft.date,
             odometerKm = draft.odometer.trim().toIntOrNull(),
             totalBillAmount = billTotal.takeIf { it > 0.0 },
-            avgKmPerDay = kmPerDay
+            avgKmPerDay = kmPerDay,
+            text = validationText
         )
     }
 

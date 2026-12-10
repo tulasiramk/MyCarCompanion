@@ -1,5 +1,6 @@
 package com.carcoststats.app.ui.expenses.dialogs
 
+import com.carcoststats.app.ui.common.rememberValidationText
 import com.carcoststats.app.R
 import androidx.compose.ui.res.stringResource
 
@@ -177,14 +178,16 @@ internal fun AddEditExpenseDialog(
     val claim = if (category.claimable) (claimText.trim().toDoubleOrNull() ?: 0.0) else 0.0
     val youPay = if (bill != null) bill - claim else null
     val titleChips = (recentTitles[category].orEmpty() + QUICK_TITLES[category].orEmpty()).distinct().take(8)
-    val liveWarnings = remember(date, odoText, bill, allExpenses, kmPerDay, existing) {
+    val validationText = rememberValidationText()
+    val liveWarnings = remember(date, odoText, bill, allExpenses, kmPerDay, existing, validationText) {
         val others = allExpenses.filter { it.id != existing?.id }
         validateExpenseEntryInline(
             others = others,
             date = date,
             odometerKm = odoText.trim().toIntOrNull(),
             totalBillAmount = bill,
-            avgKmPerDay = kmPerDay
+            avgKmPerDay = kmPerDay,
+            text = validationText
         )
     }
 
